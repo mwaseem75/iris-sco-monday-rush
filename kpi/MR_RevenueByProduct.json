@@ -1,0 +1,25 @@
+{
+  "name": "MR_RevenueByProduct",
+  "label": "Revenue by product (USD)",
+  "description": "Value of all sales order lines, open orders included.",
+  "baseObject": "SalesOrderLine",
+  "status": "Active",
+  "watchingThreshold": 1000000000,
+  "warningThreshold": 1000000000,
+  "issueKpi": false,
+  "type": "DeepSee",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "SalesOrderLineCube",
+    "kpiMeasure": "lineValue",
+    "valueType": "raw",
+    "kpiConditions": [],
+    "kpiDimensions": [
+      {
+        "name": "product",
+        "label": "Product",
+        "cubeDimension": "[productBrand].[H1].[productName]"
+      }
+    ]
+  }
+}

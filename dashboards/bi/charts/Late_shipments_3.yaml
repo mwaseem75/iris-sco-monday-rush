@@ -1,0 +1,33 @@
+slice_name: Late shipments
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  viz_type: table
+  adhoc_filters: []
+  query_mode: raw
+  all_columns:
+  - supplierName
+  - poId
+  - shipmentId
+  - state
+  - requestedDate
+  - arrivalDate
+  - arrivalIs
+  - daysLate
+  order_by_cols:
+  - '["state", false]'
+  - '["daysLate", false]'
+  row_limit: 1000
+  server_page_length: 25
+  table_timestamp_format: '%d %b %Y'
+  include_search: true
+  show_cell_bars: false
+  datasource: 3__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: 248d0b48-5aec-52b9-851f-ced69d1ebb13
+version: 1.0.0
+dataset_uuid: 67820d19-ca0d-528e-8aad-0be3c0b377ac

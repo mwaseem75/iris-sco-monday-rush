@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  IPM manifest. In namespace SC of a running SCO container:
+    zpm "load <folder>"
+    do ##class(MondayRush.Package).Install($system.Util.ManagerDirectory()_"monday-rush/")
+  The second line sets up web apps, cubes, KPIs, production items and tasks. It is not an IPM
+  step because it does not survive running inside the transaction of the load.
+  Needed first: the 17 SCO tables loaded, and the WeatherReading custom object
+  (POST scripts/weather-object.json to /api/SC/scmodel/v1/objects). The classes do not compile
+  without that object. The install scripts do all of this when run with the IPM switch.
+  Replay weather also needs the weather-feed service from docker-compose.yml, or another server
+  with the same URLs; point ^MondayRush("weather","feed") at it as host:port.
+-->
+<Export generator="Cache" version="25">
+  <Document name="monday-rush.ZPM">
+    <Module>
+      <Name>monday-rush</Name>
+      <Version>1.0.0</Version>
+      <Description>Monday morning decision list for InterSystems Supply Chain Orchestrator</Description>
+      <Packaging>module</Packaging>
+      <SourcesRoot>src</SourcesRoot>
+      <Resource Name="MondayRush.PKG"/>
+      <!-- one folder for everything the setup method and the page read -->
+      <FileCopy Name="web/" Target="${mgrdir}monday-rush/web/"/>
+      <FileCopy Name="kpi/" Target="${mgrdir}monday-rush/kpi/"/>
+    </Module>
+  </Document>
+</Export>

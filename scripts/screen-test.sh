@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# checks the Monday page and every call it makes: status 200 and the fields the page reads
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
+PYTHON=$(find_python)
+failures=0
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+report() {
+    if [ "$1" = 0 ]; then printf 'ok    %s  (%s)\n' "$2" "$3"; else printf 'FAIL  %s  (%s)\n' "$2" "$3"; failures=$((failures + 1)); fi
+}
+
+# prints "status content-type", body goes to $work/body
+fetch() {
+    curl -sS -m 120 -u "$SCO_USER:$SCO_PASSWORD" -o "$work/body" -w '%{http_code} %{content_type}' "$BASE_URL/monday-rush/$1"
+}
+
+for entry in "|text/html|Monday Rush" "web/app.css|text/css|prefers-color-scheme" "web/app.js|javascript|kpis/summary"; do
+    IFS='|' read -r path kind text <<<"$entry"
+    answer=$(fetch "$path" || true)
+    if [[ $answer == "200 "*"$kind"* ]] && grep -q "$text" "$work/body"; then ok=0; else ok=1; fi
+    report $ok "GET /monday-rush/$path" "${answer%% *}"
+done
+
+# name.name walks objects, name[] takes the first row of a list. prints what is missing
+cat >"$work/fields.py" <<'EOF'
+import json, sys
+
+with open(sys.argv[1], encoding='utf-8') as source:
+    data = json.load(source)
+missing = []
+for wanted in sys.argv[2].split():
+    value = data
+    for part in wanted.split('.'):
+        name = part[:-2] if part.endswith('[]') else part
+        if not isinstance(value, dict) or name not in value:
+            missing.append(wanted)
+            break
+        value = value[name]
+        if part.endswith('[]'):
+            if not value:
+                missing.append(wanted)
+                break
+            value = value[0]
+print(' '.join(missing))
+EOF
+
+check() {
+    local answer missing
+    answer=$(fetch "$1" || true)
+    missing=$("$PYTHON" -I "$work/fields.py" "$work/body" "$2" 2>/dev/null | tr -d '\r') || missing="not JSON"
+    if [[ $answer == "200 "* ]] && [ -z "$missing" ]; then
+        report 0 "GET $1" 200
+    else
+        report 1 "GET $1" "${answer%% *} ${missing:+missing $missing}"
+    fi
+}
+
+check settings "asOf minDays mode"
+check readiness "asOf minDays mode totals.buildablePct totals.buildableBaskets totals.plannedBaskets totals.shortfallBaskets totals.revenueAtRisk supplierLatenessEffect.difference baskets[].name baskets[].planned baskets[].buildable baskets[].buildablePct baskets[].revenueAtRisk baskets[].limitingParts suppliers[].supplierId suppliers[].delayUsedDays suppliers[].overdueShipments suppliers[].revenueLostIfNeverArrive parts[].part parts[].name parts[].humidityRisk"
+check kpis/summary "minDays lateSalesOrders.count lateSalesOrders.pct lateSalesOrders.totalOrders lateSalesOrders.deliveredLate lateSalesOrders.openOverdue expiry.expiring.pct expiry.expired.pct expiry.expired.quantity suppliers.list[].supplierId suppliers.list[].lateVsRequested.pct suppliers.list[].lateVsCommitted.pct revenue.byProduct[].name revenue.byProduct[].revenue revenue.byProduct[].pctOfLargest kpiStatus[].label kpiStatus[].pct kpiStatus[].status kpiStatus[].watchingThreshold kpiStatus[].warningThreshold"
+check actions "decisionOrder hidden actions[].id actions[].title actions[].why actions[].severity actions[].suggestedOwner actions[].dueDate actions[].moneyAtStake actions[].decision.state"
+first_action=$("$PYTHON" -I -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["actions"][0]["id"])' "$work/body" | tr -d '\r')
+check weather/latest "mode baseMode stormLocation thresholds.warning thresholds.critical readings[].locationId readings[].relativeHumidity readings[].readingTime readings[].source readings[].level readings[].issueOpen"
+check whatsapp/status "mode samNumber messages received.ignored received.badSignature"
+check "lots/next?item=PART004" "why lot.uid lot.locationId lot.quantity lot.expirationDate skipped[].uid skipped[].reason skipped[].quantity skipped[].expirationDate"
+
+# the page posts JSON. anything else must be turned away before it changes something
+for path in settings weather/mode weather/storm whatsapp/settings whatsapp/briefing whatsapp/alerts "actions/$first_action/decision"; do
+    code=$(curl -sS -m 60 -u "$SCO_USER:$SCO_PASSWORD" -o /dev/null -w '%{http_code}' -H 'Content-Type: text/plain' \
+        -d '{"reset":true}' "$BASE_URL/monday-rush/$path" || true)
+    if [ "$code" = 400 ]; then ok=0; else ok=1; fi
+    report $ok "POST $path without the JSON content type is refused" "$code"
+done
+
+if [ "$failures" -gt 0 ]; then
+    echo "SCREEN TEST FAILED: $failures"
+    exit 1
+fi
+echo "SCREEN TEST PASSED"

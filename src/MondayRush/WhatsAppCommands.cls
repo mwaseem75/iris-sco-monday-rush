@@ -1,0 +1,63 @@
+/// Business process for the WhatsApp channel: answers what Sam types and sends what
+/// Monday Rush pushes. Everything goes out through the WhatsApp operation.
+Class MondayRush.WhatsAppCommands Extends Ens.BusinessProcess
+{
+
+Method OnRequest(pRequest As Ens.Request, Output pResponse As Ens.Response) As %Status
+{
+    set pResponse = ##class(Ens.Response).%New()
+    if ##class(MondayRush.WhatsAppChannel).Mode() = "off" return $$$ERROR($$$GeneralError, "The WhatsApp channel is off")
+    if pRequest.%IsA("MondayRush.WhatsApp.InboundMessage") return ..Answer(pRequest)
+    if pRequest.%IsA("MondayRush.WhatsAppOutbound") return ..Push(pRequest)
+    return $$$ERROR($$$GeneralError, "Unexpected request "_pRequest.%ClassName(1))
+}
+
+Method Answer(pMessage As MondayRush.WhatsApp.InboundMessage) As %Status
+{
+    do ##class(MondayRush.WhatsAppChannel).Log("in", $select(pMessage.Type = "text": pMessage.Text, 1: "["_pMessage.Type_"]"), "received")
+    set list = "", tag = ""
+    try {
+        set text = ##class(MondayRush.WhatsAppChat).Handle(pMessage.From, pMessage.Text, .list, .tag)
+    } catch ex {
+        do ex.Log()
+        set text = "That did not work. Please try again or use the Monday page."
+    }
+    set sc = ..Send(pMessage.From, text, 0)
+    // only a list that reached the phone may take over the numbers
+    if $$$ISOK(sc), $isobject(list), tag '= "" do ##class(MondayRush.WhatsAppChat).Remember(pMessage.From, list, tag)
+    return sc
+}
+
+Method Push(pRequest As MondayRush.WhatsAppOutbound) As %Status
+{
+    set number = ##class(MondayRush.WhatsAppChannel).SamNumber()
+    set sc = ..Send(number, pRequest.Text, 1)
+    if $$$ISOK(sc), pRequest.ActionIds.Count() > 0 {
+        set list = []
+        for i = 1:1:pRequest.ActionIds.Count() do list.%Push(pRequest.ActionIds.GetAt(i))
+        do ##class(MondayRush.WhatsAppChat).Remember(number, list, pRequest.ListTag)
+    }
+    return sc
+}
+
+/// pPushed = nobody asked for it, so a configured template is used. pText is what the template
+/// carries then, already short for a briefing
+Method Send(pTo As %String, pText As %String, pPushed As %Boolean) As %Status
+{
+    set template = ##class(MondayRush.WhatsAppChannel).Template()
+    if pPushed && (template '= "") {
+        set message = ##class(MondayRush.WhatsApp.TemplateRequest).%New()
+        set message.Name = template
+        // template values may not hold line breaks
+        do message.Params.Insert(##class(MondayRush.WhatsAppChat).Shorten(pText, ##class(MondayRush.WhatsAppChat).#TEMPLATELIMIT))
+    } else {
+        set message = ##class(MondayRush.WhatsApp.TextRequest).%New()
+        set message.Text = $select($length(pText) > 4096: $extract(pText, 1, 4093)_"...", 1: pText)
+    }
+    set message.To = pTo
+    set sc = ..SendRequestSync(##class(MondayRush.WhatsAppChannel).#OPERATION, message, .response, 90)
+    do ##class(MondayRush.WhatsAppChannel).Log("out", pText, $select($$$ISOK(sc): "sent", 1: "failed: "_$system.Status.GetOneErrorText(sc)))
+    return sc
+}
+
+}

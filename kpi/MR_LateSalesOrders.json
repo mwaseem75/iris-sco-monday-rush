@@ -1,0 +1,27 @@
+{
+  "name": "MR_LateSalesOrders",
+  "label": "Late sales orders",
+  "description": "Sales orders delivered after the committed date, or not Closed with a committed date before asOf.",
+  "baseObject": "SalesOrder",
+  "status": "Active",
+  "watchingThreshold": 362,
+  "warningThreshold": 905,
+  "issueKpi": false,
+  "type": "DeepSee",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "MrLateOrderCube",
+    "kpiMeasure": "%COUNT",
+    "valueType": "raw",
+    "kpiConditions": [
+      "[lateFlag].[H1].[flag].&[Late]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "customer",
+        "label": "Customer",
+        "cubeDimension": "[customer].[H1].[customerId]"
+      }
+    ]
+  }
+}

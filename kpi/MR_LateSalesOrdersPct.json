@@ -1,0 +1,27 @@
+{
+  "name": "MR_LateSalesOrdersPct",
+  "label": "Late sales orders (%)",
+  "description": "Sales orders delivered after the committed date, or not Closed with a committed date before asOf. Percentage of all sales orders.",
+  "baseObject": "SalesOrder",
+  "status": "Active",
+  "watchingThreshold": 10,
+  "warningThreshold": 25,
+  "issueKpi": false,
+  "type": "DeepSee",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "MrLateOrderCube",
+    "kpiMeasure": "%COUNT",
+    "valueType": "percentage",
+    "kpiConditions": [
+      "[lateFlag].[H1].[flag].&[Late]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "customer",
+        "label": "Customer",
+        "cubeDimension": "[customer].[H1].[customerId]"
+      }
+    ]
+  }
+}

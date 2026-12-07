@@ -1,0 +1,28 @@
+slice_name: Open actions (SCO issues)
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  viz_type: table
+  adhoc_filters: []
+  query_mode: raw
+  all_columns:
+  - severity
+  - actionType
+  - action
+  - status
+  order_by_cols:
+  - '["severity", true]'
+  row_limit: 1000
+  server_page_length: 25
+  table_timestamp_format: '%d %b %Y'
+  include_search: true
+  show_cell_bars: false
+  datasource: 4__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: 06f7f906-24c5-5371-b6c4-7c02f2ba10da
+version: 1.0.0
+dataset_uuid: 414b24be-2bf7-56b5-891e-c1839caca227

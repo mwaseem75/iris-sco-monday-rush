@@ -1,0 +1,32 @@
+slice_name: 'Whom to call: all suppliers'
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  viz_type: table
+  adhoc_filters: []
+  query_mode: raw
+  all_columns:
+  - supplierName
+  - delivered
+  - deliveredLate
+  - lateSharePct
+  - pastEta
+  - dueLate
+  - revenueAtRisk
+  order_by_cols:
+  - '["revenueAtRisk", false]'
+  - '["lateSharePct", false]'
+  row_limit: 1000
+  server_page_length: 25
+  table_timestamp_format: '%d %b %Y'
+  include_search: true
+  show_cell_bars: false
+  datasource: 5__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: 1512242d-fd43-5269-b949-987a70f127e5
+version: 1.0.0
+dataset_uuid: 66458b6a-42c1-5b4a-a298-1699da9eea62

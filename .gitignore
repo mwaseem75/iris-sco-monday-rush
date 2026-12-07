@@ -1,0 +1,29 @@
+.env
+*.log
+node_modules/
+__pycache__/
+
+# database files and staged copies, all rebuilt by the install script
+external/dur
+external/
+
+# the web gateway writes here while it runs
+webgateway/durable/
+
+# the contest CSV files, downloaded by the install script
+data/dataset/
+
+# nothing but .env.example of the settings files
+.env.*
+!.env.example
+
+# editor and system leftovers, local test copies and output
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.pyc
+*.part
+compose.log
+clean-copy*/
+shots/

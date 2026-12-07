@@ -1,0 +1,12 @@
+{
+  "objectName": "WeatherReading",
+  "description": "Humidity and temperature readings for warehouse locations",
+  "attributes": [
+    {"name": "locationId", "dataType": "String", "maxLength": 128, "required": 1},
+    {"name": "readingTime", "dataType": "DateTime", "required": 1},
+    {"name": "relativeHumidity", "dataType": "Numeric", "required": 0},
+    {"name": "temperature", "dataType": "Numeric", "required": 0},
+    {"name": "source", "dataType": "String", "maxLength": 64, "required": 0},
+    {"name": "mode", "dataType": "String", "maxLength": 16, "required": 0}
+  ]
+}

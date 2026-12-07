@@ -1,0 +1,31 @@
+slice_name: Basket readiness
+description: null
+certified_by: null
+certification_details: null
+viz_type: table
+params:
+  viz_type: table
+  adhoc_filters: []
+  query_mode: raw
+  all_columns:
+  - basketName
+  - planned
+  - buildable
+  - shortfall
+  - buildablePct
+  - revenueAtRisk
+  - limitingParts
+  order_by_cols:
+  - '["revenueAtRisk", false]'
+  row_limit: 1000
+  server_page_length: 25
+  table_timestamp_format: '%d %b %Y'
+  include_search: true
+  show_cell_bars: false
+  datasource: 1__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: fdf084e3-80cf-58a9-aafe-692084e6bc5d
+version: 1.0.0
+dataset_uuid: 30bdfb79-872f-53ae-b68f-8cd29a2ebf52

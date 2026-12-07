@@ -1,0 +1,106 @@
+{
+  "config": {
+    "schemaVersion": 1,
+    "tiles": [
+      {
+        "id": "mr-late-orders",
+        "kind": "chart",
+        "title": "Late sales orders (%)",
+        "layout": {
+          "w": 1,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_LateSalesOrdersPct"
+        }
+      },
+      {
+        "id": "mr-expired",
+        "kind": "chart",
+        "title": "Expired inventory (%)",
+        "layout": {
+          "w": 1,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_ExpiredInventoryPct"
+        }
+      },
+      {
+        "id": "mr-expiring",
+        "kind": "chart",
+        "title": "Expiring inventory (%)",
+        "layout": {
+          "w": 1,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_ExpiringInventoryPct"
+        }
+      },
+      {
+        "id": "mr-revenue",
+        "kind": "chart",
+        "title": "Revenue by product (USD)",
+        "layout": {
+          "w": 2,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_RevenueByProduct",
+          "expandDimension": "product",
+          "chartType": "bar"
+        }
+      },
+      {
+        "id": "mr-humidity",
+        "kind": "chart",
+        "title": "Warehouse humidity, latest (%)",
+        "layout": {
+          "w": 1,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_HighHumidity",
+          "expandDimension": "location",
+          "chartType": "column"
+        }
+      },
+      {
+        "id": "mr-late-requested",
+        "kind": "chart",
+        "title": "Supplier late vs requested date (%)",
+        "layout": {
+          "w": 3,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_SupplierLateVsRequested",
+          "expandDimension": "supplier",
+          "chartType": "bar"
+        }
+      },
+      {
+        "id": "mr-late-committed",
+        "kind": "chart",
+        "title": "Supplier late vs committed date (%)",
+        "layout": {
+          "w": 3,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_SupplierLateVsCommitted",
+          "expandDimension": "supplier",
+          "chartType": "bar"
+        }
+      }
+    ]
+  }
+}

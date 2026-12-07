@@ -1,0 +1,36 @@
+{
+  "name": "MR_SupplierLateVsRequested",
+  "label": "Supplier late vs requested date (%)",
+  "description": "Share of delivered supply shipments that arrived more than 8 hours after the requested arrival time.",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 10,
+  "warningThreshold": 25,
+  "issueKpi": false,
+  "type": "DeepSee",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "SupplyShipmentCube",
+    "kpiMeasure": "%COUNT",
+    "valueType": "percentage",
+    "kpiConditions": [
+      "[status].[H1].[status].&[Delivered]",
+      "[actualVsRequestedDelivery].[H1].[status].&[Late]"
+    ],
+    "baseConditions": [
+      "[status].[H1].[status].&[Delivered]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "supplier",
+        "label": "Supplier",
+        "cubeDimension": "[supplier].[H1].[name]"
+      },
+      {
+        "name": "carrier",
+        "label": "Carrier",
+        "cubeDimension": "[carrier].[H1].[name]"
+      }
+    ]
+  }
+}

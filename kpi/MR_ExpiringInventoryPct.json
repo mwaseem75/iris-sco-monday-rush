@@ -1,0 +1,27 @@
+{
+  "name": "MR_ExpiringInventoryPct",
+  "label": "Expiring inventory (%)",
+  "description": "Share of all stock quantity in lots that expire within minDays of the asOf date.",
+  "baseObject": "ProductInventory",
+  "status": "Active",
+  "watchingThreshold": 20,
+  "warningThreshold": 40,
+  "issueKpi": false,
+  "type": "DeepSee",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "MrExpiryCube",
+    "kpiMeasure": "totalQuantity",
+    "valueType": "percentage",
+    "kpiConditions": [
+      "[expiryStatus].[H1].[status].&[Expiring]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "product",
+        "label": "Product",
+        "cubeDimension": "[product].[H1].[productId]"
+      }
+    ]
+  }
+}

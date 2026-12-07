@@ -1,0 +1,64 @@
+# checks the Monday page and every call it makes: status 200 and the fields the page reads
+. "$PSScriptRoot\common.ps1"
+
+$script:failures = 0
+function Report { param([bool]$Ok, [string]$What, [string]$Detail)
+    if (-not $Ok) { $script:failures++ }
+    Write-Host ("{0}  {1}{2}" -f $(if ($Ok) { 'ok  ' } else { 'FAIL' }), $What, $(if ($Detail) { "  ($Detail)" }))
+}
+
+function Get-Answer { param([string]$Path)
+    return Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -TimeoutSec 120
+}
+
+# name.name walks objects; name[] takes the first row of a list
+function Test-Field { param($Value, [string[]]$Parts)
+    if ($Parts.Count -eq 0) { return $true }
+    $name = $Parts[0] -replace '\[\]$', ''
+    if ($null -eq $Value -or $Value.PSObject.Properties.Name -notcontains $name) { return $false }
+    $next = $Value.$name
+    if ($Parts[0].EndsWith('[]')) {
+        if (@($next).Count -eq 0) { return $false }
+        $next = @($next)[0]
+    }
+    return Test-Field $next @($Parts | Select-Object -Skip 1)
+}
+
+foreach ($file in @(@('', 'text/html', 'Monday Rush'), @('web/app.css', 'text/css', 'prefers-color-scheme'), @('web/app.js', 'javascript', 'kpis/summary'))) {
+    try {
+        $reply = Get-Answer $file[0]
+        Report ($reply.StatusCode -eq 200 -and $reply.Headers['Content-Type'] -match $file[1] -and $reply.Content.Contains($file[2])) "GET /monday-rush/$($file[0])" "$($reply.StatusCode)"
+    } catch { Report $false "GET /monday-rush/$($file[0])" $_.Exception.Message }
+}
+
+$calls = [ordered]@{
+    'settings' = 'asOf minDays mode'
+    'readiness' = 'asOf minDays mode totals.buildablePct totals.buildableBaskets totals.plannedBaskets totals.shortfallBaskets totals.revenueAtRisk supplierLatenessEffect.difference baskets[].name baskets[].planned baskets[].buildable baskets[].buildablePct baskets[].revenueAtRisk baskets[].limitingParts suppliers[].supplierId suppliers[].delayUsedDays suppliers[].overdueShipments suppliers[].revenueLostIfNeverArrive parts[].part parts[].name parts[].humidityRisk'
+    'kpis/summary' = 'minDays lateSalesOrders.count lateSalesOrders.pct lateSalesOrders.totalOrders lateSalesOrders.deliveredLate lateSalesOrders.openOverdue expiry.expiring.pct expiry.expired.pct expiry.expired.quantity suppliers.list[].supplierId suppliers.list[].lateVsRequested.pct suppliers.list[].lateVsCommitted.pct revenue.byProduct[].name revenue.byProduct[].revenue revenue.byProduct[].pctOfLargest kpiStatus[].label kpiStatus[].pct kpiStatus[].status kpiStatus[].watchingThreshold kpiStatus[].warningThreshold'
+    'actions' = 'decisionOrder hidden actions[].id actions[].title actions[].why actions[].severity actions[].suggestedOwner actions[].dueDate actions[].moneyAtStake actions[].decision.state'
+    'weather/latest' = 'mode baseMode stormLocation thresholds.warning thresholds.critical readings[].locationId readings[].relativeHumidity readings[].readingTime readings[].source readings[].level readings[].issueOpen'
+    'whatsapp/status' = 'mode samNumber messages received.ignored received.badSignature'
+    'lots/next?item=PART004' = 'why lot.uid lot.locationId lot.quantity lot.expirationDate skipped[].uid skipped[].reason skipped[].quantity skipped[].expirationDate'
+}
+foreach ($path in $calls.Keys) {
+    try {
+        $reply = Get-Answer $path
+        $data = $reply.Content | ConvertFrom-Json
+        $missing = @($calls[$path] -split ' ' | Where-Object { -not (Test-Field $data ($_ -split '\.')) })
+        Report ($reply.StatusCode -eq 200 -and $missing.Count -eq 0) "GET $path" $(if ($missing.Count) { "missing $($missing -join ', ')" } else { "$($reply.StatusCode)" })
+    } catch { Report $false "GET $path" $_.Exception.Message }
+}
+
+# the page posts JSON. anything else must be turned away before it changes something
+$actions = (Get-Answer 'actions').Content | ConvertFrom-Json
+$posts = @('settings', 'weather/mode', 'weather/storm', 'whatsapp/settings', 'whatsapp/briefing', 'whatsapp/alerts', "actions/$(@($actions.actions)[0].id)/decision")
+foreach ($path in $posts) {
+    $code = try {
+        (Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$BaseUrl/monday-rush/$path" -Headers $AuthHeader -ContentType 'text/plain' -Body '{"reset":true}' -TimeoutSec 60).StatusCode
+    } catch { [int]$_.Exception.Response.StatusCode }
+    Report ($code -eq 400) "POST $path without the JSON content type is refused" "$code"
+}
+
+if ($script:failures) { Write-Host "SCREEN TEST FAILED: $($script:failures)"; exit 1 }
+Write-Host 'SCREEN TEST PASSED'
+exit 0

@@ -1,0 +1,117 @@
+# SCO CE, a web gateway and the weather feed, cut down from the community setup example
+name: monday-rush
+
+services:
+  sco:
+    image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+    hostname: "sco"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      # 1973 by default because a locally installed IRIS often owns 1972
+      - "${SCO_SUPERSERVER_PORT:-1973}:1972"
+    volumes:
+      - ./external:/external
+    environment:
+      - ISC_DATA_DIRECTORY=/external/dur
+
+  webgateway:
+    # no container_name: a stopped stack elsewhere would block the name
+    image: containers.intersystems.com/intersystems/webgateway:2026.1
+    init: true
+    hostname: webgateway
+    ports:
+      - "${SCO_WEB_PORT:-52773}:80"
+    environment:
+      - ISC_DATA_DIRECTORY=/webgateway-shared/durable
+      - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
+      - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini
+    volumes:
+      - type: bind
+        source: ./webgateway
+        target: /webgateway-shared
+
+  # Stands in for the Open-Meteo forecast API in replay mode: same URLs and fields, but the
+  # numbers come from data/weather-replay.csv. Standard library only, nothing to build.
+  weather-feed:
+    image: python:3.12-alpine
+    command: ["python", "-u", "/feed/feed.py"]
+    read_only: true
+    user: "65534:65534"
+    environment:
+      - PORT=8080
+      - WEATHER_CSV=/data/weather-replay.csv
+    volumes:
+      - ./tools/weather-feed:/feed:ro
+      - ./data/weather-replay.csv:/data/weather-replay.csv:ro
+    restart: unless-stopped
+
+  # Stands in for the WhatsApp Business Cloud API when the channel is in mock mode, with a chat
+  # page that plays Sam's phone. The values below are stand-ins, not secrets.
+  whatsapp-mock:
+    image: python:3.12-alpine
+    command: ["python", "-u", "/mock/mock.py"]
+    read_only: true
+    user: "65534:65534"
+    environment:
+      - PORT=8080
+      - SAM_NUMBER=000000000001
+      - PHONE_NUMBER_ID=000000000000000
+      - ACCESS_TOKEN=mock-access-token
+      - APP_SECRET=mock-app-secret
+      - WEBHOOK_URL=http://webgateway/monday-rush-whatsapp/webhook
+    ports:
+      # this machine only: whoever sees this page can act as Sam
+      - "127.0.0.1:${WHATSAPP_MOCK_PORT:-8089}:8080"
+    volumes:
+      - ./tools/whatsapp-mock:/mock:ro
+    restart: unless-stopped
+
+  # Optional. InterSystems' SCO Workbench, built from its public repository at a fixed commit:
+  # docker compose --profile workbench up -d --build   (or run the install script with the switch)
+  workbench:
+    profiles: ["workbench"]
+    image: monday-rush-workbench:552b3cc
+    build:
+      context: https://github.com/intersystems-community/sco-workbench.git#552b3cc1b62d53aa243974c37907c635479b2d9f
+    ports:
+      # this machine only: the page hands out its own API token
+      - "127.0.0.1:${WORKBENCH_PORT:-3000}:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      SCO_HOST: host.docker.internal
+      SCO_WEB_PORT: ${SCO_WEB_PORT:-52773}
+      SCO_SUPERSERVER_PORT: ${SCO_SUPERSERVER_PORT:-1973}
+      SCO_NAMESPACE: SC
+      # local development defaults only
+      SCO_USER: ${SCO_USER:-superuser}
+      SCO_PASSWORD: ${SCO_PASSWORD:-SYS}
+      SQLITE_PATH: /data/workbench.sqlite
+      PORT: "3000"
+      BIND_HOST: "0.0.0.0"
+    volumes:
+      - workbench-data:/data
+    restart: unless-stopped
+
+  # Optional. Apache Superset reading the MondayRush SQL views:
+  # docker compose --profile bi up -d --build bi   (or run the install script with the switch)
+  bi:
+    profiles: ["bi"]
+    image: monday-rush-bi:6.1.0
+    build: ./tools/bi
+    ports:
+      # this machine only, it uses the same simple login as the rest
+      - "127.0.0.1:${BI_PORT:-8088}:8088"
+    environment:
+      # local development defaults only
+      SCO_USER: ${SCO_USER:-superuser}
+      SCO_PASSWORD: ${SCO_PASSWORD:-SYS}
+      SERVER_WORKER_AMOUNT: "1"
+    volumes:
+      - ./dashboards/bi:/app/monday/export:ro
+    mem_limit: 2g
+    restart: unless-stopped
+
+volumes:
+  workbench-data:

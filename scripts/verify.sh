@@ -1,0 +1,1211 @@
+#!/usr/bin/env bash
+# compare the running stack with the contest CSV files (data/dataset or DATASET_DIR), exit 0 = all good
+. "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+
+PYTHON=$(find_python)
+status=0
+if [ -n "$ACTIVE_SCENARIO" ]; then echo "Scenario $ACTIVE_SCENARIO: comparing with the merged files in $DATA_DIR"; fi
+
+# relative paths work for both Windows and Unix builds of Python
+MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" \
+"$PYTHON" -I - <<'PY' || status=1
+import base64
+import csv
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+
+AS_OF = "2026-12-11"
+MIN_DAYS = 21
+BASE = os.environ["MR_BASE_URL"]
+AUTH = "Basic " + base64.b64encode(
+    (os.environ["SCO_USER"] + ":" + os.environ["SCO_PASSWORD"]).encode()).decode()
+failures = 0
+
+
+def verdict(ok):
+    global failures
+    if ok:
+        return "PASS"
+    failures += 1
+    return "FAIL"
+
+
+def call(path, body=None):
+    headers = {"Authorization": AUTH, "Content-Type": "application/json"}
+    data = json.dumps(body).encode() if body else None
+    request = urllib.request.Request(BASE + path, data=data, headers=headers)
+    with urllib.request.urlopen(request, timeout=120) as reply:
+        # decimals stay exact, which matters for money
+        return json.loads(reply.read().decode("utf-8"), parse_float=Decimal)
+
+
+def read_csv(name, folder=None):
+    # the contest files are downloaded; the weather file is ours and stays in data/
+    folder = folder or os.environ["MR_DATA_DIR"]
+    with open(os.path.join(folder, name + ".csv"), newline="", encoding="utf-8-sig") as handle:
+        return list(csv.DictReader(handle))
+
+
+print("\n== Row counts (CSV vs SC_Data)")
+print("%-20s %7s %7s  %s" % ("Table", "CSV", "Loaded", "Result"))
+expected = {}
+for pair in sorted(os.environ["MR_TABLES"].split(), key=lambda p: p.split(":")[1]):
+    name, table = pair.split(":")
+    expected[table] = len(read_csv(name))
+    reply = call("/api/atelier/v1/SC/action/query", {"query": "SELECT COUNT(*) AS n FROM SC_Data." + table})
+    actual = None if reply["status"]["errors"] else reply["result"]["content"][0]["n"]
+    print("%-20s %7s %7s  %s" % (table, expected[table], actual, verdict(actual == expected[table])))
+
+print("\n== /health")
+health = call("/monday-rush/health")
+print("Monday Rush %s, Supply Chain %s" % (health["versions"]["mondayRush"], health["versions"]["supplyChain"]))
+print(health["versions"]["iris"])
+print("Saved settings: asOf %s, minDays %s" % (health["asOf"], health["minDays"]))
+counts_ok = health["status"] == "ok" and all(health["rowCounts"].get(t) == n for t, n in expected.items())
+print(verdict(counts_ok) + "  status ok and row counts agree")
+# each of these cubes has one fact per source row
+cubes = {
+    "ProductInventoryCube": "ProductInventory", "SalesOrderCube": "SalesOrder",
+    "SalesOrderLineCube": "SalesOrderLine", "SalesShipmentCube": "SalesShipment",
+    "SupplyShipmentCube": "SupplyShipment", "MrExpiryCube": "ProductInventory",
+    "MrLateOrderCube": "SalesOrder",
+}
+for cube, table in cubes.items():
+    facts = health["cubeFacts"].get(cube)
+    print("%s  %s has %s facts, expected %s" % (verdict(facts == expected[table]), cube, facts, expected[table]))
+
+print("\n== Next lot per part: recomputed from productInventory.csv vs API (asOf %s, minDays %s)" % (AS_OF, MIN_DAYS))
+as_of = datetime.strptime(AS_OF, "%Y-%m-%d")
+# 1 when the saved boundary makes a lot on day 21 too soon, so the cutoff is a day later
+EDGE = 1 if call("/monday-rush/settings").get("boundary") == "tooSoon" else 0
+cutoff = as_of + timedelta(days=MIN_DAYS + EDGE)
+inventory = [
+    {"item": r["ProductId"], "uid": r["id"], "quantity": float(r["Quantity"]),
+     "expires": datetime.strptime(r["ExpirationDate"], "%Y-%m-%d %H:%M:%S")}
+    for r in read_csv("productInventory")
+]
+parts = sorted({p for p in [r["ID"] for r in read_csv("products")] + [r["item"] for r in inventory]
+                if p.startswith("PART")})
+print("%-8s %-10s %-10s %7s  %s" % ("Item", "CsvExpiry", "ApiExpiry", "Skipped", "Result"))
+for part in parts:
+    lots = sorted((l for l in inventory if l["item"] == part and l["quantity"] > 0),
+                  key=lambda l: (l["expires"], l["uid"]))
+    skipped = [l for l in lots if l["expires"] < cutoff]
+    usable = [l for l in lots if l["expires"] >= cutoff]
+    want_pick = [(l["uid"], l["quantity"]) for l in usable[:3]]
+    want_skip = [(l["uid"], "expired" if l["expires"] < as_of else "tooSoon") for l in skipped]
+    want_date = usable[0]["expires"].strftime("%Y-%m-%d") if usable else "none"
+    api_date, ok = "error", False
+    try:
+        answer = call("/monday-rush/lots/next?item=%s&asOf=%s&minDays=%d" % (part, AS_OF, MIN_DAYS))
+        picked = ([answer["lot"]] if answer["lot"] else []) + answer["alternatives"]
+        api_date = answer["lot"]["expirationDate"][:10] if answer["lot"] else "none"
+        ok = ([(l["uid"], float(l["quantity"])) for l in picked] == want_pick
+              and [(l["uid"], l["reason"]) for l in answer["skipped"]] == want_skip
+              and api_date == want_date)
+    except Exception as error:
+        print("  %s request failed: %s" % (part, error))
+    print("%-8s %-10s %-10s %7d  %s" % (part, want_date, api_date, len(skipped), verdict(ok)))
+
+if not parts:
+    print(verdict(False) + "  no parts found in the CSV files")
+
+# dashboard figures, recomputed from the csv files using the saved asOf/minDays
+summary = call("/monday-rush/kpis/summary")
+performance = call("/monday-rush/suppliers/performance")
+day = health["asOf"]
+days = int(health["minDays"])
+start_stamp = day + " 00:00:00"
+cutoff_stamp = (date.fromisoformat(day) + timedelta(days=days + EDGE)).isoformat() + " 00:00:00"
+checks = []
+
+
+def add_check(name, from_csv, from_api, from_kpi, ok):
+    checks.append((name, str(from_csv), str(from_api), str(from_kpi), verdict(ok)))
+
+
+def kpi(name, dimension=None):
+    path = "/api/SC/scbi/v1/kpi/values/" + name
+    if dimension:
+        path += "?expandDimension=" + dimension
+    try:
+        return {entry["label"]: entry for entry in call(path)["values"]}
+    except Exception as error:
+        print("  KPI %s request failed: %s" % (name, error))
+        return {}
+
+
+def raw(entry):
+    # raw counts, since the KPI value is rounded up
+    if not entry or "details" not in entry:
+        return "missing"
+    return "%s/%s" % (entry["details"]["rawValue"], entry["details"]["baseValue"])
+
+
+def pct_ok(pct, part, base):
+    if not base:
+        return pct is None
+    return pct is not None and abs(float(pct) - 100.0 * float(part) / float(base)) < 1e-9
+
+
+def money(value):
+    return "missing" if value is None else "%.2f" % Decimal(str(value))
+
+
+def whole(value):
+    # quantities without a trailing .0
+    return int(value) if value == int(value) else value
+
+
+# suppliers
+supplier_names = {r["ID"]: r["Name"] for r in read_csv("suppliers")}
+carrier_names = {r["ID"]: r["Name"] for r in read_csv("carriers")}
+supply = read_csv("supplyShipments")
+
+
+def new_tally():
+    return {"delivered": 0, "requested": 0, "committed": 0, "requestedDays": 0, "committedDays": 0,
+            "inTransit": 0, "expected": []}
+
+
+by_supplier = {i: new_tally() for i in supplier_names}
+by_carrier = {i: new_tally() for i in carrier_names}
+overall = new_tally()
+for s in supply:
+    tallies = (by_supplier[s["SupplierId"]], by_carrier[s["CarrierID"]], overall)
+    if s["DeliveryDate"]:
+        for tally in tallies:
+            tally["delivered"] += 1
+        for basis, column in (("requested", "RequestedDeliveryDate"), ("committed", "CommittedDeliveryDate")):
+            due = s[column]
+            # fixed width timestamps, so text order is time order
+            if due and s["DeliveryDate"] > due:
+                late_days = (date.fromisoformat(s["DeliveryDate"][:10]) - date.fromisoformat(due[:10])).days
+                for tally in tallies:
+                    tally[basis] += 1
+                    tally[basis + "Days"] += late_days
+    else:
+        for tally in tallies:
+            tally["inTransit"] += 1
+            if s["ETA"] > s["RequestedDeliveryDate"]:
+                tally["expected"].append(s["ID"])
+
+rows_by_id = {r["supplierId"]: r for r in performance["suppliers"]}
+summary_by_id = {r["supplierId"]: r for r in summary["suppliers"]["list"]}
+for basis in ("requested", "committed"):
+    title = basis.capitalize()
+    kpi_name, field = "MR_SupplierLateVs" + title, "lateVs" + title
+    by_name = kpi(kpi_name, "supplier")
+    for sid in sorted(supplier_names):
+        tally, name = by_supplier[sid], supplier_names[sid]
+        row, short = rows_by_id[sid], summary_by_id[sid][field]
+        late, delivered = tally[basis], tally["delivered"]
+        want = "%d/%d" % (late, delivered)
+        api = "%s/%s" % (short["late"], short["base"])
+        value = raw(by_name.get(name))
+        detail = row[field]
+        average = tally[basis + "Days"] / late if late else None
+        ok = (api == want and value == want and pct_ok(short["pct"], late, delivered)
+              and "%s/%s" % (detail["late"], detail["base"]) == want and pct_ok(detail["pct"], late, delivered)
+              and row["delivered"] == delivered and row["name"] == name
+              and detail["daysLateTotal"] == tally[basis + "Days"]
+              and (detail["avgDaysLate"] is None if average is None
+                   else abs(float(detail["avgDaysLate"]) - average) < 1e-9))
+        add_check("late vs %s, %s" % (basis, name), want, api, value, ok)
+    want = "%d/%d" % (overall[basis], overall["delivered"])
+    value = raw(kpi(kpi_name).get("kpi"))
+    add_check("late vs %s, all suppliers" % basis, want, "-", value, value == want)
+    by_name = kpi(kpi_name, "carrier")
+    for cid in sorted(carrier_names):
+        want = "%d/%d" % (by_carrier[cid][basis], by_carrier[cid]["delivered"])
+        value = raw(by_name.get(carrier_names[cid]))
+        add_check("late vs %s, carrier %s" % (basis, carrier_names[cid]), want, "-", value, value == want)
+
+for sid in sorted(supplier_names):
+    tally, row = by_supplier[sid], rows_by_id[sid]
+    add_check("in transit / expected late, " + supplier_names[sid],
+              "%d / %d" % (tally["inTransit"], len(tally["expected"])),
+              "%s / %s" % (row["inTransit"], row["expectedLate"]), "-",
+              row["inTransit"] == tally["inTransit"] and row["expectedLate"] == len(tally["expected"])
+              and sorted(x["uid"] for x in row["expectedLateShipments"]) == sorted(tally["expected"]))
+count = len(overall["expected"])
+add_check("shipments expected late, total", count, summary["inTransitExpectedLate"]["count"], "-",
+          summary["inTransitExpectedLate"]["count"] == count and performance["expectedLateTotal"] == count)
+
+# worst first by the share the headline setting picks
+basis = performance["headline"]
+share = {i: by_supplier[i][basis] / max(1, by_supplier[i]["delivered"]) for i in supplier_names}
+headline_ok = ([r["supplierId"] for r in performance["suppliers"]]
+               == sorted(supplier_names, key=lambda i: (-share[i], i))
+               and all(pct_ok(r["headlineLatePct"], by_supplier[r["supplierId"]][basis],
+                              by_supplier[r["supplierId"]]["delivered"]) for r in performance["suppliers"]))
+add_check("supplier order and headline (%s)" % basis, "worst first",
+          "worst first" if headline_ok else "differs", "-", headline_ok)
+
+# the sentence about purchase orders has to be true of the files
+po_due = {r["ID"]: r["RequestedDeliveryDate"] for r in read_csv("purchaseOrders")}
+ship_due = {r["ID"]: r["RequestedDeliveryDate"] for r in supply}
+pairs = {(r["ShipmentId"], r["OrderId"]) for r in read_csv("supplyShipmentLines")}
+same = sum(1 for sid, oid in pairs if oid in po_due and ship_due[sid][:10] == po_due[oid][:10])
+agrees = "{:,} of {:,} shipment and purchase order pairs".format(same, len(pairs)) in performance["note"]
+add_check("shipment date = purchase order date", "%d/%d" % (same, len(pairs)),
+          "note agrees" if agrees else "note differs", "-", agrees)
+
+# expiry
+product_names = {r["ID"]: r["Name"] for r in read_csv("products")}
+stock = {}
+grand = {"total": 0, "expired": 0, "expiring": 0}
+for lot in read_csv("productInventory"):
+    mine = stock.setdefault(lot["ProductId"], {"total": 0, "expired": 0, "expiring": 0})
+    quantity = Decimal(lot["Quantity"])
+    expires = lot["ExpirationDate"]
+    bucket = "" if not expires else "expired" if expires < start_stamp else "expiring" if expires < cutoff_stamp else ""
+    for tally in (mine, grand):
+        tally["total"] += quantity
+        if bucket:
+            tally[bucket] += quantity
+
+kpi_expired = kpi("MR_ExpiredInventoryPct", "product")
+kpi_expiring = kpi("MR_ExpiringInventoryPct", "product")
+expiry_rows = {r["productId"]: r for r in summary["expiry"]["byProduct"]}
+for product in sorted(stock):
+    tally, row = stock[product], expiry_rows[product]
+    a = kpi_expired.get(product, {}).get("details", {})
+    b = kpi_expiring.get(product, {}).get("details", {})
+    want = "%s %s of %s" % tuple(whole(tally[k]) for k in ("expired", "expiring", "total"))
+    api = "%s %s of %s" % (row["expiredQuantity"], row["expiringQuantity"], row["totalQuantity"])
+    value = "%s %s of %s" % (a.get("rawValue"), b.get("rawValue"), a.get("baseValue"))
+    add_check("expired, expiring: " + product, want, api, value,
+              api == want and value == want and b.get("baseValue") == tally["total"]
+              and row["name"] == product_names[product])
+add_check("products in the expiry breakdown", len(stock), len(expiry_rows), len(kpi_expired),
+          len(expiry_rows) == len(stock) == len(kpi_expired) == len(kpi_expiring))
+for bucket, kpi_name in (("expired", "MR_ExpiredInventoryPct"), ("expiring", "MR_ExpiringInventoryPct")):
+    part = summary["expiry"][bucket]
+    want = "%s/%s" % (whole(grand[bucket]), whole(grand["total"]))
+    api = "%s/%s" % (part["quantity"], part["base"])
+    value = raw(kpi(kpi_name).get("kpi"))
+    add_check(bucket + " quantity, total", want, api, value,
+              api == want and value == want and pct_ok(part["pct"], grand[bucket], grand["total"])
+              and summary["expiry"]["totalQuantity"] == grand["total"])
+
+# late sales orders
+orders = read_csv("salesOrders")
+sales_shipments = {r["ID"]: r for r in read_csv("salesShipments")}
+sales_shipment_lines = read_csv("salesShipmentLines")
+last_delivery = {}
+for line in sales_shipment_lines:
+    arrived = sales_shipments[line["ShipmentId"]]["DeliveryDate"]
+    # arrivals after the asOf day are not known yet
+    if arrived and arrived[:10] <= day and arrived > last_delivery.get(line["OrderId"], ""):
+        last_delivery[line["OrderId"]] = arrived
+delivered_late = open_overdue = promised_after_request = 0
+late_by_customer = {}
+for order in orders:
+    committed = order["CommittedDeliveryDate"][:10]
+    if committed > order["RequestedDeliveryDate"][:10]:
+        promised_after_request += 1
+    arrived = last_delivery.get(order["ID"], "")
+    if arrived and arrived[:10] > committed:
+        delivered_late += 1
+    elif order["Status"] != "Closed" and committed < day:
+        open_overdue += 1
+    else:
+        continue
+    late_by_customer[order["CustomerId"]] = late_by_customer.get(order["CustomerId"], 0) + 1
+late_count = delivered_late + open_overdue
+part = summary["lateSalesOrders"]
+kpi_count = kpi("MR_LateSalesOrders").get("kpi", {}).get("value")
+kpi_share = raw(kpi("MR_LateSalesOrdersPct").get("kpi"))
+want = "%d/%d" % (late_count, len(orders))
+api = "%s/%s" % (part["count"], part["base"])
+add_check("late orders: delivered late", delivered_late, part["deliveredLate"], "-", part["deliveredLate"] == delivered_late)
+add_check("late orders: open and overdue", open_overdue, part["openOverdue"], "-", part["openOverdue"] == open_overdue)
+add_check("late orders: count", late_count, part["count"], kpi_count, part["count"] == late_count == kpi_count)
+add_check("late orders: share of all orders", want, api, kpi_share,
+          api == want and kpi_share == want and pct_ok(part["pct"], late_count, len(orders)))
+by_customer = kpi("MR_LateSalesOrders", "customer")
+customers = sorted({o["CustomerId"] for o in orders})
+agree = sum(1 for c in customers if by_customer.get(c, {}).get("value", 0) == late_by_customer.get(c, 0))
+add_check("late orders: KPI by customer", "%d customers" % len(customers), "-", "%d agree" % agree, agree == len(customers))
+
+# revenue
+revenue = {}
+for line in read_csv("salesOrderLines"):
+    revenue[line["ProductId"]] = revenue.get(line["ProductId"], 0) + Decimal(line["Value"])
+kpi_revenue = kpi("MR_RevenueByProduct", "product")
+revenue_rows = {r["productId"]: r for r in summary["revenue"]["byProduct"]}
+for product in sorted(revenue):
+    name, row = product_names[product], revenue_rows[product]
+    want, api = money(revenue[product]), money(row["revenue"])
+    value = money(kpi_revenue.get(name, {}).get("value"))
+    add_check("revenue: " + name, want, api, value, api == want and value == want and row["name"] == name)
+want = money(sum(revenue.values()))
+api = money(summary["revenue"]["total"])
+value = money(kpi("MR_RevenueByProduct").get("kpi", {}).get("value"))
+add_check("revenue: total", want, api, value,
+          api == want and value == want and len(revenue_rows) == len(revenue) == len(kpi_revenue))
+add_check("summary settings match /health", "%s, %s" % (day, days),
+          "%s, %s" % (summary["asOf"], summary["minDays"]), "-",
+          summary["asOf"] == day and summary["minDays"] == days)
+
+print("\n== Dashboard numbers: raw CSV vs API vs KPI service (asOf %s, minDays %s)" % (day, days))
+layout = "%-52s %-18s %-18s %-18s %s"
+print(layout % ("Check", "CSV", "API", "KPI", "Result"))
+for check in checks:
+    print(layout % check)
+
+# just context for the late-order number, not checked
+late_ids = {i for i, s in sales_shipments.items()
+            if s["DeliveryDate"] and s["DeliveryDate"] > s["CommittedDeliveryDate"]}
+orders_with_late = len({line["OrderId"] for line in sales_shipment_lines if line["ShipmentId"] in late_ids})
+print("For context: %d delivered sales shipments arrived after their committed time, covering %d orders."
+      % (len(late_ids), orders_with_late))
+print("%d of %d orders were committed for a later date than requested; that alone does not make an order late."
+      % (promised_after_request, len(orders)))
+
+# basket readiness: own copy of the rules from the csvs, then check every allocation
+plan_checks = []
+slowest = 0.0
+
+
+def add_plan_check(name, detail, ok):
+    plan_checks.append((name, detail, verdict(ok)))
+
+
+def get_plan(path):
+    global slowest
+    began = datetime.now()
+    reply = call("/monday-rush/" + path)
+    slowest = max(slowest, (datetime.now() - began).total_seconds())
+    return reply
+
+
+REFERENCE_NEED = dict(zip(
+    ["PART%03d" % i for i in range(1, 17)],
+    [5130, 3960, 13590, 12020, 1460, 1850, 5430, 19660, 3530, 460, 460, 1050, 730, 280, 8760, 10970]))
+bom = {}
+for line in read_csv("BOM"):
+    if line["Is Alternate"] == "NO":
+        mine = bom.setdefault(line["ProductId"], {})
+        mine[line["ItemId"]] = mine.get(line["ItemId"], 0) + int(line["Quantity"])
+demand_rows = read_csv("demandPlan")
+need = {}
+for row in demand_rows:
+    for part, each in bom[row["Product"]].items():
+        need[part] = need.get(part, 0) + int(Decimal(row["Quantity"])) * each
+
+
+def schedule(as_of, spread, include_past):
+    """The tranche split, written again here: 7 day pieces, shares by days, largest remainders first."""
+    today = date.fromisoformat(as_of)
+    live, elapsed = {}, {}
+    for row in demand_rows:
+        start = date.fromisoformat(row["StartDate"][:10])
+        period, quantity = int(row["PeriodLength"]), int(Decimal(row["Quantity"]))
+        lengths = [period] if spread == "none" else [min(7, period - i) for i in range(0, period, 7)]
+        shares = [quantity * n // period for n in lengths]
+        order = sorted(range(len(lengths)), key=lambda i: (-(quantity * lengths[i] % period), i))
+        for i in order[:quantity - sum(shares)]:
+            shares[i] += 1
+        offset = 0
+        for number, (length, share) in enumerate(zip(lengths, shares), 1):
+            first = start + timedelta(days=offset)
+            offset += length
+            last = first + timedelta(days=length - 1)
+            key, product = (row["ID"], number), row["Product"]
+            if include_past:
+                live[key] = (product, first.isoformat(), share)
+            if last < today:
+                elapsed[key] = (product, first.isoformat(), share)
+            elif first < today:
+                gone_days = (today - first).days
+                left_days = length - gone_days
+                gone, left = share * gone_days // length, share * left_days // length
+                if gone + left < share:
+                    if share * left_days % length > share * gone_days % length:
+                        left += 1
+                    else:
+                        gone += 1
+                elapsed[key] = (product, first.isoformat(), gone)
+                if not include_past:
+                    live[key] = (product, today.isoformat(), left)
+            elif not include_past:
+                live[key] = (product, first.isoformat(), share)
+    return live, elapsed
+
+
+def elapsed_check(report):
+    past = schedule(report["asOf"], "weekly", 0)[1]
+    baskets, money_past, part_need = 0, Decimal(0), {}
+    for product, _, quantity in past.values():
+        baskets += quantity
+        money_past += quantity * unit_price[product]
+        for part, each in bom[product].items():
+            part_need[part] = part_need.get(part, 0) + quantity * each
+    wrong = sum(1 for p in report["parts"]
+                if p["elapsedNeed"] != part_need.get(p["part"], 0) or p["totalNeed"] + p["elapsedNeed"] != REFERENCE_NEED[p["part"]])
+    section = report["elapsed"]
+    ok = (section["tranches"] == len(past) and section["plannedBaskets"] == baskets
+          and abs(section["plannedRevenue"] - money_past) <= Decimal("0.01") and wrong == 0 and bool(section["note"]))
+    return ok, "%d tranches, %d baskets, %d parts wrong" % (len(past), baskets, wrong)
+units = {}
+for line in read_csv("salesOrderLines"):
+    units[line["ProductId"]] = units.get(line["ProductId"], 0) + Decimal(line["Quantity"])
+unit_price = {product: revenue[product] / units[product] for product in units}
+lot_by_id = {lot["id"]: lot for lot in read_csv("productInventory")}
+
+# what each open purchase order line still has to deliver, one entry per shipment or unshipped rest
+open_orders = {r["ID"] for r in read_csv("purchaseOrders") if r["Status"] in ("Open", "PartialShip", "FullShip")}
+shipped_on = {}
+for line in read_csv("supplyShipmentLines"):
+    shipped_on.setdefault(line["OrderLineId"], []).append(line)
+shipment_by_id = {s["ID"]: s for s in supply}
+inbound, inbound_by_part = {}, {}
+for line in read_csv("purchaseOrderLines"):
+    if line["OrderId"] not in open_orders:
+        continue
+    delivered = moving = Decimal(0)
+    for piece in shipped_on.get(line["ID"], []):
+        quantity = Decimal(piece["Quantity"])
+        if shipment_by_id[piece["ShipmentId"]]["DeliveryDate"]:
+            delivered += quantity
+        elif quantity > 0:
+            moving += quantity
+            key = line["ID"] + "|" + piece["ShipmentId"]
+            inbound[key] = inbound.get(key, 0) + quantity
+    rest = max(Decimal(0), Decimal(line["Quantity"]) - delivered - moving)
+    if rest > 0:
+        inbound[line["ID"] + "|unshipped"] = rest
+    inbound_by_part[line["ProductId"]] = inbound_by_part.get(line["ProductId"], 0) + moving + rest
+
+
+def inbound_key(source):
+    return source["poLineId"] + "|" + (source["shipmentId"] or "unshipped")
+
+
+def broken_rules(report):
+    """Counts each kind of broken rule in one /readiness reply."""
+    bad = dict.fromkeys(["rows", "usage", "supply", "eligible", "arrival", "totals"], 0)
+    as_of_day = date.fromisoformat(report["asOf"])
+    demand = schedule(report["asOf"], report.get("spread", "weekly"), int(report.get("includePast", 0)))[0]
+    start = report["asOf"] + " 00:00:00"
+    used, used_by_part, seen = {}, {}, set()
+    planned = built = 0
+    risk = Decimal(0)
+    for row in report["timeline"]:
+        row_key = (row["demandId"], row["tranche"])
+        want = demand.get(row_key)
+        seen.add(row_key)
+        if (want != (row["productId"], row["date"], row["planned"])
+                or row["built"] + row["shortfall"] != row["planned"] or row["built"] < 0 or row["shortfall"] < 0):
+            bad["rows"] += 1
+        planned += row["planned"]
+        built += row["built"]
+        risk += row["shortfall"] * unit_price[row["productId"]]
+        need_day = date.fromisoformat(row["date"])
+        keep_until = (need_day + timedelta(days=int(report["minDays"]) + EDGE)).isoformat() + " 00:00:00"
+        if len(row["parts"]) != len(bom[row["productId"]]):
+            bad["usage"] += 1
+        for part in row["parts"]:
+            taken = 0
+            for source in part["from"]:
+                taken += source["quantity"]
+                if source["type"] == "lot":
+                    key = source["lotUid"]
+                    lot = lot_by_id.get(key)
+                    if (lot is None or lot["ProductId"] != part["part"]
+                            or lot["ExpirationDate"] < keep_until or lot["ExpirationDate"] < start):
+                        bad["eligible"] += 1
+                else:
+                    key = inbound_key(source)
+                    arrives = date.fromisoformat(source["plannedArrival"])
+                    if arrives > need_day or arrives < as_of_day:
+                        bad["arrival"] += 1
+                used[key] = used.get(key, 0) + source["quantity"]
+            if part["used"] != row["built"] * bom[row["productId"]][part["part"]] or taken != part["used"]:
+                bad["usage"] += 1
+            used_by_part[part["part"]] = used_by_part.get(part["part"], 0) + taken
+    for key, quantity in used.items():
+        limit = Decimal(lot_by_id[key]["Quantity"]) if key in lot_by_id else inbound.get(key, 0)
+        if quantity > limit:
+            bad["supply"] += 1
+    for item in report["parts"]:
+        unexpired = sum(Decimal(l["Quantity"]) for l in lot_by_id.values()
+                        if l["ProductId"] == item["part"] and l["ExpirationDate"] >= start)
+        consumed = item["consumedByPlan"]
+        if (item["onHandNotExpired"] != unexpired or consumed != used_by_part.get(item["part"], 0)
+                or consumed > unexpired + inbound_by_part.get(item["part"], 0)):
+            bad["supply"] += 1
+    totals = report["totals"]
+    if (len(seen) != len(demand) or len(report["timeline"]) != len(demand)
+            or totals["plannedBaskets"] != planned or totals["buildableBaskets"] != built
+            or totals["shortfallBaskets"] != planned - built or abs(totals["revenueAtRisk"] - risk) > Decimal("0.01")):
+        bad["totals"] += 1
+    for column, total in (("planned", planned), ("buildable", built), ("shortfall", planned - built)):
+        if sum(b[column] for b in report["baskets"]) != total:
+            bad["totals"] += 1
+    return bad
+
+
+base = "asOf=%s&minDays=%d&spread=weekly&includePast=0" % (day, days)
+reports = {}
+for mode in ("riskAdjusted", "promised"):
+    report = reports[mode] = get_plan("readiness?mode=%s&%s" % (mode, base))
+    rows = {r["part"]: r for r in report["parts"]}
+    wrong = [p for p, n in REFERENCE_NEED.items()
+             if need.get(p) != n or rows[p]["totalNeed"] + rows[p]["elapsedNeed"] != n]
+    add_plan_check(mode + ": live + elapsed part need = reference",
+                   "%d of %d parts agree" % (len(REFERENCE_NEED) - len(wrong), len(REFERENCE_NEED)),
+                   not wrong and len(rows) == len(REFERENCE_NEED))
+
+    wrong_inbound = listed = 0
+    for item in report["parts"]:
+        total = 0
+        for line in item["openPoLines"]:
+            listed += 1
+            total += line["quantity"]
+            if inbound.get(inbound_key(line)) != line["quantity"]:
+                wrong_inbound += 1
+        if total != inbound_by_part.get(item["part"], 0) or item["inboundOpenTotal"] != total:
+            wrong_inbound += 1
+    add_plan_check(mode + ": inbound split matches the CSV files",
+                   "%d deliveries listed, %d expected" % (listed, len(inbound)),
+                   wrong_inbound == 0 and listed == len(inbound))
+
+    bad = broken_rules(report)
+    add_plan_check(mode + ": buildable + shortfall = planned, every row",
+                   "%d rows, %d wrong" % (len(report["timeline"]), bad["rows"]), bad["rows"] == 0)
+    add_plan_check(mode + ": totals, baskets and revenue at risk add up",
+                   "revenue at risk %s" % report["totals"]["revenueAtRisk"], bad["totals"] == 0)
+    add_plan_check(mode + ": parts used = baskets built x BOM", "%d wrong" % bad["usage"], bad["usage"] == 0)
+    add_plan_check(mode + ": no part, lot or delivery used above supply", "%d over" % bad["supply"], bad["supply"] == 0)
+    add_plan_check(mode + ": no lot used by a need it cannot serve", "%d ineligible" % bad["eligible"], bad["eligible"] == 0)
+    add_plan_check(mode + ": no delivery used before it arrives", "%d early" % bad["arrival"], bad["arrival"] == 0)
+
+    short = report["totals"]["shortfallBaskets"]
+    ok, detail = elapsed_check(report)
+    add_plan_check(mode + ": elapsed demand at asOf", detail, ok)
+
+    no_margin = get_plan("readiness?mode=%s&asOf=%s&minDays=0" % (mode, day))
+    add_plan_check(mode + ": minDays 0 does not increase shortfall",
+                   "%s with 0, %s with %d" % (no_margin["totals"]["shortfallBaskets"], short, days),
+                   no_margin["totals"]["shortfallBaskets"] <= short and not any(broken_rules(no_margin).values()))
+
+    other_day = (date.fromisoformat(day) + timedelta(days=7)).isoformat()
+    moved = get_plan("readiness?mode=%s&asOf=%s&minDays=%d" % (mode, other_day, days + 9))
+    ok, detail = elapsed_check(moved)
+    add_plan_check(mode + ": elapsed demand a week later", detail, ok and moved["elapsed"]["tranches"] > 0)
+    old = get_plan("readiness?mode=%s&asOf=%s&minDays=%d&spread=none&includePast=1" % (mode, day, days))
+    add_plan_check(mode + ": spread none with includePast 1 holds the same rules", "%d rows" % len(old["timeline"]),
+                   len(old["timeline"]) == len(demand_rows) and not any(broken_rules(old).values()))
+    add_plan_check(mode + ": new asOf and minDays change the numbers",
+                   "%s buildable and %s at risk, against %s and %s" % (
+                       moved["totals"]["buildableBaskets"], moved["totals"]["revenueAtRisk"],
+                       report["totals"]["buildableBaskets"], report["totals"]["revenueAtRisk"]),
+                   moved["totals"]["revenueAtRisk"] != report["totals"]["revenueAtRisk"]
+                   and moved["totals"]["buildableBaskets"] != report["totals"]["buildableBaskets"]
+                   and not any(broken_rules(moved).values()))
+
+promised_risk = reports["promised"]["totals"]["revenueAtRisk"]
+adjusted_risk = reports["riskAdjusted"]["totals"]["revenueAtRisk"]
+add_plan_check("promised revenue at risk <= riskAdjusted", "%s against %s" % (promised_risk, adjusted_risk),
+               promised_risk <= adjusted_risk)
+difference = reports["riskAdjusted"]["supplierLatenessEffect"]["difference"]
+add_plan_check("supplier lateness effect is the difference", str(difference),
+               abs(difference - (adjusted_risk - promised_risk)) < Decimal("0.005"))
+
+# in-transit shipments past their requested date, straight from the file
+late_in_transit = sorted(s["ID"] for s in supply if not s["DeliveryDate"] and s["ETA"] > s["RequestedDeliveryDate"])
+
+# suppliers: expected delay, time from order to delivery, and shipments gone past their ETA
+placed = {r["ID"]: r["PlacedDate"][:10] for r in read_csv("purchaseOrders")}
+order_of = {r["ShipmentId"]: r["OrderId"] for r in read_csv("supplyShipmentLines")}
+history, quiet = {}, {}
+for s in supply:
+    record = history.setdefault(s["SupplierId"], {"delivered": 0, "daysLate": 0, "lead": []})
+    if s["DeliveryDate"] and s["DeliveryDate"][:10] <= day:
+        record["delivered"] += 1
+        arrived_on = date.fromisoformat(s["DeliveryDate"][:10])
+        if s["DeliveryDate"] > s["RequestedDeliveryDate"]:
+            record["daysLate"] += (arrived_on - date.fromisoformat(s["RequestedDeliveryDate"][:10])).days
+        record["lead"].append((arrived_on - date.fromisoformat(placed[order_of[s["ID"]]])).days)
+    elif not s["DeliveryDate"] and s["ETA"][:10] < day:
+        quiet[s["SupplierId"]] = quiet.get(s["SupplierId"], 0) + 1
+shown = {r["supplierId"]: r for r in reports["riskAdjusted"]["suppliers"]}
+medians, wrong_delay = [], 0
+for sid, record in history.items():
+    ordered = sorted(record["lead"])
+    total = ordered[(len(ordered) - 1) // 2] + ordered[len(ordered) // 2]
+    median = (total + 1) // 2
+    medians.append(median)
+    # nearest whole day with halves up
+    delay = (2 * record["daysLate"] + record["delivered"]) // (2 * record["delivered"])
+    if shown[sid]["expectedDelayDays"] != delay or shown[sid]["medianOrderToDeliveryDays"] != median:
+        wrong_delay += 1
+add_plan_check("expected delay and order-to-delivery days per supplier", "%d suppliers, %d wrong" % (len(history), wrong_delay),
+               wrong_delay == 0 and len(shown) == len(history))
+arrival = (date.fromisoformat(day) + timedelta(days=min(medians))).isoformat()
+want_quiet = {sid: n for sid, n in quiet.items() if n >= 5}
+
+for mode in ("riskAdjusted", "promised"):
+    reply = get_plan("actions?mode=%s&%s" % (mode, base))
+    actions = reply["actions"]
+    # decisions move actions to "hidden"; the plan checks look at both
+    everything = actions + reply["hidden"]
+    again = [a["id"] for a in get_plan("actions?mode=%s&%s" % (mode, base))["actions"]]
+    ids = [a["id"] for a in actions]
+    # severity then money, with write-offs held back until the last shortage is listed
+    unordered = 0
+    for write_offs in (False, True):
+        group = [a for a in actions if (a["type"] == "WRITE_OFF_OR_SELL") == write_offs]
+        unordered += sum(1 for a, b in zip(group, group[1:])
+                         if b["severity"] < a["severity"]
+                         or (b["severity"] == a["severity"] and b["moneyAtStake"] > a["moneyAtStake"]))
+    first_write_off = next((i for i, a in enumerate(actions) if a["type"] == "WRITE_OFF_OR_SELL"), len(actions))
+    outranked = sum(1 for a in actions[first_write_off:] if a["type"] in ("REORDER", "EXPEDITE"))
+    needed = ("id", "title", "why", "evidence", "suggestedOwner", "dueDate", "links", "decision")
+    incomplete = sum(1 for a in actions
+                     if not all(a.get(k) for k in needed) or not a["id"].startswith(a["type"] + "-")
+                     or not 1 <= a["severity"] <= 5
+                     or (a["type"] == "EXPEDITE" and len(a["evidence"]["lines"]) > 3))
+    add_plan_check(mode + ": actions complete, ranked, ids stable",
+                   "%d actions, %d out of order, %d incomplete" % (len(actions), unordered, incomplete),
+                   unordered == 0 and incomplete == 0 and len(set(ids)) == len(ids) and ids == again)
+    add_plan_check(mode + ": no write-off above a shortage", "%d shortages below a write-off" % outranked, outranked == 0)
+
+    lines = [line for a in everything if a["type"] == "EXPEDITE" for line in a["evidence"]["lines"]]
+    empty = sum(1 for line in lines
+                if not line["savedRevenue"] > 0 or not line.get("savedBaskets", 1) > 0
+                or not (line["ask"] == "pull in" or "ask the supplier to ship" in line["ask"]))
+    add_plan_check(mode + ": every EXPEDITE line saves money", "%d lines, %d without a saving" % (len(lines), empty), empty == 0)
+
+    reorders = [a for a in everything if a["type"] == "REORDER"]
+    wrong_arrival = sum(1 for a in reorders if a["evidence"]["earliestRealisticArrival"] != arrival)
+    add_plan_check(mode + ": reorder arrival = asOf + shortest median lead",
+                   "%s, %d of %d differ" % (arrival, wrong_arrival, len(reorders)), wrong_arrival == 0)
+
+    calls_list = [a for a in everything if a["type"] == "LATE_SHIPMENT"]
+    calls = {a["links"]["supplierIds"][0]: a["evidence"]["shipmentsPastEta"] for a in calls_list}
+    add_plan_check(mode + ": one supplier call per supplier with 5 or more past ETA", "%d suppliers" % len(calls),
+                   calls == want_quiet)
+    bad_call = 0
+    for a in calls_list:
+        supplier, evidence = a["links"]["supplierIds"][0], a["evidence"]
+        want_shipments = sorted(s["ID"] for s in supply
+                                if s["SupplierId"] == supplier and not s["DeliveryDate"] and s["ETA"][:10] < day)
+        lost = evidence["revenueLostIfNeverArrive"]
+        if (a["id"] != "LATE_SHIPMENT-" + supplier
+                or sorted(x["shipmentId"] for x in evidence["shipments"]) != want_shipments
+                or evidence["oldestDaysOverdue"] != max(x["daysOverdue"] for x in evidence["shipments"])
+                or lost < 0 or a["moneyAtStake"] != lost or (lost == 0 and a["severity"] != 5)):
+            bad_call += 1
+    add_plan_check(mode + ": calls list the overdue shipments, stake = revenue lost", "%d wrong" % bad_call, bad_call == 0)
+
+    by_id = {a["id"]: a for a in everything}
+    mismatch = 0
+    for item in reports[mode]["parts"]:
+        reorder = by_id.get("REORDER-" + item["part"])
+        surplus = by_id.get("WRITE_OFF_OR_SELL-" + item["part"])
+        ordered_quantity = reorder["evidence"]["orderQuantity"] if reorder else 0
+        unused = surplus["evidence"]["unusedQuantity"] if surplus else 0
+        if ordered_quantity != item["gapIfPromised"] or unused != item["expireUnused"]:
+            mismatch += 1
+    add_plan_check(mode + ": REORDER and write-off match the part table", "%d parts differ" % mismatch, mismatch == 0)
+
+    briefing = get_plan("briefing?mode=%s&%s" % (mode, base))
+    group = {"REORDER": 1, "EXPEDITE": 1, "LATE_SHIPMENT": 2, "USE_FIRST": 3, "WRITE_OFF_OR_SELL": 4}
+    ordered = sorted((a for a in actions if a["decision"]["state"] == "undecided"
+                      and not (a["type"] == "LATE_SHIPMENT" and a["moneyAtStake"] <= 0)),
+                     key=lambda a: (group[a["type"]], a["severity"], -a["moneyAtStake"], a["id"]))
+    top = [a["id"] for a in ordered][:5]
+    approved = sum(1 for a in actions if a["decision"]["state"] == "approved")
+    figure = "{:,.2f}".format(reports[mode]["totals"]["revenueAtRisk"])
+    add_plan_check(mode + ": briefing headlines, decisions and approved", "%d to decide, %d approved" % (len(top), approved),
+                   len(briefing["headlines"]) == 3 and [a["id"] for a in briefing["needsDecision"]] == top
+                   and briefing["approvedCount"] == approved and figure in briefing["text"]
+                   and "Needs your decision" in briefing["text"] and "Approved, waiting for delivery" in briefing["text"])
+
+
+# issues, read back through SCO's own API (saved settings)
+def post(path, body=None):
+    request = urllib.request.Request(BASE + "/monday-rush/" + path, method="POST",
+                                     data=json.dumps(body).encode() if body is not None else b"",
+                                     headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=60) as answer:
+        return json.loads(answer.read().decode("utf-8"))
+
+
+def open_issues():
+    found, page = [], 0
+    while True:
+        batch = call("/api/SC/scdata/v1/issues?source=MondayRush&pageSize=1000&pageIndex=%d" % page)
+        found += batch
+        page += 1
+        if len(batch) < 1000:
+            return [i for i in found if i["status"] != "closed"]
+
+
+def issue_of(action_id):
+    return call("/api/SC/scdata/v1/issues/MR-" + action_id)
+
+
+def open_key():
+    return sorted((i["uid"], int(i["severity"]), i["status"]) for i in open_issues())
+
+
+def listed(path, action_id, part="actions"):
+    return [a for a in get_plan(path)[part] if a["id"] == action_id]
+
+
+post("actions/sync")
+second = post("actions/sync")
+add_plan_check("a second sync changes nothing",
+               "created %s, updated %s, closed %s" % (second["created"], second["updated"], second["closed"]),
+               second["created"] == second["updated"] == second["closed"] == 0)
+
+reply = get_plan("actions")
+current = reply["actions"]
+eligible = [a for state in ("approved", "undecided") for a in current
+            if a["severity"] <= 3 and a["decision"]["state"] == state]
+# at most 5 write-offs, approved then largest; the other types fill what is left of 25
+write_offs = sorted((a for a in eligible if a["type"] == "WRITE_OFF_OR_SELL"),
+                    key=lambda a: (a["decision"]["state"] != "approved", -a["moneyAtStake"], a["id"]))[:5]
+wanted = write_offs + [a for a in eligible if a["type"] != "WRITE_OFF_OR_SELL"][:25 - len(write_offs)]
+opened = open_issues()
+add_plan_check("SCO issues = severity 1 to 3, at most 25",
+               "%d open, %d expected (%d eligible)" % (len(opened), len(wanted), len(eligible)), len(opened) == len(wanted))
+open_write_offs = sum(1 for i in opened if i.get("issueCategory") == "WRITE_OFF_OR_SELL")
+add_plan_check("at most 5 write-off issues", "%d open" % open_write_offs, open_write_offs <= 5 and open_write_offs == len(write_offs))
+total = len(current) + len(reply["hidden"])
+add_plan_check("sync says what it left out and why", "%d left out of %d" % (len(second["leftOut"]), total),
+               len(second["leftOut"]) == total - len(wanted) and all(x["reason"] for x in second["leftOut"]))
+by_uid = {i["uid"]: i for i in opened}
+wrong_issue = 0
+for action in wanted:
+    issue = by_uid.get("MR-" + action["id"])
+    owner = "Owner: %s | Due: %s" % (action["suggestedOwner"], action["dueDate"])
+    if (issue is None or issue["severity"] != 4 - action["severity"]
+            or not action["title"].startswith(issue["description"].rstrip("."))
+            or owner not in issue["issueData"] or "Links: " not in issue["issueData"]):
+        wrong_issue += 1
+add_plan_check("one issue per action id, with text and severity", "%d wrong (SCO severity = 4 - ours)" % wrong_issue, wrong_issue == 0)
+
+# pick an undecided one and reset after, so real decisions are left alone
+candidates = [a for a in wanted if a["decision"]["state"] == "undecided" and "snoozeEnded" not in a["decision"]
+              and a["type"] != "WRITE_OFF_OR_SELL"]
+if candidates:
+    subject = sorted(candidates, key=lambda a: (a["type"] != "REORDER", a["rank"]))[0]
+    sid = subject["id"]
+    before = open_key()
+    path = "actions/%s/decision" % sid
+    try:
+        post(path, {"decision": "approve", "note": "verify check"})
+        brief = get_plan("briefing")
+        add_plan_check("approve: issue in progress, listed as approved", sid,
+                       issue_of(sid)["status"] == "workflow action triggered"
+                       and sid in [a["id"] for a in brief["approved"]] and sid not in [a["id"] for a in brief["needsDecision"]])
+
+        post(path, {"decision": "dismiss", "note": "verify dismiss note"})
+        brief, issue = get_plan("briefing"), issue_of(sid)
+        add_plan_check("dismiss: gone from list and briefing, issue closed", sid,
+                       not listed("actions", sid) and len(listed("actions", sid, "hidden")) == 1
+                       and subject["title"] not in brief["text"] and issue["status"] == "closed"
+                       and "verify dismiss note" in issue["resolutionNote"])
+
+        post(path, {"decision": "snooze", "note": "verify snooze", "days": 3})
+        later = [(date.fromisoformat(day) + timedelta(days=n)).isoformat() for n in (2, 3)]
+        on_date = listed("actions?asOf=" + later[1], sid)
+        add_plan_check("snooze: hidden until its date, then undecided", "3 days from " + day,
+                       not listed("actions", sid) and not listed("actions?asOf=" + later[0], sid)
+                       and len(on_date) == 1 and on_date[0]["decision"]["state"] == "undecided")
+    finally:
+        post(path, {"decision": "reset"})
+    add_plan_check("reset puts the issues back as they were", "open issues compared", open_key() == before)
+
+    codes = []
+    for where, choice in (("actions/REORDER-NOPE/decision", "approve"), (path, "maybe")):
+        try:
+            post(where, {"decision": choice})
+            codes.append(200)
+        except urllib.error.HTTPError as error:
+            codes.append(error.code)
+    add_plan_check("unknown action 404, unknown decision 400", "%s and %s" % tuple(codes), codes == [404, 400])
+
+# ---------------------------------------------------------------------------------------------
+# timed sync, and a settings change reaching the issues on its own
+def sql_rows(query):
+    return call("/api/atelier/v1/SC/action/query", {"query": query})["result"]["content"]
+
+
+tasks = sql_rows("SELECT COUNT(*) AS n FROM %SYS.Task WHERE Name = 'MondayRush action sync' AND StartDate <= CURRENT_DATE")[0]["n"]
+add_plan_check("one sync task, already started", "%s found" % tasks, tasks == 1)
+# decisions outlive a mode change, so this is safe with stored ones
+had = call("/monday-rush/settings")["mode"]
+other = "riskAdjusted" if had == "promised" else "promised"
+before = open_key()
+try:
+    post("settings", {"mode": other})
+    again = post("actions/sync")
+    changed = again["created"] + again["updated"] + again["closed"]
+    add_plan_check("a settings change syncs by itself", "mode to %s, then sync changed %d" % (other, changed), changed == 0)
+finally:
+    post("settings", {"mode": had})
+add_plan_check("and the issues come back with the old setting", "open issues compared", open_key() == before)
+
+# weather. runs in replay with a short storm, then puts the old mode back
+series = read_csv("weather-replay", "data")
+
+
+def expected_point(location, at):
+    """The series point at or before a time, read straight from the file."""
+    found = [p for p in series if p["locationId"] == location and p["time"] <= at]
+    return found[-1] if found else None
+
+
+def weather_issues(location):
+    batch = call("/api/SC/scdata/v1/issues?source=MondayRush-weather&pageSize=1000")
+    return [i for i in batch if i["status"] != "closed" and i["impactedObjectId"] == location]
+
+
+def reading_count():
+    return sql_rows("SELECT COUNT(*) AS n FROM SC_Data.WeatherReading")[0]["n"]
+
+
+def shown(reply_):
+    return [(r["locationId"], r["readingTime"], r["relativeHumidity"], r.get("temperature")) for r in reply_["readings"]]
+
+
+was = call("/monday-rush/weather/latest")
+items = len(sql_rows("SELECT Name FROM Ens_Config.Item WHERE Name IN ('MondayRush.WeatherService', "
+                     "'MondayRush.WeatherSaver', 'MondayRush.HumidityAnalysis', 'SC.Core.BP.Service.SingleIssueBS') "
+                     "AND Enabled = 1"))
+add_plan_check("weather production items in place", "%d of 4 enabled" % items, items == 4)
+try:
+    first = post("weather/mode", {"mode": "replay"})
+    rows_before = reading_count()
+    repeat = post("weather/poll")
+    location = first["readings"][0]["locationId"]
+    point = expected_point(location, first["replayTime"])
+    add_plan_check("replay readings equal the file, same on a second poll",
+                   "%s %s%% at %s" % (location, point["relativeHumidity"], point["time"]),
+                   shown(first) == shown(repeat) and first["readings"][0]["relativeHumidity"] == int(point["relativeHumidity"])
+                   and first["readings"][0]["readingTime"].replace("T", " ")[:19] == point["time"])
+    add_plan_check("a repeat poll adds no rows", "%s rows" % rows_before, reading_count() == rows_before)
+
+    as_of_text = call("/monday-rush/settings")["asOf"]
+    replay_at = first["replayTime"]
+    add_plan_check("replay time is 08:00 on asOf", replay_at, replay_at == as_of_text + " 08:00:00")
+    week_start = (date.fromisoformat(as_of_text) - timedelta(days=7)).isoformat() + " 08:00:00"
+    in_week = sum(1 for p in series if week_start <= p["time"] <= as_of_text + " 08:00:00")
+    held = sql_rows("SELECT COUNT(*) AS n FROM SC_Data.WeatherReading WHERE source = 'replay-feed'")[0]["n"]
+    add_plan_check("replay holds the week up to asOf and nothing else", "%d rows, %d in the file" % (held, in_week), held == in_week)
+
+    facts = call("/monday-rush/health")["cubeFacts"]["MrWeatherCube"]
+    add_plan_check("MrWeatherCube holds every reading", "%s facts, %s rows" % (facts, rows_before), facts == rows_before)
+    latest_value = kpi("MR_HighHumidity", "location").get(location, {}).get("value")
+    add_plan_check("MR_HighHumidity shows the latest reading", latest_value, latest_value == int(point["relativeHumidity"]))
+
+    storm = post("weather/storm", {"locationId": location})
+    one = weather_issues(location)
+    add_plan_check("storm opens one issue for the location", "%d open" % len(one),
+                   len(one) == 1 and one[0]["severity"] == 3 and storm["readings"][0]["issueOpen"])
+    post("weather/poll")
+    post("weather/poll")
+    still = weather_issues(location)
+    add_plan_check("two more polls, still the same single issue", "%d open" % len(still),
+                   len(still) == 1 and still[0]["uid"] == one[0]["uid"])
+
+    # the demo list again, worked out from the products file
+    damp = {p["ID"] for p in read_csv("products") if p["Category"] in ("Candy", "Cookies", "Beverage", "Snacks")}
+    during = get_plan("readiness")
+    flagged = sum(1 for p in during["parts"] if p["humidityRisk"])
+    today_stamp = during["asOf"] + " 00:00:00"
+    stocked = len({l["ProductId"] for l in lot_by_id.values()
+                   if l["LocationId"] == location and Decimal(l["Quantity"]) > 0 and l["ExpirationDate"] >= today_stamp
+                   and l["ProductId"] in REFERENCE_NEED and l["ProductId"] in damp})
+    add_plan_check("readiness flags the parts stored there", "%d flagged, %d expected" % (flagged, stocked), flagged == stocked)
+    add_plan_check("briefing carries a humidity line", location, location in get_plan("briefing")["humidityLine"])
+
+    # SCO picks the request up on its next pass; reset only after it has run
+    analysis = {}
+    for _ in range(30):
+        analysis = call("/api/SC/scdata/v1/issues/" + one[0]["uid"]).get("latestAnalysis") or {}
+        if analysis.get("status") in ("completed", "failed"):
+            break
+        time.sleep(5)
+    add_plan_check("issue analysis completes with lots, baskets and owner", analysis.get("status"),
+                   analysis.get("status") == "completed" and "unexpired damp-sensitive lots there" in analysis.get("impactAnalysis", "")
+                   and "soonest expiry" in analysis.get("impactAnalysis", "") and "baskets" in analysis.get("impactAnalysis", "")
+                   and analysis.get("recommendation", "").startswith("Warehouse lead") and analysis.get("severity") == 3)
+
+    reset = post("weather/storm", {"reset": True})
+    point = expected_point(location, reset["replayTime"])
+    expected_open = 1 if int(point["relativeHumidity"]) >= 75 else 0
+    left_open = len(weather_issues(location))
+    add_plan_check("reset closes the issue when the reading is below 75",
+                   "%s%%, %d open" % (point["relativeHumidity"], left_open), left_open == expected_open)
+    after_flags = sum(1 for p in get_plan("readiness")["parts"] if p["humidityRisk"])
+    add_plan_check("and the part flags follow", "%d flagged" % after_flags, (after_flags > 0) == (expected_open == 1))
+finally:
+    if was["baseMode"] == "live":
+        post("weather/mode", {"mode": "live"})
+    if was["stormLocation"]:
+        post("weather/storm", {"locationId": was["stormLocation"]})
+
+status = 0
+try:
+    call("/monday-rush/readiness?mode=guess")
+except urllib.error.HTTPError as error:
+    status = error.code
+add_plan_check("an unknown mode is refused", "HTTP %d" % status, status == 400)
+add_plan_check("every planning call under 5 seconds", "slowest %.1f s" % slowest, slowest < 5)
+
+print("\n== Basket readiness checks (asOf %s, minDays %d)" % (day, days))
+print("%-58s %-62s %s" % ("Check", "Detail", "Result"))
+for check in plan_checks:
+    print("%-58s %-62s %s" % check)
+
+print("\n== IRIS Analytics pivots and dashboard (asOf %s, minDays %d)" % (day, days))
+bi_checks = []
+
+
+def add_bi_check(name, detail, ok):
+    bi_checks.append((name, detail, verdict(ok)))
+
+
+def pivot_cells(name, product=""):
+    query = "SELECT MondayRush.PivotCells('%s','%s') AS cells" % (name, product.replace("'", "''"))
+    reply = call("/api/atelier/v1/SC/action/query", {"query": query})
+    found = reply["result"]["content"][0]["cells"]
+    return json.loads(found) if isinstance(found, str) else found
+
+
+def pivot_rows(found):
+    """Rows that hold anything, as name -> list of numbers."""
+    return {r["label"]: [int(v) for v in r["values"]] for r in found.get("rows", []) if sum(r["values"])}
+
+
+bi_names = {r["ID"]: r["Name"] for r in read_csv("products")}
+bi_bom = {}
+for line in read_csv("BOM"):
+    if line["Is Alternate"] == "NO":
+        bi_bom.setdefault(line["ProductId"], set()).add(line["ItemId"])
+order_baskets = {}
+for line in read_csv("salesOrderLines"):
+    order_baskets.setdefault(line["OrderId"], set()).add(line["ProductId"])
+bi_shipments = {s["ID"]: s for s in read_csv("salesShipments")}
+bi_arrived = {}
+for line in read_csv("salesShipmentLines"):
+    when = bi_shipments[line["ShipmentId"]]["DeliveryDate"][:10]
+    if when and when <= day:
+        bi_arrived[line["OrderId"]] = max(when, bi_arrived.get(line["OrderId"], ""))
+
+
+def late_by_basket(part=None):
+    tally = {}
+    for order in read_csv("salesOrders"):
+        committed = order["CommittedDeliveryDate"][:10]
+        if bi_arrived.get(order["ID"], "") > committed:
+            slot = 0
+        elif order["Status"] != "Closed" and committed < day:
+            slot = 1
+        else:
+            continue
+        baskets = order_baskets.get(order["ID"], set())
+        if part and not any(part in bi_bom[b] for b in baskets):
+            continue
+        for basket in baskets:
+            tally.setdefault(bi_names[basket], [0, 0])[slot] += 1
+    return tally
+
+
+bi_cutoff = (date.fromisoformat(day) + timedelta(days=days + EDGE)).isoformat() + " 00:00:00"
+bi_expiring = {}
+for lot in read_csv("productInventory"):
+    if day + " 00:00:00" <= lot["ExpirationDate"] < bi_cutoff:
+        bi_expiring[lot["ProductId"]] = bi_expiring.get(lot["ProductId"], 0) + int(Decimal(lot["Quantity"]))
+bi_expiring = {product: held for product, held in bi_expiring.items() if held}
+
+found = pivot_cells("Expiring stock by product and location")
+add_bi_check("expiring stock pivot = CSV, product by location", "%d products with expiring stock" % len(bi_expiring),
+             pivot_rows(found) == {bi_names[p]: [q] for p, q in bi_expiring.items()}
+             and found["columns"] == ["totalQuantity/LOC-WARE-001"])
+
+found = pivot_cells("Late orders by basket")
+add_bi_check("late orders pivot = CSV, by basket and reason", "%d baskets" % len(pivot_rows(found)),
+             pivot_rows(found) == late_by_basket() and found["columns"] == ["Count/DeliveredLate", "Count/OpenOverdue"])
+
+# SCO's columns are Early, OnTime, Late. late = arrived after the requested time
+bi_suppliers = {r["ID"]: r["Name"] for r in read_csv("suppliers")}
+bi_tally = {name: [0, 0] for name in bi_suppliers.values()}
+for shipment in read_csv("supplyShipments"):
+    if shipment["DeliveryDate"]:
+        pair = bi_tally[bi_suppliers[shipment["SupplierId"]]]
+        pair[1] += 1
+        if shipment["RequestedDeliveryDate"] and shipment["DeliveryDate"] > shipment["RequestedDeliveryDate"]:
+            pair[0] += 1
+found = pivot_cells("Supplier lateness by supplier")
+by_name = pivot_rows(found)
+agree_count = sum(1 for name, (late_count, total) in bi_tally.items()
+                  if name in by_name and by_name[name][2] == late_count and sum(by_name[name]) == total)
+add_bi_check("supplier pivot: late and delivered = CSV", "%d of %d suppliers agree" % (agree_count, len(bi_tally)),
+             agree_count == len(bi_tally) and found["columns"] == ["Count/Early", "Count/OnTime", "Count/Late"])
+
+santas = bi_names["PART008"]
+add_bi_check("product filter reaches both product pivots", santas,
+             pivot_rows(pivot_cells("Expiring stock by product and location", santas)) == {santas: [bi_expiring["PART008"]]}
+             and pivot_rows(pivot_cells("Late orders by basket", santas)) == late_by_basket("PART008"))
+
+
+def fetch(path):
+    request = urllib.request.Request(BASE + path, headers={"Authorization": AUTH})
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return reply.status, reply.read().decode("utf-8", "replace")
+
+
+saved = call("/api/atelier/v1/SC/action/query",
+             {"query": "SELECT fullName FROM %DeepSee_Dashboard.Definition WHERE fullName = 'MondayRush/Monday Rush.dashboard'"})
+portal = fetch("/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayRush/Monday%20Rush.dashboard")[0]
+add_bi_check("dashboard saved, portal answers, page links to it", "HTTP %d" % portal,
+             len(saved["result"]["content"]) == 1 and portal == 200
+             and "DASHBOARD=MondayRush/Monday%20Rush.dashboard" in fetch("/monday-rush/")[1])
+
+print("%-58s %-40s %s" % ("Check", "Detail", "Result"))
+for check in bi_checks:
+    print("%-58s %-40s %s" % check)
+
+# WhatsApp, through the stand-in: Sam types, the webhook answers, the issue changes
+MOCK = os.environ["MR_MOCK_URL"]
+wa_checks = []
+
+
+def add_wa_check(name, detail, ok):
+    wa_checks.append((name, detail, verdict(ok)))
+
+
+def mock(path, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(MOCK + path, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=90) as answer:
+        return json.loads(answer.read().decode("utf-8"))
+
+
+def send_as_sam(text, sender=None, secret=None):
+    body = {"text": text}
+    if sender:
+        body["from"] = sender
+    if secret:
+        body["secret"] = secret
+    return mock("/api/reply", body)["webhook"]
+
+
+def to_sam():
+    return [m for m in mock("/api/messages") if m["direction"] == "toSam"]
+
+
+# the answer comes from the production, a moment after the webhook has said 200
+def wait_to_sam(count):
+    for _ in range(40):
+        got = to_sam()
+        if len(got) >= count:
+            break
+        time.sleep(1)
+    return got
+
+
+def handshake(token):
+    url = BASE + "/monday-rush-whatsapp/webhook?hub.mode=subscribe&hub.verify_token=%s&hub.challenge=4711" % token
+    try:
+        with urllib.request.urlopen(url, timeout=60) as answer:
+            return "%d %s" % (answer.status, answer.read().decode())
+    except urllib.error.HTTPError as error:
+        return str(error.code)
+
+
+wa_was = call("/monday-rush/whatsapp/status")["mode"]
+wa_id = None
+try:
+    post("whatsapp/settings", {"mode": "mock"})
+    mock("/api/clear", {})
+    good, bad = handshake("mock-verify-token"), handshake("guess")
+    add_wa_check("webhook handshake: challenge echoed, wrong token refused", "%s / %s" % (good, bad),
+                 good == "200 4711" and bad == "403")
+
+    code = send_as_sam("ACTIONS")
+    answers = wait_to_sam(1)
+    add_wa_check("ACTIONS gets a numbered list", "webhook %s" % code,
+                 code == 200 and len(answers) == 1 and "\n1. " in answers[0]["text"])
+
+    code = send_as_sam("APPROVE 1")
+    answers = wait_to_sam(2)
+    confirm = answers[1]["text"] if len(answers) >= 2 else ""
+    found_id = re.search(r"SCO issue MR-(\S+) is now", confirm)
+    wa_id = found_id.group(1) if found_id else None
+    add_wa_check("APPROVE 1 is confirmed in the chat", str(wa_id),
+                 code == 200 and confirm.startswith("Approved (1)") and wa_id is not None)
+    state = issue_of(wa_id)["status"] if wa_id else "none"
+    on_page = [a for a in get_plan("actions")["actions"] if a["id"] == wa_id and a["decision"]["state"] == "approved"]
+    add_wa_check("and the decision is in SCO and on the page", state,
+                 state == "workflow action triggered" and len(on_page) == 1)
+
+    before = open_key()
+    stranger = send_as_sam("DISMISS 2", sender="000000000002")
+    forger = send_as_sam("DISMISS 2", secret="not-the-secret")
+    time.sleep(3)
+    add_wa_check("another number gets 200, a bad signature 403, nothing changes", "%s and %s" % (stranger, forger),
+                 stranger == 200 and forger == 403 and open_key() == before and len(to_sam()) == 2)
+
+    # a number read from an older list must not act on the newer one
+    def last_tag(count):
+        found = re.search(r"List (\d+)$", wait_to_sam(count)[-1]["text"])
+        return found.group(1) if found else ""
+
+    send_as_sam("ACTIONS")
+    older = last_tag(3)
+    send_as_sam("ACTIONS")
+    newer = last_tag(4)
+    send_as_sam("DISMISS 2 L" + older)
+    answer = wait_to_sam(5)[-1]["text"]
+    add_wa_check("an old list tag does nothing and brings the current list", "L%s against List %s" % (older, newer),
+                 older != "" and newer != "" and older != newer and answer.startswith("The list changed")
+                 and answer.endswith("List " + newer) and open_key() == before)
+
+    # everything new goes out in rounds of five, then nothing
+    rounds = 0
+    while rounds < 10:
+        sent = post("whatsapp/alerts", {})["sent"]
+        rounds += 1
+        if not sent:
+            break
+    again = post("whatsapp/alerts", {})["sent"]
+    alerts = len([m for m in to_sam() if m["text"].startswith("Monday Rush alert")])
+    add_wa_check("new severity 1 actions are alerted once", "%d messages, then %s" % (alerts, again),
+                 alerts >= 1 and alerts == rounds - 1 and again == 0)
+except Exception as problem:
+    add_wa_check("WhatsApp loop", str(problem), False)
+finally:
+    if wa_id:
+        post("actions/%s/decision" % wa_id, {"decision": "reset"})
+    post("whatsapp/settings", {"mode": wa_was})
+
+print("\n== WhatsApp through the stand-in")
+print("%-62s %-30s %s" % ("Check", "Detail", "Result"))
+for check in wa_checks:
+    print("%-62s %-30s %s" % check)
+
+if failures:
+    print("\nVERIFY FAILED: %d check(s)" % failures)
+    sys.exit(1)
+print("\nVERIFY PASSED: %d tables, health, %d cubes, %d parts, %d dashboard checks, %d readiness checks, %d analytics checks, %d WhatsApp checks"
+      % (len(expected), len(cubes), len(parts), len(checks), len(plan_checks), len(bi_checks), len(wa_checks)))
+PY
+
+exit "$status"

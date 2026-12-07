@@ -1,0 +1,27 @@
+{
+  "name": "MR_HighHumidity",
+  "label": "Warehouse humidity (latest, %)",
+  "description": "Latest relative humidity per location. Demo thresholds: warning 75, critical 85. SCO calls these watching and warning.",
+  "baseObject": "WeatherReading",
+  "status": "Active",
+  "watchingThreshold": 75,
+  "warningThreshold": 85,
+  "issueKpi": false,
+  "type": "DeepSee",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "MrWeatherCube",
+    "kpiMeasure": "maxHumidity",
+    "valueType": "raw",
+    "kpiConditions": [
+      "[latest].[H1].[flag].&[Latest]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "location",
+        "label": "Location",
+        "cubeDimension": "[location].[H1].[locationId]"
+      }
+    ]
+  }
+}

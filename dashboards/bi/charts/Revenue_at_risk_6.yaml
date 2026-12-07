@@ -1,0 +1,23 @@
+slice_name: Revenue at risk ($)
+description: null
+certified_by: null
+certification_details: null
+viz_type: big_number_total
+params:
+  viz_type: big_number_total
+  adhoc_filters: []
+  metric:
+    expressionType: SQL
+    sqlExpression: SUM("revenueAtRisk")
+    label: Revenue at risk ($)
+  y_axis_format: ',.0f'
+  subheader: lost if the overdue shipments never arrive
+  header_font_size: 0.3
+  subheader_font_size: 0.125
+  datasource: 5__table
+  annotation_layers: []
+query_context: null
+cache_timeout: null
+uuid: cabf0572-f4e0-5480-b97c-7058898ab069
+version: 1.0.0
+dataset_uuid: 66458b6a-42c1-5b4a-a298-1699da9eea62

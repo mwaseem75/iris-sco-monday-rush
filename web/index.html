@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monday Rush</title>
+  <base href="/monday-rush/">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="web/app.css">
+</head>
+<body>
+  <header>
+    <div class="title">
+      <h1>Monday Rush</h1>
+      <p>Snapshot <strong id="snapshot">&hellip;</strong></p>
+    </div>
+
+    <form id="settings" aria-label="Settings">
+      <label>As of <input type="date" name="asOf" required></label>
+      <label>Min days left <input type="number" name="minDays" min="0" max="36500" required></label>
+      <label>Plan
+        <select name="mode">
+          <option value="riskAdjusted">allow for late suppliers</option>
+          <option value="promised">suppliers keep dates</option>
+        </select>
+      </label>
+      <label>Weather
+        <select name="weather">
+          <option value="replay">replay</option>
+          <option value="live">live</option>
+        </select>
+      </label>
+      <button type="submit" class="primary">Save settings</button>
+      <button type="button" id="storm">Start test storm</button>
+      <button type="button" id="storm-reset">End storm</button>
+    </form>
+
+    <div class="refresh">
+      <button type="button" id="refresh">Refresh</button>
+      <span id="refreshed">not loaded yet</span>
+    </div>
+  </header>
+
+  <p id="notice" role="status" aria-live="polite"></p>
+
+  <main>
+    <section id="headlines" aria-label="Headline numbers">
+      <article id="card-baskets"><h2>Baskets we can pack</h2><p class="big">&hellip;</p><p class="sub"></p></article>
+      <article id="card-risk"><h2>Revenue at risk</h2><p class="big">&hellip;</p><p class="sub"></p></article>
+      <article id="card-late"><h2>Late sales orders</h2><p class="big">&hellip;</p><p class="sub"></p></article>
+      <article id="card-expiry"><h2>Stock expiring</h2><p class="big">&hellip;</p><p class="sub"></p></article>
+    </section>
+
+    <section id="decisions" class="panel">
+      <h2>Needs your decision <span id="open-count" class="count"></span></h2>
+      <div class="scroll">
+        <ol id="todo" class="actions"><li class="empty">Loading&hellip;</li></ol>
+        <button type="button" id="more" class="link" hidden></button>
+        <h3>Approved, waiting for delivery <span id="approved-count" class="count"></span></h3>
+        <ul id="approved" class="done"></ul>
+        <h3>Dismissed or snoozed <span id="aside-count" class="count"></span></h3>
+        <ul id="aside" class="done"></ul>
+      </div>
+    </section>
+
+    <section id="baskets" class="panel">
+      <h2>Basket readiness</h2>
+      <table>
+        <thead><tr><th>Basket</th><th>Buildable of planned</th><th class="num">At risk</th><th>Short of</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="suppliers" class="panel">
+      <h2>Suppliers</h2>
+      <table>
+        <thead><tr>
+          <th>Supplier</th>
+          <th class="num" title="Delivered after the requested date">Late vs requested</th>
+          <th class="num" title="Delivered after the committed date">Late vs committed</th>
+          <th class="num" title="Days the plan adds to this supplier's dates">Delay used</th>
+          <th class="num" title="Shipments past their estimated arrival">Overdue</th>
+          <th class="num" title="Extra revenue at risk if the overdue shipments never arrive">Lost if never</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="sales" class="panel">
+      <h2>Revenue by product</h2>
+      <ul id="revenue" class="bars"></ul>
+      <ul id="kpis" aria-label="KPI status"></ul>
+    </section>
+
+    <section id="humidity" class="panel">
+      <h2>Humidity</h2>
+      <div id="weather"></div>
+      <p id="damp"></p>
+    </section>
+
+    <section id="lots" class="panel">
+      <h2>Next lot to pack</h2>
+      <form id="lot-form">
+        <label>Item <input name="item" list="items" placeholder="PART004" required autocomplete="off"></label>
+        <datalist id="items"></datalist>
+        <button type="submit">Find lot</button>
+      </form>
+      <div id="lot" aria-live="polite"><p class="empty">Enter a part to see which lot to pack and why.</p></div>
+    </section>
+
+    <section id="whatsapp" class="panel">
+      <h2>WhatsApp for Sam</h2>
+      <p class="controls">
+        <label>Channel
+          <select id="wa-mode">
+            <option value="off">off</option>
+            <option value="mock">mock (local test page)</option>
+            <option value="live">live</option>
+          </select>
+        </label>
+        <button type="button" id="wa-send">Send briefing</button>
+        <a id="wa-mock" target="_blank" rel="noopener" hidden>Open Sam&#39;s test phone</a>
+      </p>
+      <p id="wa-time" class="sub"></p>
+      <ul id="wa-log" class="done"></ul>
+    </section>
+  </main>
+
+  <footer>
+    <a href="/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayRush/Monday%20Rush.dashboard" target="_blank" rel="noopener">IRIS Analytics dashboard</a>
+  </footer>
+
+  <script src="web/app.js"></script>
+</body>
+</html>
