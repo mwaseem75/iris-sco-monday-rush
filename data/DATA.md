@@ -11,7 +11,8 @@ install. The snapshot date is 2026-12-11.
 To work offline, put the 17 files in any folder and set `DATASET_DIR` to it before running the
 installer. The checksums are still checked, and nothing is downloaded.
 
-The install script loads staged copies from `external/contest_data/`. In the staged `BOM.csv` only,
+The install script loads staged copies from `external/contest_data/`. In the staged BOM file only (`bom.csv`,
+the name the loader asks for),
 it removes the spaces from the header and turns `NO` / `YES` in "Is Alternate" into `0` / `1`.
 Without those two changes the BOM table loads no rows. The downloaded files stay as published.
 

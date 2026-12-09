@@ -93,6 +93,9 @@ if [ "$(uname -s)" = "Linux" ]; then
         exit 1
     fi
 fi
+# the weather feed, the WhatsApp stand-in and Superset read these as their own users, which a
+# strict umask at clone time would stop
+chmod -R a+rX tools dashboards/bi data/weather-replay.csv
 # the gateway copies CSP.conf once and then ignores changes, so drop a stale copy
 live=webgateway/durable/webgateway/CSP.conf
 if [ -f "$live" ] && ! cmp -s <(tr -d '\r' <"$live") <(tr -d '\r' <webgateway/CSP.conf); then
@@ -131,13 +134,18 @@ step "Staging the CSV files"
 stage="$ROOT/external/contest_data"
 rm -rf "$stage"
 mkdir -p "$stage"
-for pair in $TABLES; do cp "$DATA_DIR/${pair%%:*}.csv" "$stage/"; done
-# BOM only: the loader needs a header without spaces and 0/1 instead of NO/YES
+for pair in $TABLES; do
+    if [ "${pair%%:*}" != BOM ]; then cp "$DATA_DIR/${pair%%:*}.csv" "$stage/"; fi
+done
+# BOM only: the loader needs a header without spaces and 0/1 instead of NO/YES.
+# It also asks for bom.csv in lower case. Windows and most Macs do not mind, Linux does.
 awk 'BEGIN { FS = OFS = "," }
      NR == 1 { gsub(/ /, ""); print; next }
      $7 == "NO" { $7 = "0" }
      $7 == "YES" { $7 = "1" }
-     { print }' "$DATA_DIR/BOM.csv" > "$stage/BOM.csv"
+     { print }' "$DATA_DIR/BOM.csv" > "$stage/bom.csv"
+# the database user is not us, so readable whatever the umask says
+chmod -R a+rX "$stage"
 
 wrong_tables() {
     local pair want have

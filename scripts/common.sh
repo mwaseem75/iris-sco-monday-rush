@@ -191,6 +191,7 @@ copy_ipm_module() {
     cp "$ROOT"/src/MondayRush/*.cls "$ROOT/external/ipm/src/MondayRush/"
     cp -r "$ROOT/src/MondayRush/WhatsApp" "$ROOT/external/ipm/src/MondayRush/"
     cp -r "$ROOT/web" "$ROOT/kpi" "$ROOT/external/ipm/"
+    chmod -R a+rX "$ROOT/external/ipm"
 }
 
 copy_app_source() {
@@ -200,4 +201,5 @@ copy_app_source() {
     cp "$ROOT"/src/MondayRush/*.cls "$ROOT/external/app/src/"
     cp -r "$ROOT/src/MondayRush/WhatsApp" "$ROOT/external/app/src/"
     cp "$ROOT"/tests/*.cls "$ROOT/external/app/tests/"
+    chmod -R a+rX "$ROOT/external/app"
 }
