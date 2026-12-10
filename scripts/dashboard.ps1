@@ -36,6 +36,8 @@ try {
     $tiles = @((Invoke-RestMethod -Uri "$base/api/dashboard/layout" -Headers $auth -TimeoutSec 60).config.tiles)
     $empty = @()
     foreach ($tile in $tiles) {
+        # a table tile reads rows from SCO's data API, not a KPI
+        if ($tile.kind -eq 'table') { Write-Host "       $($tile.title): table of $($tile.selection.table)"; continue }
         $ask = @{ source = 'kpi'; kpi = $tile.selection.kpi }
         if ($tile.selection.expandDimension) { $ask.expandDimension = $tile.selection.expandDimension }
         try {

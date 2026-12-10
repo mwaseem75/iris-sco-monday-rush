@@ -2,7 +2,7 @@
 
 **TL;DR**
 - An add-on for InterSystems Supply Chain Orchestrator (SCO) CE: a Monday morning decision list.
-- Late suppliers: KPIs `MR_SupplierLateVsRequested` and `MR_SupplierLateVsCommitted`, and a supplier table.
+- Suppliers: on-time KPI `MR_SupplierOnTimePct`, two lateness KPIs, and a supplier table.
 - Expiring stock: the next lot to pack (`GET /monday-rush/lots/next?item=PART004`), expiry KPIs, and "use first" and write-off actions.
 - Humidity: an adapter reads a weather feed and keeps one SCO issue open per location while it is damp.
 - Dashboard: `http://localhost:52773/monday-rush/`, an IRIS Analytics dashboard and an optional Workbench layout.
@@ -54,7 +54,7 @@ in a folder and set `DATASET_DIR` to it. Allow 8 minutes; the first run also pul
 It ends like this:
 
 ```
-VERIFY PASSED: 17 tables, health, 7 cubes, 16 parts, 63 dashboard checks, 74 readiness checks, 5 analytics checks, 7 WhatsApp checks
+VERIFY PASSED: 17 tables, health, 7 cubes, 16 parts, 77 dashboard checks, 74 readiness checks, 6 analytics checks, 7 WhatsApp checks
 [ 330s] Install finished in 330 s; checks passed
        The Monday page: http://localhost:52773/monday-rush/
 ```
@@ -68,41 +68,49 @@ this stack off networks you do not trust.
 database user (uid 51773). If they were created as root, it prints the `sudo chown` to run.
 **Apple Silicon:** only amd64 tested.
 
-**Stop and reset.** `docker compose --profile workbench --profile bi stop` keeps the data; with
-`down -v` instead it removes containers and volumes. For a full reset also delete `external` (the
-database) and `webgateway/durable` (on Linux from a container:
+**Stop and reset.** `docker compose --profile workbench --profile bi stop` keeps the data; `down -v`
+removes containers and volumes. For a full reset also delete `external` and `webgateway/durable` (on Linux:
 `docker run --rm -v "$PWD:/w" python:3.12-alpine rm -rf /w/external /w/webgateway/durable`). For a
-second copy on one machine set `COMPOSE_PROJECT_NAME` first.
+second copy set `COMPOSE_PROJECT_NAME` first.
 
 ## The four tasks
 
 Numbers are at `asOf` 2026-12-11 with a 21 day minimum. `scripts/verify` recomputes them from
 `data/dataset/` with separate code and compares them with the app's API and, for KPIs, SCO's service.
 
+| # | The task, as worded | Where it is | Check it |
+|---|---|---|---|
+| 1 | "a KPI for on-time delivery by supplier, using purchase orders and supply shipments" | KPI `MR_SupplierOnTimePct`, Suppliers table | the Suppliers table on the Monday page, or `bash scripts/verify.sh` (on time per supplier against the CSV files) |
+| 2 | "an API that takes an item and returns the in-stock lot that expires next, skipping expired lots or lots expiring too soon (within the next 3 weeks)" | `GET /monday-rush/lots/next` | `curl -u superuser:SYS "localhost:52773/monday-rush/lots/next?item=PART004"` |
+| 3 | "ingest humidity data for the warehouse location from a weather source, and create an issue when humidity is high" | `WeatherAdapter`, issue `MR-HUMIDITY-LOC-WARE-001` | press Test storm on the Monday page, then open SCO's issue list |
+| 4 | "a dashboard with the KPIs you think Sam cares about most, such as % expiring inventory, # of late sales orders, total revenue by product, and the above functionality" | the Monday page, an Analytics dashboard, a Workbench layout | open `http://localhost:52773/monday-rush/` |
+
 ### 1. Supplier performance
 
-- **In SCO:** the two supplier KPIs on `SupplyShipmentCube`, by supplier or carrier.
-- **See it:** the Suppliers table, `GET /suppliers/performance`, or two Workbench tiles.
-- **Late:** delivered after the requested or the committed time.
-- **Result:** worst against requested are Prairie Crunch Snacks (40.4%) and Golden Oven Bakery
-  (36.3%). Overall 286 of 1,667 are late against requested, 673 against committed.
+- **In SCO:** three KPIs on `SupplyShipmentCube`, by supplier or carrier. A shipment's requested time is
+  its purchase order's requested delivery date (the same in all 1,777 pairs). The Suppliers table and
+  `GET /suppliers/performance` show them too.
+- **On time** is delivered on or before the requested time: 100 minus late against requested.
+- **Result:** best on time are Ribbon & Box Packaging (97.4%) and North Pole Confections (94.4%), worst
+  Prairie Crunch Snacks (59.6%) and Golden Oven Bakery (63.7%). Overall 1,381 of 1,667 (82.8%);
+  286 are late against requested, 673 against committed.
 
 ### 2. Next lot to pack
 
-For an item: the in-stock lot that expires next, skipping expired lots and those within 3 weeks.
-
 - **In SCO:** `MondayRush.Lots` reads SCO's product inventory behind an IRIS REST class.
-- **See it:** "Next lot to pack" on the page, or the call above.
+- **Item:** the part id in any letter case, or the product name. An unknown item is a 404 with a
+  message; an item with nothing usable is a 200 with `lot: null`, a `reason` and the skipped lots.
 - **Rule:** empty lots are ignored. Expired means before `asOf` 00:00; too soon means
-  before `asOf` plus `minDays`, so a lot expiring on day 21 is usable. The setting `boundary` =
-  `tooSoon` reads "within 3 weeks" the other way.
+  before `asOf` plus `minDays`, so a lot expiring on day 21 is usable (`boundary` = `tooSoon`
+  reads "within 3 weeks" the other way).
 - **Checked:** all 16 parts. PART004 gives lot `d205327a` and skips four.
 
 ### 3. Humidity alerts
 
-- **In SCO:** `MondayRush.WeatherAdapter` feeds SCO's production. Readings go into a
-  `WeatherReading` custom object, with cube `MrWeatherCube`, KPI `MR_HighHumidity` and issue
-  `MR-HUMIDITY-LOC-WARE-001`.
+- **In SCO:** the readings come in through an Interoperability production inside SCO, built like the
+  pipelines Data Integration generates (`MondayRush.WeatherAdapter` in a business service, a business
+  process, a `WeatherReading` custom object), with cube `MrWeatherCube`, KPI `MR_HighHumidity` and issue
+  `MR-HUMIDITY-LOC-WARE-001`. I wrote it by hand; the Data Integration wizard is not used.
 - **See it:** the Humidity panel, `GET /weather/latest`, the Workbench tile, SCO's issue list.
 - **Checked:** `asOf` 2026-12-11 reads 61% in the file and the app (no alert); 2026-12-17 reads 94%
   (alert). `verify` runs a short storm and checks that the issue opens and closes.
@@ -112,11 +120,11 @@ For an item: the in-stock lot that expires next, skipping expired lots and those
 - **In SCO:** `MR_ExpiredInventoryPct` and `MR_ExpiringInventoryPct` (`MrExpiryCube`),
   `MR_LateSalesOrders` and `MR_LateSalesOrdersPct` (`MrLateOrderCube`), `MR_RevenueByProduct`
   (`SalesOrderLineCube`). Definitions are in `kpi/`.
-- **See it:** the Monday page, `GET /kpis/summary`, the Workbench dashboard, or the
+- **See it:** the Monday page, `GET /kpis/summary`, the Workbench dashboard (late orders as a number and as
+  a percentage), or the
   [IRIS Analytics dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayRush/Monday%20Rush.dashboard)
-  (sign in again). Its pivots show expiring stock, late orders by basket
-  and supplier lateness. The Product filter covers the first two, as SCO's shipment cube has no
-  product, and an order counts under each of its baskets.
+  (sign in again): the number of late orders, expiring stock, late orders by basket and supplier
+  lateness. The Product filter covers the two stock and basket pivots; an order counts under each basket.
 
 ## Basket readiness
 
@@ -152,9 +160,7 @@ and 8 sales orders, all late. Details in [data/DATA.md](data/DATA.md).
 
 Install with `-Scenario frost-week` or `--scenario frost-week` (an existing install is reloaded;
 run without the option to go back). `verify` then compares against the merged files in
-`external/scenario_data`. What changes at `asOf` 2026-12-11:
-
-At `asOf` 2026-12-11 Mistletoe Imports tops the supplier table (70.0% late), PART004 gets another
+`external/scenario_data`. At `asOf` 2026-12-11 Mistletoe Imports tops the supplier table (70.0% late), PART004 gets another
 next lot (`8ba2e63d`), the top reorder drops to 10,386 Chocolate Santas, Harvest Hollow becomes the
 first supplier call, and 7,490 baskets can be packed. Before and after:
 [data/DATA.md](data/DATA.md#what-it-changes).
@@ -168,19 +174,14 @@ lateness share, the revenue its overdue shipments put at risk, and each late shi
 
 <img src="docs/img/bi-report.png" width="700" alt="The Superset report with one supplier selected">
 
-- Apache Superset 6.1.0 (open source) with `sqlalchemy-iris` 0.18.1, compose profile `bi`; internet
-  once, for the image and two pinned pip packages. The export in [dashboards/bi](dashboards/bi) is
-  imported by the installer.
-- It reads the read-only views `MondayRush.Bi*` over `SC_Data` tables. Its supplier figures match
-  `GET /readiness` and `/suppliers/performance`.
-- Power BI or Tableau can connect the same way through the IRIS ODBC or JDBC driver: host
-  `localhost`, port `1973`, namespace `SC`, schema `MondayRush`, same login. I have not tried them.
+- Apache Superset 6.1.0 with `sqlalchemy-iris` 0.18.1, compose profile `bi`; internet once. The export in
+  [dashboards/bi](dashboards/bi) is imported by the installer. It reads the read-only views
+  `MondayRush.Bi*` over `SC_Data` tables; its supplier figures match `/readiness` and `/suppliers/performance`.
 
 ## IPM
 
 `-Ipm` / `--ipm` installs the IPM client 0.10.11, runs `zpm "load /external/ipm"` (`module.xml`),
-then `MondayRush.Package.Install` and the checks. It first removes a leftover `%IPM.*` routine
-mapping the SCO image keeps in `SC`, or the client will not install. In `iris session iris -U SC`,
+then `MondayRush.Package.Install` and the checks. In `iris session iris -U SC`,
 `zpm "list"` then shows `monday-rush 1.0.0`. Not in a registry.
 
 ## WhatsApp for Sam
@@ -214,16 +215,15 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 
 | Script | Covers |
 |---|---|
-| `verify` | 17 tables, 7 cubes, lot rule for 16 parts, 63 dashboard, 74 readiness, 5 analytics, 7 WhatsApp checks |
-| `test` | 87 unit tests: lot rule, expiry, late orders, planning, decisions, weather, WhatsApp (a few minutes) |
+| `verify` | 17 tables, 7 cubes, lot rule for 16 parts, 77 dashboard, 74 readiness, 6 analytics, 7 WhatsApp checks |
+| `test` | 93 unit tests: lot rule, expiry, late orders, planning, decisions, weather, WhatsApp (a few minutes) |
 | `python -m unittest discover -s tests` | 5 tests of the frost-week files and their loader (no containers) |
 | `screen-test` | 17 checks on the page, its files, its API calls and the fields it reads |
 
 `verify` changes the planning mode and runs a short storm, then restores both. `screen-test` does
 not click; the buttons, the Superset report and the stand-in chat were checked in headless Chromium with scripts kept
-outside this repository. `python -m unittest` in `tools/weather-feed` runs 5 feed tests.
-The Ubuntu workflow has not run yet. Shared demo:
-[docs/DEMO.md](docs/DEMO.md).
+outside this repository. `python -m unittest` in `tools/weather-feed` runs 5 feed tests. Shared demo:
+[docs/DEMO.md](docs/DEMO.md). The GitHub workflow sets `MR_PLAN_LIMIT=15` for the 5 s planning limit.
 
 ## Known limits and assumptions
 
@@ -247,7 +247,7 @@ The Ubuntu workflow has not run yet. Shared demo:
 | Build Your Own Dataset | `data/scenarios/frost-week` from `scripts/make-scenario-dataset.py`; also synthetic weather |
 | Inbound adapter, business process | `MondayRush.WeatherAdapter`, `MondayRush.HumidityAnalysis` (BPL) |
 | REST API, custom object | `MondayRush.Api`; `WeatherReading` (`scripts/weather-object.json`) |
-| Analytics cube, business KPI | `MrExpiryCube`, `MrLateOrderCube`, `MrWeatherCube`; 8 definitions in `kpi/` |
+| Analytics cube, business KPI | `MrExpiryCube`, `MrLateOrderCube`, `MrWeatherCube`; 9 definitions in `kpi/` |
 | Issue management, workflow, task | `MondayRush.Workflow`, `MondayRush.SyncTask` |
 | Unit tests, Windows and Linux scripts | `tests/`, `scripts/*.ps1`, `scripts/*.sh` |
 

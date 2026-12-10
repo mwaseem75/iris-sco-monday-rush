@@ -12,6 +12,10 @@ Method TestPart003Default()
     do $$$AssertEquals(result.lot.quantity, 2960)
     do $$$AssertEquals(result.lot.daysToExpiry, 31)
     do ..AssertSkipped(result, 0, 5)
+    do $$$AssertEquals(result.status, "ok")
+    do $$$AssertEquals(result.%GetTypeOf("reason"), "null")
+    do $$$AssertEquals(result.matchedBy, "id")
+    do $$$AssertEquals(result.itemName, "Butter Sugar Cookies (12 ct)")
     do $$$AssertEquals(result.alternatives.%Size(), 2)
     do ..AssertLot(result.alternatives.%Get(0), "600db225", "2027-01-18T09:05:00Z", "first alternative")
     do ..AssertLot(result.alternatives.%Get(1), "a4e1dd1d", "2027-01-19T14:05:00Z", "second alternative")
@@ -88,6 +92,48 @@ Method TestNoUsableLot()
     do ..AssertSkipped(result, 0, 8)
     do $$$AssertEquals(result.alternatives.%Size(), 0)
     do $$$AssertTrue(result.why [ "No usable lot", result.why)
+    do $$$AssertEquals(result.status, "noUsableLot")
+    do $$$AssertEquals(result.reason, "allTooSoon")
+    do $$$AssertEquals(result.item, "PART003")
+}
+
+// every lot is past asOf, so the reason is the stock itself, not the day limit
+Method TestNoUsableLotAllExpired()
+{
+    set result = ##class(MondayRush.Lots).Next("PART003", "2040-01-01", 21, .code)
+    do $$$AssertEquals(code, 200)
+    do $$$AssertEquals(result.%GetTypeOf("lot"), "null")
+    do $$$AssertEquals(result.status, "noUsableLot")
+    do $$$AssertEquals(result.reason, "allExpired")
+    do $$$AssertTrue(result.skipped.%Size() > 0, "the skipped lots are listed")
+    do $$$AssertEquals(result.skipped.%Get(0).reason, "expired")
+}
+
+// a basket is a known product with no stock: a clear 200, not a 404
+Method TestKnownItemWithoutStock()
+{
+    set result = ##class(MondayRush.Lots).Next("PROD001", , , .code)
+    do $$$AssertEquals(code, 200)
+    do $$$AssertEquals(result.status, "noUsableLot")
+    do $$$AssertEquals(result.reason, "noStock")
+    do $$$AssertEquals(result.skipped.%Size(), 0)
+    do $$$AssertTrue(result.why [ "No usable lot for PROD001", result.why)
+}
+
+// the id in any letter case, or the product name in any letter case, finds the same lot as the id
+Method TestItemAsLowerCaseIdOrName()
+{
+    set byId = ##class(MondayRush.Lots).Next("PART004", , , .code)
+    for asked = "part004", " Part004 ", "Gingerbread Cookies (10 ct)", "gingerbread cookies (10 CT)", "  GINGERBREAD COOKIES (10 CT) " {
+        set result = ##class(MondayRush.Lots).Next(asked, , , .code)
+        do $$$AssertEquals(code, 200, asked)
+        do $$$AssertEquals(result.item, "PART004", asked_" is reported as the stored id")
+        do $$$AssertEquals(result.itemName, "Gingerbread Cookies (10 ct)", asked)
+        do $$$AssertEquals(result.lot.uid, byId.lot.uid, asked_" finds the same lot")
+        do $$$AssertEquals(result.skipped.%Size(), byId.skipped.%Size(), asked)
+    }
+    do $$$AssertEquals(##class(MondayRush.Lots).Next("part004", , , .code).matchedBy, "id")
+    do $$$AssertEquals(##class(MondayRush.Lots).Next("gingerbread cookies (10 ct)", , , .code).matchedBy, "name")
 }
 
 Method TestAsOfChanged()
@@ -109,6 +155,17 @@ Method TestUnknownItem()
     set result = ##class(MondayRush.Lots).Next("PART999", , , .code)
     do $$$AssertEquals(code, 404)
     do $$$AssertTrue(result.error [ "PART999", result.error)
+    // a name that is no product gets the same answer, and the message says what to try
+    set result = ##class(MondayRush.Lots).Next("Moon cheese", , , .code)
+    do $$$AssertEquals(code, 404)
+    do $$$AssertTrue(result.error [ "Moon cheese", result.error)
+    do $$$AssertTrue(result.error [ "part id or a product name", result.error)
+    do $$$AssertEquals(result.%GetTypeOf("lot"), "unassigned", "an error carries no lot")
+    // a half name is not a match
+    do ##class(MondayRush.Lots).Next("Gingerbread", , , .code)
+    do $$$AssertEquals(code, 404)
+    do ##class(MondayRush.Lots).Next("   ", , , .code)
+    do $$$AssertEquals(code, 400, "a blank item")
 }
 
 Method TestBadInput()

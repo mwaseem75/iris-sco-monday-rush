@@ -3,6 +3,19 @@
     "schemaVersion": 1,
     "tiles": [
       {
+        "id": "mr-late-count",
+        "kind": "chart",
+        "title": "Late sales orders (number)",
+        "layout": {
+          "w": 1,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_LateSalesOrders"
+        }
+      },
+      {
         "id": "mr-late-orders",
         "kind": "chart",
         "title": "Late sales orders (%)",
@@ -16,19 +29,6 @@
         }
       },
       {
-        "id": "mr-expired",
-        "kind": "chart",
-        "title": "Expired inventory (%)",
-        "layout": {
-          "w": 1,
-          "h": 1
-        },
-        "selection": {
-          "source": "kpi",
-          "kpi": "MR_ExpiredInventoryPct"
-        }
-      },
-      {
         "id": "mr-expiring",
         "kind": "chart",
         "title": "Expiring inventory (%)",
@@ -39,6 +39,19 @@
         "selection": {
           "source": "kpi",
           "kpi": "MR_ExpiringInventoryPct"
+        }
+      },
+      {
+        "id": "mr-expired",
+        "kind": "chart",
+        "title": "Expired inventory (%)",
+        "layout": {
+          "w": 1,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_ExpiredInventoryPct"
         }
       },
       {
@@ -72,6 +85,21 @@
         }
       },
       {
+        "id": "mr-on-time",
+        "kind": "chart",
+        "title": "Supplier on time vs requested date (%)",
+        "layout": {
+          "w": 2,
+          "h": 1
+        },
+        "selection": {
+          "source": "kpi",
+          "kpi": "MR_SupplierOnTimePct",
+          "expandDimension": "supplier",
+          "chartType": "bar"
+        }
+      },
+      {
         "id": "mr-late-requested",
         "kind": "chart",
         "title": "Supplier late vs requested date (%)",
@@ -99,6 +127,18 @@
           "kpi": "MR_SupplierLateVsCommitted",
           "expandDimension": "supplier",
           "chartType": "bar"
+        }
+      },
+      {
+        "id": "mr-issues",
+        "kind": "table",
+        "title": "SCO issues (humidity, supplier calls and actions)",
+        "layout": {
+          "w": 3,
+          "h": 2
+        },
+        "selection": {
+          "table": "SC.Data.Issue"
         }
       }
     ]

@@ -63,6 +63,10 @@ try:
     tiles = call("/api/dashboard/layout")["config"]["tiles"]
     empty = []
     for tile in tiles:
+        # a table tile reads rows from SCO's data API, not a KPI
+        if tile.get("kind") == "table":
+            print("       %s: table of %s" % (tile["title"], tile["selection"]["table"]))
+            continue
         ask = {"source": "kpi", "kpi": tile["selection"]["kpi"]}
         if tile["selection"].get("expandDimension"):
             ask["expandDimension"] = tile["selection"]["expandDimension"]

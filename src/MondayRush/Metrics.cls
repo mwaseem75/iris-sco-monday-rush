@@ -29,6 +29,7 @@ ClassMethod SupplierPerformance() As %DynamicObject
         do item.%Set("delivered", delivered, "number")
         set requested = ..LateShare(+rows.%Get("lateRequested"), delivered, +rows.%Get("daysRequested"))
         set committed = ..LateShare(+rows.%Get("lateCommitted"), delivered, +rows.%Get("daysCommitted"))
+        do item.%Set("onTimeVsRequested", ..OnTimeShare(requested))
         do item.%Set("lateVsRequested", requested)
         do item.%Set("lateVsCommitted", committed)
         set lead = $select(headline = "committed": committed, 1: requested)
@@ -97,6 +98,7 @@ ClassMethod SupplierShares() As %DynamicObject [ Private ]
     set iterator = full.suppliers.%GetIterator()
     while iterator.%GetNext(.key, .supplier) {
         set item = {"supplierId": (supplier.supplierId), "name": (supplier.name)}
+        do item.%Set("onTimeVsRequested", supplier.onTimeVsRequested)
         do item.%Set("lateVsRequested", supplier.lateVsRequested)
         do item.%Set("lateVsCommitted", supplier.lateVsCommitted)
         do list.%Push(item)
@@ -219,6 +221,7 @@ ClassMethod SupplierDefinitions() As %DynamicObject [ Private ]
 {
     return {
         "delivered": "Supply shipments with an actual arrival time",
+        "onTimeVsRequested": "Share of delivered shipments that arrived on or before the requested arrival time: 100 minus lateVsRequested",
         "lateVsRequested": "Share of delivered shipments that arrived after the requested arrival time",
         "lateVsCommitted": "Share of delivered shipments that arrived after the supplier's committed arrival time",
         "avgDaysLate": "Average calendar days late, over the late shipments only",
@@ -234,6 +237,14 @@ ClassMethod LateShare(pLate As %Integer, pDelivered As %Integer, pDaysLate As %I
     do share.%Set("delivered", pDelivered, "number")
     do share.%Set("daysLateTotal", pDaysLate, "number")
     do ..SetNumber(share, "avgDaysLate", $select(pLate = 0: "", 1: pDaysLate / pLate))
+    return share
+}
+
+/// on time is the rest of the delivered shipments, so the two shares always add up to 100
+ClassMethod OnTimeShare(pLate As %DynamicObject) As %DynamicObject [ Private ]
+{
+    set share = {}
+    do ..FillShare(share, "onTime", pLate.delivered - pLate.late, pLate.delivered)
     return share
 }
 

@@ -24,8 +24,15 @@ XData Contents [ XMLNamespace = "http://www.intersystems.com/deepsee/library" ]
   <filter spec="[status].[H1].[status].&amp;[Delivered]" enabled="true"></filter>
   <measure spec="[Measures].[%COUNT]" enabled="true"></measure>
 </pivot>
+<pivot xmlns="http://www.intersystems.com/deepsee/library" name="Late sales orders" folderName="MondayRush" title="Late sales orders" description="The number of late sales orders at asOf, each order once, by reason" shared="true" public="true" cubeName="MrLateOrderCube">
+  <rowLevel spec="[lateReason].[H1].[reason].Members" enabled="true"></rowLevel>
+  <filter spec="[lateFlag].[H1].[flag].&amp;[Late]" enabled="true"></filter>
+  <measure spec="[Measures].[%COUNT]" enabled="true"></measure>
+</pivot>
 <dashboard xmlns="http://www.intersystems.com/deepsee/library" name="Monday Rush" folderName="MondayRush" title="Monday Rush" description="Expiring stock, late orders and supplier lateness" shared="true" public="true" snapTo="true" gridRows="12" gridCols="12" canResize="true" canModify="true">
   <!-- the portal stacks these last first, so they are listed bottom up -->
+  <widget name="LateCount" type="pivot" subtype="pivot" title="Late sales orders (number, each order once)" dataSource="MondayRush/Late sales orders.pivot" width="1190" height="150" showToolbar="true">
+  </widget>
   <widget name="SupplierLateness" type="pivot" subtype="pivot" title="Supplier lateness by supplier (all products)" dataSource="MondayRush/Supplier lateness by supplier.pivot" width="1190" height="260" showToolbar="true">
   </widget>
   <widget name="LateOrders" type="pivot" subtype="pivot" title="Late orders by basket" dataSource="MondayRush/Late orders by basket.pivot" width="590" height="470" showToolbar="true">

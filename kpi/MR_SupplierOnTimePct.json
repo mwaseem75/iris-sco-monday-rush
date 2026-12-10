@@ -1,0 +1,36 @@
+{
+  "name": "MR_SupplierOnTimePct",
+  "label": "Supplier on time vs requested date (%)",
+  "description": "Share of delivered supply shipments that arrived on or before the requested arrival time (up to 8 hours after counts as on time, like SCO). It is 100 minus MR_SupplierLateVsRequested.",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 90,
+  "warningThreshold": 75,
+  "issueKpi": false,
+  "type": "DeepSee",
+  "deepseeKpiSpec": {
+    "namespace": "SC",
+    "cube": "SupplyShipmentCube",
+    "kpiMeasure": "%COUNT",
+    "valueType": "percentage",
+    "kpiConditions": [
+      "[status].[H1].[status].&[Delivered]",
+      "[actualVsRequestedDelivery].[H1].[status].&[Late].%NOT"
+    ],
+    "baseConditions": [
+      "[status].[H1].[status].&[Delivered]"
+    ],
+    "kpiDimensions": [
+      {
+        "name": "supplier",
+        "label": "Supplier",
+        "cubeDimension": "[supplier].[H1].[name]"
+      },
+      {
+        "name": "carrier",
+        "label": "Carrier",
+        "cubeDimension": "[carrier].[H1].[name]"
+      }
+    ]
+  }
+}

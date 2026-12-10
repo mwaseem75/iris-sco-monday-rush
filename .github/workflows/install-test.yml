@@ -9,6 +9,9 @@ jobs:
   install:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      # verify times the planning calls (5 s normally); a shared runner is slower and noisier
+      MR_PLAN_LIMIT: 15
     steps:
       - uses: actions/checkout@v4
 

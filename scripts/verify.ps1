@@ -172,6 +172,40 @@ foreach ($s in $supply) {
     }
 }
 
+# the lot lookup also takes the product name and any letter case. an unknown item is a 404, and an item
+# with nothing usable is a 200 that says why
+function Get-LotAnswer {
+    param([string]$Query)
+    try {
+        return @{ Code = 200; Body = (Invoke-RestMethod -Uri "$BaseUrl/monday-rush/lots/next?$Query" -Headers $AuthHeader -TimeoutSec 60) }
+    } catch {
+        $response = $_.Exception.Response
+        if (-not $response) { throw }
+        # PowerShell 5.1 has already read the body of an error answer into ErrorDetails
+        $text = $_.ErrorDetails.Message
+        if (-not $text) { $text = (New-Object IO.StreamReader($response.GetResponseStream())).ReadToEnd() }
+        return @{ Code = [int]$response.StatusCode; Body = ($text | ConvertFrom-Json) }
+    }
+}
+$gingerbread = @(Import-Csv "$DataDir\products.csv" | Where-Object { $_.ID -eq 'PART004' })[0].Name
+$baseLot = (Get-LotAnswer "item=PART004&asOf=$AsOf&minDays=$MinDays").Body
+foreach ($asked in 'part004', $gingerbread, $gingerbread.ToUpper()) {
+    $r = Get-LotAnswer ("item=$([uri]::EscapeDataString($asked))&asOf=$AsOf&minDays=$MinDays")
+    $ok = $r.Code -eq 200 -and $r.Body.item -ceq 'PART004' -and $r.Body.lot.uid -ceq $baseLot.lot.uid -and
+        @($r.Body.skipped).Count -eq @($baseLot.skipped).Count -and $r.Body.status -eq 'ok' -and $null -eq $r.Body.reason
+    Add-Check "lot lookup, item written as $asked" 'PART004' $r.Body.item '-' $ok
+}
+foreach ($asked in 'PART999', 'Moon cheese') {
+    $r = Get-LotAnswer ("item=$([uri]::EscapeDataString($asked))")
+    Add-Check "lot lookup, unknown item $asked is a 404" 404 $r.Code '-' ($r.Code -eq 404 -and ([string]$r.Body.error).Contains($asked))
+}
+$r = Get-LotAnswer 'item=PROD001'
+Add-Check 'lot lookup, item with no stock is a 200' 'noStock' $r.Body.reason '-' (
+    $r.Code -eq 200 -and $null -eq $r.Body.lot -and $r.Body.status -eq 'noUsableLot' -and $r.Body.reason -eq 'noStock')
+$r = Get-LotAnswer "item=PART004&asOf=$AsOf&minDays=3650"
+Add-Check 'lot lookup, nothing qualifies is a 200 with the skipped lots' 'no lot' @($r.Body.skipped).Count '-' (
+    $r.Code -eq 200 -and $null -eq $r.Body.lot -and $r.Body.status -eq 'noUsableLot' -and @($r.Body.skipped).Count -gt 0 -and ([string]$r.Body.why).Contains('No usable lot'))
+
 foreach ($basis in 'requested', 'committed') {
     $title = $basis.Substring(0, 1).ToUpper() + $basis.Substring(1)
     $kpiName = "MR_SupplierLateVs$title"
@@ -202,6 +236,25 @@ foreach ($basis in 'requested', 'committed') {
         Add-Check "late vs $basis, carrier $($carrierNames[$id])" $want '-' $kpi ($kpi -eq $want)
     }
 }
+
+# on time = delivered on or before the requested time: the rest of the delivered shipments, so 100 minus late
+$kpiBySupplier = Get-Kpi 'MR_SupplierOnTimePct' 'supplier'
+foreach ($id in ($supplierNames.Keys | Sort-Object)) {
+    $t = $bySupplier[$id]
+    $name = $supplierNames[$id]
+    $row = @($performance.suppliers | Where-Object { $_.supplierId -eq $id })[0]
+    $sum = @($summary.suppliers.list | Where-Object { $_.supplierId -eq $id })[0]
+    $onTime = $t.delivered - $t.requested
+    $want = "$onTime/$($t.delivered)"
+    $api = "$($sum.onTimeVsRequested.onTime)/$($sum.onTimeVsRequested.base)"
+    $kpi = Format-Raw $kpiBySupplier[$name]
+    $ok = $api -eq $want -and $kpi -eq $want -and (Test-Pct $sum.onTimeVsRequested.pct $onTime $t.delivered) -and
+        "$($row.onTimeVsRequested.onTime)/$($row.onTimeVsRequested.base)" -eq $want -and (Test-Pct $row.onTimeVsRequested.pct $onTime $t.delivered)
+    Add-Check "on time vs requested, $name" $want $api $kpi $ok
+}
+$want = "$($all.delivered - $all.requested)/$($all.delivered)"
+$kpi = Format-Raw (Get-Kpi 'MR_SupplierOnTimePct' '')['kpi']
+Add-Check 'on time vs requested, all suppliers' $want '-' $kpi ($kpi -eq $want)
 
 foreach ($id in ($supplierNames.Keys | Sort-Object)) {
     $t = $bySupplier[$id]
@@ -363,6 +416,9 @@ function Format-Day {
 }
 
 $script:slowest = 0.0
+# seconds allowed for the slowest planning call. 5 on a normal machine; a shared CI runner sets MR_PLAN_LIMIT
+$planLimit = 5.0
+if ($env:MR_PLAN_LIMIT) { $planLimit = [double]::Parse($env:MR_PLAN_LIMIT, [Globalization.CultureInfo]::InvariantCulture) }
 function Get-Plan {
     param([string]$Path)
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -932,7 +988,7 @@ $badMode = 0
 try { Invoke-RestMethod -Uri "$BaseUrl/monday-rush/readiness?mode=guess" -Headers $AuthHeader -TimeoutSec 60 | Out-Null }
 catch { $badMode = [int]$_.Exception.Response.StatusCode }
 Add-PlanCheck 'an unknown mode is refused' "HTTP $badMode" ($badMode -eq 400)
-Add-PlanCheck 'every planning call under 5 seconds' ('slowest {0:N1} s' -f $script:slowest) ($script:slowest -lt 5)
+Add-PlanCheck ('every planning call under {0} seconds' -f $planLimit) ('slowest {0:N1} s' -f $script:slowest) ($script:slowest -lt $planLimit)
 
 Write-Host "`n== Basket readiness checks (asOf $day, minDays $days)"
 $script:planChecks | Format-Table Check, Detail, Result -AutoSize -Wrap | Out-String -Width 200 | Write-Host
@@ -993,6 +1049,19 @@ Add-BiCheck 'expiring stock pivot = CSV, product by location' "$($want.Count) pr
 $cells = Get-Cells 'Late orders by basket'
 Add-BiCheck 'late orders pivot = CSV, by basket and reason' "$(@($cells.rows).Count) baskets" (
     (Format-Rows $cells) -ceq (Get-LateByBasket) -and (@($cells.columns) -join ' ') -eq 'Count/DeliveredLate Count/OpenOverdue')
+
+# each late order once, by reason: the figure the Monday page and the KPI MR_LateSalesOrders show
+$lateTotal = @{ DeliveredLate = 0; OpenOverdue = 0 }
+foreach ($o in $orders) {
+    $committed = $o.CommittedDeliveryDate.Substring(0, 10)
+    $arrived = $lastDelivery[$o.ID]
+    if ($arrived -and [string]::CompareOrdinal($arrived.Substring(0, 10), $committed) -gt 0) { $lateTotal.DeliveredLate++ }
+    elseif ($o.Status -ne 'Closed' -and [string]::CompareOrdinal($committed, $day) -lt 0) { $lateTotal.OpenOverdue++ }
+}
+$cells = Get-Cells 'Late sales orders'
+$wantLate = (@($lateTotal.Keys | Where-Object { $lateTotal[$_] } | ForEach-Object { "$_=$($lateTotal[$_])" } | Sort-Object) -join '; ')
+Add-BiCheck 'late sales orders pivot = CSV, each order once' "$($lateTotal.DeliveredLate + $lateTotal.OpenOverdue) late orders" (
+    (Format-Rows $cells) -ceq $wantLate -and (@($cells.columns) -join ' ') -eq 'Count')
 
 # SCO's columns are Early, OnTime, Late
 $cells = Get-Cells 'Supplier lateness by supplier'

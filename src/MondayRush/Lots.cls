@@ -6,21 +6,26 @@ Class MondayRush.Lots
 ClassMethod Next(pItem As %String, pAsOf As %String = "", pMinDays As %String = "", Output pHttpStatus As %Integer, pBoundary As %String = "") As %DynamicObject
 {
     set pHttpStatus = 200
-    set item = $zconvert($zstrip(pItem, "<>W"), "U")
+    set asked = $zstrip(pItem, "<>W")
     set asOf = $select(pAsOf = "": ##class(MondayRush.Config).GetAsOf(), 1: pAsOf)
     set minDays = $select(pMinDays = "": ##class(MondayRush.Config).GetMinDays(), 1: pMinDays)
 
-    if item = "" return ..Fail(400, "Give an item, for example item=PART003", .pHttpStatus)
+    if asked = "" return ..Fail(400, "Give an item: a part id such as item=PART003, or a product name", .pHttpStatus)
     if '##class(MondayRush.Config).IsDate(asOf) return ..Fail(400, "asOf must be a real date written as YYYY-MM-DD", .pHttpStatus)
     if '##class(MondayRush.Config).IsDayCount(minDays) return ..Fail(400, "minDays must be a whole number from 0 to 36500", .pHttpStatus)
     if (pBoundary '= "") && '##class(MondayRush.Config).IsBoundary(pBoundary) return ..Fail(400, "boundary must be usable or tooSoon", .pHttpStatus)
-    if '..IsKnownItem(item) return ..Fail(404, "Unknown item '"_item_"'. No product or inventory record has that ID.", .pHttpStatus)
+    set found = ..Resolve(asked, .item, .matchedBy, .itemName)
+    if found < 0 return ..Fail(400, "More than one product is called '"_asked_"' ("_item_"). Use the part id instead.", .pHttpStatus)
+    if 'found return ..Fail(404, "Unknown item '"_asked_"'. It is not a part id or a product name. Try item=PART004.", .pHttpStatus)
 
     set minDays = +minDays
     set asOfDay = $zdateh(asOf, 3)
     set cutoffDay = $zdate(asOfDay + minDays + ##class(MondayRush.Config).EdgeDays(pBoundary), 3)
 
+    // "item" is the id as stored, whatever the caller typed
     set result = {"item": (item), "asOf": (asOf)}
+    do result.%Set("itemName", itemName, $select(itemName = "": "null", 1: "string"))
+    do result.%Set("matchedBy", matchedBy)
     do result.%Set("minDays", minDays, "number")
     do result.%Set("cutoff", cutoffDay)
     do result.%Set("lot", "", "null")
@@ -55,17 +60,54 @@ ClassMethod Next(pItem As %String, pAsOf As %String = "", pMinDays As %String = 
     if best '= "" do result.%Set("lot", best)
     do result.%Set("skipped", skipped)
     do result.%Set("alternatives", alternatives)
+    do result.%Set("status", $select(best = "": "noUsableLot", 1: "ok"))
+    // a machine-readable reason when nothing qualifies, null when a lot was found
+    set noLot = $select(best '= "": "", (expired + tooSoon) = 0: "noStock", tooSoon = 0: "allExpired", expired = 0: "allTooSoon", 1: "expiredOrTooSoon")
+    do result.%Set("reason", noLot, $select(noLot = "": "null", 1: "string"))
     do result.%Set("why", ..Explain(item, asOf, minDays, cutoffDay, best, expired, tooSoon))
     return result
 }
 
-ClassMethod IsKnownItem(pItem As %String) As %Boolean
+/// An item is a part id in any letter case, or a product name in any letter case.
+/// Returns 1 when found (pId is the id as stored, pBy "id" or "name"), 0 when unknown, and -1 when
+/// several products share the name (pId then lists them).
+ClassMethod Resolve(pItem As %String, Output pId As %String, Output pBy As %String, Output pName As %String) As %Integer
 {
-    set rows = ##class(%SQL.Statement).%ExecDirect(,
-        "SELECT 1 FROM SC_Data.Product WHERE uid = ? UNION ALL SELECT 1 FROM SC_Data.ProductInventory WHERE productId = ?",
-        pItem, pItem)
+    set pId = "", pBy = "", pName = ""
+    set upper = $zconvert($zstrip(pItem, "<>W"), "U")
+    if upper = "" return 0
+    // an id first: a product, then a lot of a product that is not in the product list
+    set rows = ..Query("SELECT uid, name FROM SC_Data.Product WHERE UPPER(uid) = ?", upper)
+    if rows.%Next() {
+        set pId = rows.%Get("uid"), pName = rows.%Get("name"), pBy = "id"
+        return 1
+    }
+    set rows = ..Query("SELECT TOP 1 productId FROM SC_Data.ProductInventory WHERE UPPER(productId) = ?", upper)
+    if rows.%Next() {
+        set pId = rows.%Get("productId"), pBy = "id"
+        return 1
+    }
+    set rows = ..Query("SELECT uid, name FROM SC_Data.Product WHERE UPPER(name) = ? ORDER BY uid", upper)
+    set count = 0
+    while rows.%Next() {
+        set count = count + 1
+        set ids(count) = rows.%Get("uid"), pName = rows.%Get("name")
+    }
+    if count = 0 return 0
+    set pBy = "name"
+    if count = 1 {
+        set pId = ids(1)
+        return 1
+    }
+    for i = 1:1:count set pId = pId_$select(i = 1: "", 1: ", ")_ids(i)
+    return -1
+}
+
+ClassMethod Query(pSql As %String, pArgs...) As %SQL.StatementResult [ Private ]
+{
+    set rows = ##class(%SQL.Statement).%ExecDirect(, pSql, pArgs...)
     if rows.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rows.%SQLCODE, rows.%Message)
-    return rows.%Next()
+    return rows
 }
 
 ClassMethod LotJson(pRows As %SQL.StatementResult, pAsOfDay As %Integer) As %DynamicObject [ Private ]

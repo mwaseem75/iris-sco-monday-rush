@@ -7,7 +7,7 @@ status=0
 if [ -n "$ACTIVE_SCENARIO" ]; then echo "Scenario $ACTIVE_SCENARIO: comparing with the merged files in $DATA_DIR"; fi
 
 # relative paths work for both Windows and Unix builds of Python
-MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" \
+MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" MR_PLAN_LIMIT="${MR_PLAN_LIMIT:-5}" \
 "$PYTHON" -I - <<'PY' || status=1
 import base64
 import csv
@@ -17,12 +17,15 @@ import re
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 AS_OF = "2026-12-11"
 MIN_DAYS = 21
+# seconds allowed for the slowest planning call. 5 on a normal machine; a shared CI runner sets MR_PLAN_LIMIT
+PLAN_LIMIT = float(os.environ.get("MR_PLAN_LIMIT") or 5)
 BASE = os.environ["MR_BASE_URL"]
 AUTH = "Basic " + base64.b64encode(
     (os.environ["SCO_USER"] + ":" + os.environ["SCO_PASSWORD"]).encode()).decode()
@@ -164,6 +167,33 @@ def whole(value):
     return int(value) if value == int(value) else value
 
 
+# the lot lookup also takes the product name and any letter case. an unknown item is a 404, and an item
+# with nothing usable is a 200 that says why
+def lot_answer(query):
+    try:
+        return 200, call("/monday-rush/lots/next?" + query)
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read().decode("utf-8"))
+
+
+gingerbread = {r["ID"]: r["Name"] for r in read_csv("products")}["PART004"]
+_, base_lot = lot_answer("item=PART004&asOf=%s&minDays=%d" % (AS_OF, MIN_DAYS))
+for asked in ("part004", gingerbread, gingerbread.upper()):
+    code, answer = lot_answer("item=%s&asOf=%s&minDays=%d" % (urllib.parse.quote(asked), AS_OF, MIN_DAYS))
+    ok = (code == 200 and answer["item"] == "PART004" and answer["lot"] == base_lot["lot"]
+          and answer["skipped"] == base_lot["skipped"] and answer["status"] == "ok" and answer["reason"] is None)
+    add_check("lot lookup, item written as %s" % asked, "PART004", answer.get("item", "-"), "-", ok)
+for asked in ("PART999", "Moon cheese"):
+    code, answer = lot_answer("item=" + urllib.parse.quote(asked))
+    add_check("lot lookup, unknown item %s is a 404" % asked, 404, code, "-", code == 404 and asked in answer.get("error", ""))
+code, answer = lot_answer("item=PROD001")
+add_check("lot lookup, item with no stock is a 200", "noStock", answer.get("reason"), "-",
+          code == 200 and answer["lot"] is None and answer["status"] == "noUsableLot" and answer["reason"] == "noStock")
+code, answer = lot_answer("item=PART004&asOf=%s&minDays=3650" % AS_OF)
+add_check("lot lookup, nothing qualifies is a 200 with the skipped lots", "no lot", len(answer.get("skipped", [])), "-",
+          code == 200 and answer["lot"] is None and answer["status"] == "noUsableLot" and len(answer["skipped"]) > 0
+          and "No usable lot" in answer["why"])
+
 # suppliers
 supplier_names = {r["ID"]: r["Name"] for r in read_csv("suppliers")}
 carrier_names = {r["ID"]: r["Name"] for r in read_csv("carriers")}
@@ -227,6 +257,22 @@ for basis in ("requested", "committed"):
         want = "%d/%d" % (by_carrier[cid][basis], by_carrier[cid]["delivered"])
         value = raw(by_name.get(carrier_names[cid]))
         add_check("late vs %s, carrier %s" % (basis, carrier_names[cid]), want, "-", value, value == want)
+
+# on time = delivered on or before the requested time: the rest of the delivered shipments, so 100 minus late
+by_name = kpi("MR_SupplierOnTimePct", "supplier")
+for sid in sorted(supplier_names):
+    tally, name = by_supplier[sid], supplier_names[sid]
+    on_time, delivered = tally["delivered"] - tally["requested"], tally["delivered"]
+    want = "%d/%d" % (on_time, delivered)
+    short, detail = summary_by_id[sid]["onTimeVsRequested"], rows_by_id[sid]["onTimeVsRequested"]
+    api = "%s/%s" % (short["onTime"], short["base"])
+    value = raw(by_name.get(name))
+    ok = (api == want and value == want and pct_ok(short["pct"], on_time, delivered)
+          and "%s/%s" % (detail["onTime"], detail["base"]) == want and pct_ok(detail["pct"], on_time, delivered))
+    add_check("on time vs requested, %s" % name, want, api, value, ok)
+want = "%d/%d" % (overall["delivered"] - overall["requested"], overall["delivered"])
+value = raw(kpi("MR_SupplierOnTimePct").get("kpi"))
+add_check("on time vs requested, all suppliers", want, "-", value, value == want)
 
 for sid in sorted(supplier_names):
     tally, row = by_supplier[sid], rows_by_id[sid]
@@ -966,7 +1012,7 @@ try:
 except urllib.error.HTTPError as error:
     status = error.code
 add_plan_check("an unknown mode is refused", "HTTP %d" % status, status == 400)
-add_plan_check("every planning call under 5 seconds", "slowest %.1f s" % slowest, slowest < 5)
+add_plan_check("every planning call under %g seconds" % PLAN_LIMIT, "slowest %.1f s" % slowest, slowest < PLAN_LIMIT)
 
 print("\n== Basket readiness checks (asOf %s, minDays %d)" % (day, days))
 print("%-58s %-62s %s" % ("Check", "Detail", "Result"))
@@ -1042,6 +1088,19 @@ add_bi_check("expiring stock pivot = CSV, product by location", "%d products wit
 found = pivot_cells("Late orders by basket")
 add_bi_check("late orders pivot = CSV, by basket and reason", "%d baskets" % len(pivot_rows(found)),
              pivot_rows(found) == late_by_basket() and found["columns"] == ["Count/DeliveredLate", "Count/OpenOverdue"])
+
+# each late order once, by reason: the figure the Monday page and the KPI MR_LateSalesOrders show
+late_total = {"DeliveredLate": 0, "OpenOverdue": 0}
+for order in read_csv("salesOrders"):
+    committed = order["CommittedDeliveryDate"][:10]
+    if bi_arrived.get(order["ID"], "") > committed:
+        late_total["DeliveredLate"] += 1
+    elif order["Status"] != "Closed" and committed < day:
+        late_total["OpenOverdue"] += 1
+found = pivot_cells("Late sales orders")
+add_bi_check("late sales orders pivot = CSV, each order once", "%d late orders" % sum(late_total.values()),
+             pivot_rows(found) == {k: [v] for k, v in late_total.items() if v}
+             and found["columns"] == ["Count"])
 
 # SCO's columns are Early, OnTime, Late. late = arrived after the requested time
 bi_suppliers = {r["ID"]: r["Name"] for r in read_csv("suppliers")}

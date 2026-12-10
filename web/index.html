@@ -76,6 +76,7 @@
       <table>
         <thead><tr>
           <th>Supplier</th>
+          <th class="num" title="Delivered on or before the requested date">On time</th>
           <th class="num" title="Delivered after the requested date">Late vs requested</th>
           <th class="num" title="Delivered after the committed date">Late vs committed</th>
           <th class="num" title="Days the plan adds to this supplier's dates">Delay used</th>
@@ -105,7 +106,7 @@
         <datalist id="items"></datalist>
         <button type="submit">Find lot</button>
       </form>
-      <div id="lot" aria-live="polite"><p class="empty">Enter a part to see which lot to pack and why.</p></div>
+      <div id="lot" aria-live="polite"><p class="empty">Enter a part id or a product name to see which lot to pack and why.</p></div>
     </section>
 
     <section id="whatsapp" class="panel">

@@ -228,6 +228,7 @@
       var row = planned[supplier.supplierId];
       return el('tr', {},
         el('td', {}, supplier.name),
+        el('td', { class: 'num', 'data-label': 'On time' }, percent(supplier.onTimeVsRequested.pct)),
         el('td', { class: 'num', 'data-label': 'Late vs requested' }, percent(supplier.lateVsRequested.pct)),
         el('td', { class: 'num', 'data-label': 'Late vs committed' }, percent(supplier.lateVsCommitted.pct)),
         el('td', { class: 'num', 'data-label': 'Delay used' }, row.delayUsedDays + (row.delayUsedDays === 1 ? ' day' : ' days')),
