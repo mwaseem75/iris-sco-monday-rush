@@ -1142,6 +1142,92 @@ print("%-58s %-40s %s" % ("Check", "Detail", "Result"))
 for check in bi_checks:
     print("%-58s %-40s %s" % check)
 
+# The SQL views that Power BI and Superset read (MondayRush.Bi*), against the app's own API and the CSV files
+print("\n== SQL views for Power BI (asOf %s, minDays %d)" % (day, days))
+view_checks = []
+
+
+def add_view_check(name, detail, ok):
+    view_checks.append((name, detail, verdict(ok)))
+
+
+def number(value):
+    return Decimal(str(value)) if value not in (None, "") else Decimal(0)
+
+
+def near(left, right, tolerance):
+    return abs(number(left) - number(right)) <= Decimal(tolerance)
+
+
+VIEW_KEYS = {"BiSupplierSummary": "supplierId", "BiLateShipments": "shipmentId", "BiExpiringLots": "lotId",
+             "BiLots": "lotId", "BiBasketReadiness": "productId", "BiOpenActions": "issueId"}
+try:
+    views = {name: sql_rows("SELECT * FROM MondayRush." + name) for name in VIEW_KEYS}
+    add_view_check("six views answer SELECT over SQL", ", ".join("%d" % len(rows) for rows in views.values()) + " rows",
+                   all(rows for name, rows in views.items() if name != "BiOpenActions"))
+    add_view_check("each view has one row per key", "unique keys",
+                   all(len({r[key] for r in views[name]}) == len(views[name]) for name, key in VIEW_KEYS.items()))
+
+    performance = {s["supplierId"]: s for s in call("/monday-rush/suppliers/performance")["suppliers"]}
+    readiness = call("/monday-rush/readiness")
+    plan_suppliers = {s["supplierId"]: s for s in readiness["suppliers"]}
+    by_supplier = {r["supplierId"]: r for r in views["BiSupplierSummary"]}
+    same = set(by_supplier) == set(performance)
+    for sid, api in performance.items():
+        row = by_supplier.get(sid)
+        if not row:
+            same = False
+            continue
+        late = api["lateVsRequested"]
+        same = same and row["delivered"] == api["delivered"] and row["deliveredLate"] == late["late"]             and near(row["lateSharePct"], late["pct"], "0.06") and near(row["onTimePct"], api["onTimeVsRequested"]["pct"], "0.06")             and near(row["avgDaysLate"], late["avgDaysLate"], "0.006")
+    add_view_check("supplier view = /suppliers/performance", "%d suppliers: deliveries, late, late and on-time %%" % len(by_supplier), same)
+
+    same = True
+    for sid, plan in plan_suppliers.items():
+        row = by_supplier.get(sid)
+        same = same and row is not None and near(row["revenueAtRisk"], plan["revenueLostIfNeverArrive"], "0.01")             and near(row["medianLeadDays"], plan["medianOrderToDeliveryDays"], "0.01")             and near(row["expectedDelayDays"], plan["expectedDelayDays"], "0.01")
+    add_view_check("supplier view = plan: revenue at risk, lead, delay", "%d suppliers" % len(plan_suppliers), same)
+
+    late_rows = {}
+    for r in views["BiLateShipments"]:
+        if r["state"] == "delivered late":
+            late_rows[r["supplierId"]] = late_rows.get(r["supplierId"], 0) + 1
+    add_view_check("late shipments view lists each late delivery", "%d delivered late" % sum(late_rows.values()),
+                   all(late_rows.get(sid, 0) == api["lateVsRequested"]["late"] for sid, api in performance.items())
+                   and all(r["shipmentValue"] is not None and r["supplierId"] in performance for r in views["BiLateShipments"]))
+
+    csv_lots = [lot for lot in read_csv("productInventory") if Decimal(lot["Quantity"]) > 0]
+    states = {}
+    for r in views["BiLots"]:
+        states[r["status"]] = states.get(r["status"], 0) + 1
+    expired = sum(1 for lot in csv_lots if lot["ExpirationDate"] < day + " 00:00:00")
+    add_view_check("lots view = CSV: lots with stock, expired", "%d lots, %d expired" % (len(views["BiLots"]), states.get("expired", 0)),
+                   len(views["BiLots"]) == len(csv_lots) and states.get("expired", 0) == expired
+                   and states.get("expired", 0) + states.get("soon", 0) == len(views["BiExpiringLots"]))
+
+    baskets = {b["productId"]: b for b in readiness["baskets"] if b["planned"]}
+    rows = {r["productId"]: r for r in views["BiBasketReadiness"]}
+    same = set(rows) == set(baskets)
+    for pid, api in baskets.items():
+        row = rows.get(pid)
+        first = api["limitingParts"][0]["name"] if api["limitingParts"] else ""
+        same = same and row is not None and near(row["planned"], api["planned"], "0.01") and near(row["buildable"], api["buildable"], "0.01")             and near(row["revenueAtRisk"], api["revenueAtRisk"], "0.01") and (row["firstShortfallPart"] or "") == first
+    add_view_check("basket view = plan: planned, buildable, revenue, part", "%d baskets" % len(rows), same)
+
+    listed = call("/monday-rush/actions")["actions"]
+    position = {"MR-" + a["id"]: (n, a) for n, a in enumerate(listed, 1)}
+    same = True
+    for r in views["BiOpenActions"]:
+        found = position.get(r["issueId"])
+        same = same and found is not None and found[0] == int(r["actionRank"])             and near(r["revenueAtStake"], found[1]["moneyAtStake"], "0.01") and r["decision"] == found[1]["decision"]["state"]
+    add_view_check("actions view = /actions: rank, revenue, decision", "%d open actions" % len(views["BiOpenActions"]), same)
+except Exception as problem:
+    add_view_check("SQL views for Power BI", str(problem)[:60], False)
+
+print("%-58s %-52s %s" % ("Check", "Detail", "Result"))
+for check in view_checks:
+    print("%-58s %-52s %s" % check)
+
 # WhatsApp, through the stand-in: Sam types, the webhook answers, the issue changes
 MOCK = os.environ["MR_MOCK_URL"]
 wa_checks = []
@@ -1264,8 +1350,8 @@ for check in wa_checks:
 if failures:
     print("\nVERIFY FAILED: %d check(s)" % failures)
     sys.exit(1)
-print("\nVERIFY PASSED: %d tables, health, %d cubes, %d parts, %d dashboard checks, %d readiness checks, %d analytics checks, %d WhatsApp checks"
-      % (len(expected), len(cubes), len(parts), len(checks), len(plan_checks), len(bi_checks), len(wa_checks)))
+print("\nVERIFY PASSED: %d tables, health, %d cubes, %d parts, %d dashboard checks, %d readiness checks, %d analytics checks, %d Power BI view checks, %d WhatsApp checks"
+      % (len(expected), len(cubes), len(parts), len(checks), len(plan_checks), len(bi_checks), len(view_checks), len(wa_checks)))
 PY
 
 exit "$status"

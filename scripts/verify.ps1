@@ -1089,6 +1089,93 @@ Add-BiCheck 'dashboard saved, portal answers, page links to it' "HTTP $portal" (
 $script:biChecks | Format-Table Check, Detail, Result -AutoSize -Wrap | Out-String -Width 200 | Write-Host
 
 # ---------------------------------------------------------------------------------------------
+# The SQL views that Power BI and Superset read (MondayRush.Bi*), against the app's own API and the CSV files
+Write-Host "`n== SQL views for Power BI (asOf $day, minDays $days)"
+$script:viewChecks = New-Object System.Collections.Generic.List[object]
+function Add-ViewCheck {
+    param([string]$Check, [string]$Detail, [bool]$Ok)
+    $script:viewChecks.Add([pscustomobject]@{ Check = $Check; Detail = $Detail; Result = Get-Verdict $Ok })
+}
+function Test-Near {
+    param($Left, $Right, [double]$Tolerance)
+    $a = if ($null -eq $Left -or "$Left" -eq '') { 0.0 } else { [double]$Left }
+    $b = if ($null -eq $Right -or "$Right" -eq '') { 0.0 } else { [double]$Right }
+    return [math]::Abs($a - $b) -le $Tolerance
+}
+$viewKeys = [ordered]@{ BiSupplierSummary = 'supplierId'; BiLateShipments = 'shipmentId'; BiExpiringLots = 'lotId'; BiLots = 'lotId'; BiBasketReadiness = 'productId'; BiOpenActions = 'issueId' }
+try {
+    $views = @{}
+    foreach ($name in $viewKeys.Keys) { $views[$name] = @(Invoke-Sql "SELECT * FROM MondayRush.$name") }
+    Add-ViewCheck 'six views answer SELECT over SQL' ((($viewKeys.Keys | ForEach-Object { $views[$_].Count }) -join ', ') + ' rows') (
+        @($viewKeys.Keys | Where-Object { $_ -ne 'BiOpenActions' -and $views[$_].Count -eq 0 }).Count -eq 0)
+    $uniqueKeys = $true
+    foreach ($name in $viewKeys.Keys) {
+        $key = $viewKeys[$name]
+        if (@($views[$name] | ForEach-Object { $_.$key } | Select-Object -Unique).Count -ne $views[$name].Count) { $uniqueKeys = $false }
+    }
+    Add-ViewCheck 'each view has one row per key' 'unique keys' $uniqueKeys
+
+    $planNow = Invoke-RestMethod -Uri "$BaseUrl/monday-rush/readiness" -Headers $AuthHeader -TimeoutSec 120
+    $bySupplier = @{}; foreach ($r in $views.BiSupplierSummary) { $bySupplier[$r.supplierId] = $r }
+    $same = ($bySupplier.Count -eq @($performance.suppliers).Count)
+    foreach ($api in $performance.suppliers) {
+        $row = $bySupplier[$api.supplierId]
+        if (-not $row) { $same = $false; continue }
+        $same = $same -and $row.delivered -eq $api.delivered -and $row.deliveredLate -eq $api.lateVsRequested.late `
+            -and (Test-Near $row.lateSharePct $api.lateVsRequested.pct 0.06) -and (Test-Near $row.onTimePct $api.onTimeVsRequested.pct 0.06) `
+            -and (Test-Near $row.avgDaysLate $api.lateVsRequested.avgDaysLate 0.006)
+    }
+    Add-ViewCheck 'supplier view = /suppliers/performance' "$($bySupplier.Count) suppliers: deliveries, late, late and on-time %" $same
+
+    $same = $true
+    foreach ($plan in $planNow.suppliers) {
+        $row = $bySupplier[$plan.supplierId]
+        $same = $same -and $null -ne $row -and (Test-Near $row.revenueAtRisk $plan.revenueLostIfNeverArrive 0.01) `
+            -and (Test-Near $row.medianLeadDays $plan.medianOrderToDeliveryDays 0.01) -and (Test-Near $row.expectedDelayDays $plan.expectedDelayDays 0.01)
+    }
+    Add-ViewCheck 'supplier view = plan: revenue at risk, lead, delay' "$(@($planNow.suppliers).Count) suppliers" $same
+
+    $lateRows = @($views.BiLateShipments | Where-Object { $_.state -eq 'delivered late' })
+    $same = $true
+    foreach ($api in $performance.suppliers) {
+        if (@($lateRows | Where-Object { $_.supplierId -eq $api.supplierId }).Count -ne $api.lateVsRequested.late) { $same = $false }
+    }
+    $same = $same -and @($views.BiLateShipments | Where-Object { $null -eq $_.shipmentValue -or -not $bySupplier.ContainsKey($_.supplierId) }).Count -eq 0
+    Add-ViewCheck 'late shipments view lists each late delivery' "$($lateRows.Count) delivered late" $same
+
+    $csvLots = @(Import-Csv "$DataDir\productInventory.csv" | Where-Object { [decimal]$_.Quantity -gt 0 })
+    $expired = @($csvLots | Where-Object { $_.ExpirationDate -lt $startStamp }).Count
+    $viewExpired = @($views.BiLots | Where-Object { $_.status -eq 'expired' }).Count
+    $viewSoon = @($views.BiLots | Where-Object { $_.status -eq 'soon' }).Count
+    Add-ViewCheck 'lots view = CSV: lots with stock, expired' "$($views.BiLots.Count) lots, $viewExpired expired" (
+        $views.BiLots.Count -eq $csvLots.Count -and $viewExpired -eq $expired -and $viewExpired + $viewSoon -eq $views.BiExpiringLots.Count)
+
+    $baskets = @($planNow.baskets | Where-Object { $_.planned })
+    $rows = @{}; foreach ($r in $views.BiBasketReadiness) { $rows[$r.productId] = $r }
+    $same = ($rows.Count -eq $baskets.Count)
+    foreach ($api in $baskets) {
+        $row = $rows[$api.productId]
+        $first = if (@($api.limitingParts).Count) { @($api.limitingParts)[0].name } else { '' }
+        $same = $same -and $null -ne $row -and (Test-Near $row.planned $api.planned 0.01) -and (Test-Near $row.buildable $api.buildable 0.01) `
+            -and (Test-Near $row.revenueAtRisk $api.revenueAtRisk 0.01) -and "$($row.firstShortfallPart)" -ceq $first
+    }
+    Add-ViewCheck 'basket view = plan: planned, buildable, revenue, part' "$($rows.Count) baskets" $same
+
+    $listed = @((Invoke-RestMethod -Uri "$BaseUrl/monday-rush/actions" -Headers $AuthHeader -TimeoutSec 120).actions)
+    $position = @{}; for ($i = 0; $i -lt $listed.Count; $i++) { $position["MR-$($listed[$i].id)"] = $i }
+    $same = $true
+    foreach ($r in $views.BiOpenActions) {
+        if (-not $position.ContainsKey($r.issueId)) { $same = $false; continue }
+        $api = $listed[$position[$r.issueId]]
+        $same = $same -and [int]$r.actionRank -eq $position[$r.issueId] + 1 -and (Test-Near $r.revenueAtStake $api.moneyAtStake 0.01) -and $r.decision -eq $api.decision.state
+    }
+    Add-ViewCheck 'actions view = /actions: rank, revenue, decision' "$($views.BiOpenActions.Count) open actions" $same
+} catch {
+    Add-ViewCheck 'SQL views for Power BI' "$($_.Exception.Message)".Substring(0, [math]::Min(60, "$($_.Exception.Message)".Length)) $false
+}
+$script:viewChecks | Format-Table Check, Detail, Result -AutoSize -Wrap | Out-String -Width 200 | Write-Host
+
+# ---------------------------------------------------------------------------------------------
 # WhatsApp, through the stand-in: Sam types, the webhook answers, the issue changes
 $script:waChecks = New-Object System.Collections.Generic.List[object]
 
@@ -1185,5 +1272,5 @@ if ($script:failures -gt 0) {
     Write-Host "VERIFY FAILED: $($script:failures) check(s)"
     exit 1
 }
-Write-Host "VERIFY PASSED: $($TableMap.Count) tables, health, $($cubeSource.Count) cubes, $(@($parts).Count) parts, $($script:checks.Count) dashboard checks, $($script:planChecks.Count) readiness checks, $($script:biChecks.Count) analytics checks, $($script:waChecks.Count) WhatsApp checks"
+Write-Host "VERIFY PASSED: $($TableMap.Count) tables, health, $($cubeSource.Count) cubes, $(@($parts).Count) parts, $($script:checks.Count) dashboard checks, $($script:planChecks.Count) readiness checks, $($script:biChecks.Count) analytics checks, $($script:viewChecks.Count) Power BI view checks, $($script:waChecks.Count) WhatsApp checks"
 exit 0
