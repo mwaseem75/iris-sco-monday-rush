@@ -44,6 +44,15 @@ such as `List 7`. Add it to be safe: `APPROVE 2 L7` does nothing if another list
 and the current one is sent instead. Without a tag the number is taken from the current list, and
 the answer names the action.
 
+**What-if and holds:** `WHATIF Ribbon 3` runs the plan with that supplier (an id such as `SUP-0004`,
+a name or part of one) 3 days late, from 0 to 14 days. The answer gives the baskets that can still be
+packed, the change, the revenue at risk and the first basket to fail with the limiting part. A wrong
+supplier or number gets a short message with an example. `HOLD 7af6f84a` puts the lot whose id starts
+with those characters (at least 6) on quality hold and `RELEASE 7af6f84a` lifts it. Both answer in two
+lines: what happened to the lot, and what it did to the plan. Holding a held lot or releasing a lot that
+is not held says so and changes nothing. They are in `HELP`, and they change the plan for everyone, just
+as the Hold button on the page does.
+
 **Alerts:** the 10 minute sync sends one message for severity 1 actions and humidity alerts that
 were not sent before, five actions at a time. The same thing is sent again only after its level
 changed. Changing the mode forgets what was sent.

@@ -8,7 +8,7 @@ ClassMethod Load(pAsOf As %String, pMinDays As %Integer, pSpread As %String = ""
     set spread = $select(pSpread = "": ##class(MondayRush.Config).GetSpread(), 1: pSpread)
     set includePast = $select(pIncludePast = "": ##class(MondayRush.Config).GetIncludePast(), 1: pIncludePast)
     set model = {"asOf": (pAsOf), "spread": (spread), "demand": [], "elapsed": [], "products": {}, "parts": {}, "bom": {},
-        "lots": [], "poLines": [], "suppliers": {}, "partSuppliers": {}}
+        "lots": [], "held": [], "poLines": [], "suppliers": {}, "partSuppliers": {}}
     do model.%Set("minDays", pMinDays, "number")
     do model.%Set("includePast", +includePast, "number")
     do ..LoadDemand(model)
@@ -96,6 +96,11 @@ ClassMethod LoadLots(pModel As %DynamicObject) [ Private ]
         set lot = {"uid": (rows.%Get("uid")), "part": (rows.%Get("part")), "expires": ($extract(rows.%Get("expirationDate"), 1, 19))}
         do lot.%Set("location", rows.%Get("siteLocationId"))
         do lot.%Set("quantity", +rows.%Get("quantity"), "number")
+        // a lot on hold is not stock for any plan, whatever else is true of it. It is listed apart
+        if ##class(MondayRush.Holds).IsHeld(lot.uid) {
+            do pModel.held.%Push(lot)
+            continue
+        }
         do pModel.lots.%Push(lot)
     }
 }

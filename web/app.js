@@ -61,9 +61,11 @@
 
   /* talking to the server */
 
-  function call(path, body) {
+  // call(path) reads, call(path, {..}) posts JSON, call(path, null, 'DELETE') deletes
+  function call(path, body, method) {
     var options = { credentials: 'same-origin', headers: { Accept: 'application/json' } };
-    if (body !== undefined) {
+    if (method) options.method = method;
+    if (body !== undefined && body !== null) {
       options.method = 'POST';
       options.headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
@@ -130,7 +132,7 @@
       'of units expire within ' + summary.minDays + ' days. Already expired: ' + percent(expiry.expired.pct) + ' (' + count(expiry.expired.quantity) + ' units)');
   }
 
-  var SKIP_WORDS = { expired: 'already expired', tooSoon: 'too close to expiry' };
+  var SKIP_WORDS = { expired: 'already expired', tooSoon: 'too close to expiry', held: 'on quality hold' };
 
   /* decisions */
 
@@ -206,6 +208,145 @@
     return call('actions').then(showActions);
   }
 
+  /* quality holds */
+
+  function signed(value) {
+    return (value > 0 ? '+' : value < 0 ? '-' : '') + count(Math.abs(value));
+  }
+
+  function showHolds(data) {
+    var banner = $('#hold-banner');
+    banner.hidden = data.count === 0;
+    if (data.count === 0) return;
+    var change = data.impact.basketsChange;
+    $('#hold-text').textContent = data.count + (data.count === 1 ? ' lot' : ' lots') + ' on hold, plan changed by ' + signed(change) + ' baskets';
+    fill($('#hold-list'), data.holds.map(function (hold) {
+      var release = el('button', { type: 'button', 'aria-label': 'Release lot ' + hold.lotId.slice(0, 8) }, 'Release');
+      release.addEventListener('click', function () { releaseHold(hold.lotId, release); });
+      return el('li', { title: hold.reason + ' (' + hold.heldBy + ', ' + hold.heldAt.slice(0, 16).replace('T', ' ') + ' UTC)' },
+        hold.lotId.slice(0, 8) + ' ' + hold.partName + ', ' + count(hold.quantity) + ' units', release);
+    }));
+  }
+
+  function placeHold(lotId, buttonNode) {
+    var reason = $('#hold-form').elements.reason.value.trim();
+    buttonNode.disabled = true;
+    notice('Putting the lot on hold...');
+    call('holds', { lotId: lotId, reason: reason || 'quality hold' })
+      .then(function () { return load(); })
+      .then(function () { notice(''); })
+      .catch(function (error) {
+        buttonNode.disabled = false;
+        notice('Not held. ' + error.message, true);
+      });
+  }
+
+  function releaseHold(lotId, buttonNode) {
+    buttonNode.disabled = true;
+    notice('Releasing the lot...');
+    call('holds/' + encodeURIComponent(lotId), null, 'DELETE')
+      .then(function () { return load(); })
+      .then(function () { notice(''); })
+      .catch(function (error) {
+        buttonNode.disabled = false;
+        notice('Not released. ' + error.message, true);
+      });
+  }
+
+  $('#hold-release-all').addEventListener('click', function (event) {
+    var node = event.target;
+    node.disabled = true;
+    notice('Releasing every hold...');
+    call('holds', null, 'DELETE')
+      .then(function () { return load(); })
+      .then(function () { notice(''); })
+      .catch(function (error) { notice('Not released. ' + error.message, true); })
+      .then(function () { node.disabled = false; });
+  });
+
+  function holdButton(lot) {
+    var node = el('button', { type: 'button', 'aria-label': (lot.held ? 'Release lot ' : 'Hold lot ') + lot.uid.slice(0, 8) }, lot.held ? 'Release' : 'Hold');
+    node.addEventListener('click', function () { (lot.held ? releaseHold : placeHold)(lot.uid, node); });
+    return node;
+  }
+
+  function showExpiring(data) {
+    fill($('#expiring tbody'), data.lots.map(function (lot) {
+      return el('tr', { class: lot.held ? 'held' : '' },
+        el('td', { title: lot.uid }, lot.uid.slice(0, 8)),
+        el('td', { title: lot.part, 'data-label': 'Part' }, lot.partName),
+        el('td', { class: 'num', 'data-label': 'Units' }, count(lot.quantity)),
+        el('td', { class: 'num', 'data-label': 'Expires' }, day(lot.expirationDate)),
+        el('td', {}, holdButton(lot)));
+    }));
+  }
+
+  /* delivery slack */
+
+  function showSlack(data) {
+    var worst = 1;
+    data.suppliers.forEach(function (supplier) {
+      supplier.basketsLostByDay.forEach(function (step) { worst = Math.max(worst, step.basketsLost); });
+    });
+    fill($('#slack tbody'), data.suppliers.map(function (supplier) {
+      var steps = supplier.basketsLostByDay.map(function (step) {
+        var node = el('span', { title: step.days + (step.days === 1 ? ' day late: ' : ' days late: ') + count(step.basketsLost) + ' baskets lost' });
+        if (step.basketsLost > 0) { node.style.height = Math.max(2, Math.round(26 * step.basketsLost / worst)) + 'px'; } else { node.className = 'none'; }
+        return node;
+      });
+      var slack = supplier.openDeliveries === 0 ? 'none open'
+        : supplier.slackAtLeast ? data.maxDays + '+ days'
+        : supplier.slackDays + (supplier.slackDays === 1 ? ' day' : ' days');
+      return el('tr', { class: supplier.weakest ? 'weakest' : '' },
+        el('td', {}, supplier.name + (supplier.weakest ? ' (weakest)' : '')),
+        el('td', { class: 'num slackdays' + (supplier.zeroSlack ? ' zero' : ''), 'data-label': 'Slack' }, slack + (supplier.zeroSlack ? ' - none' : '')),
+        el('td', { 'data-label': 'Baskets lost' }, el('span', { class: 'steps', role: 'img', 'aria-label': 'Baskets lost for 1 to 10 days late: ' +
+          supplier.basketsLostByDay.map(function (step) { return step.basketsLost; }).join(', ') }, ...steps)),
+        el('td', { class: 'num', 'data-label': 'Open' }, count(supplier.openDeliveries)));
+    }));
+    $('#slack-summary').textContent = data.summary;
+    var form = $('#whatif');
+    if (form.elements.supplier.options.length !== data.suppliers.length) {
+      fill(form.elements.supplier, data.suppliers.map(function (supplier) {
+        return el('option', { value: supplier.supplierId }, supplier.name);
+      }));
+    }
+    runWhatIf();
+  }
+
+  var whatIfNumber = 0;
+  var whatIfTimer = null;
+
+  function runWhatIf() {
+    var form = $('#whatif').elements;
+    var mine = ++whatIfNumber;
+    form.shown.textContent = form.days.value;
+    var box = $('#whatif-result');
+    if (!form.supplier.value) return;
+    call('slack?supplier=' + encodeURIComponent(form.supplier.value) + '&days=' + encodeURIComponent(form.days.value)).then(function (result) {
+      if (mine !== whatIfNumber) return;
+      var nodes = [el('p', {}, el('strong', {}, result.name + ', ' + result.days + (result.days === 1 ? ' day late: ' : ' days late: ')),
+        count(result.packable) + ' of ' + count(result.planned) + ' baskets can be packed (now ' + count(result.packableToday) + ', ',
+        el('span', { class: result.change < 0 ? 'risk' : '' }, signed(result.change)), ').')];
+      var first = result.firstFailingBasket;
+      nodes.push(el('p', { class: 'sub' }, first
+        ? 'Revenue at risk ' + money(result.revenueAtRisk) + ' (' + (result.revenueChange >= 0 ? '+' : '-') + money(Math.abs(result.revenueChange)) + '). First to fail: '
+          + first.basket + ' on ' + day(first.needDate) + ', short of ' + first.limitingPartName + '.'
+        : 'No basket gets worse.'));
+      fill(box, nodes);
+    }).catch(function (error) {
+      if (mine === whatIfNumber) fill(box, [el('p', { class: 'error' }, error.message)]);
+    });
+  }
+
+  $('#whatif').addEventListener('input', function () {
+    $('#whatif').elements.shown.textContent = $('#whatif').elements.days.value;
+    clearTimeout(whatIfTimer);
+    whatIfTimer = setTimeout(runWhatIf, 150);
+  });
+  $('#whatif').addEventListener('submit', function (event) { event.preventDefault(); });
+  $('#hold-form').addEventListener('submit', function (event) { event.preventDefault(); });
+
   /* baskets, suppliers */
 
   function showBaskets(plan) {
@@ -274,6 +415,11 @@
     });
     if (!nodes.length) nodes = [el('p', { class: 'empty' }, 'No reading for this date.')];
     nodes.push(el('p', { class: 'sub' }, 'Demo limits: warning ' + limits.warning + '%, critical ' + limits.critical + '%. Weather mode: ' + weather.mode + '.'));
+    if (weather.attribution) {
+      nodes.push(el('p', { class: 'sub', id: 'weather-credit' }, weather.attribution));
+    } else if (weather.replaySource === 'synthetic' && weather.baseMode === 'replay') {
+      nodes.push(el('p', { class: 'sub', id: 'weather-credit' }, 'Replay plays the made-up series, not real weather.'));
+    }
     if (weather.lastError) nodes.push(el('p', { class: 'error' }, 'The last weather reading failed: ' + weather.lastError));
     fill($('#weather'), nodes);
     $('#storm-reset').disabled = !weather.stormLocation;
@@ -382,10 +528,19 @@
     var weather = call('weather/latest').then(current(showWeather),
       failed(function (error) { sectionError($('#weather'), 'the weather', error); }));
 
+    var holds = call('holds').then(current(showHolds),
+      failed(function (error) { notice('Could not load the holds. ' + error.message, true); }));
+
+    var expiring = call('lots/expiring?limit=8').then(current(showExpiring),
+      failed(function (error) { failTable('#expiring tbody', 'the lots', error); }));
+
+    var slack = call('slack').then(current(showSlack),
+      failed(function (error) { failTable('#slack tbody', 'the delivery slack', error); }));
+
     var whatsapp = call('whatsapp/status').then(current(showWhatsApp),
       failed(function (error) { sectionError($('#wa-log'), 'the WhatsApp status', error); }));
 
-    return Promise.all([plan, summary, suppliers, actions, weather, whatsapp]).then(function () {
+    return Promise.all([plan, summary, suppliers, actions, weather, holds, expiring, slack, whatsapp]).then(function () {
       if (mine === loadNumber) $('#refreshed').textContent = 'refreshed ' + new Date().toLocaleTimeString();
     }, function () {
       if (mine === loadNumber) $('#refreshed').textContent = 'some parts did not load';
@@ -458,6 +613,11 @@
           ' at ' + result.lot.locationId + ', ' + count(result.lot.quantity) + ' units, expires ' + day(result.lot.expirationDate)));
       } else {
         nodes.push(el('p', { class: 'risk' }, 'No lot can be packed.'));
+      }
+      if (result.lot) {
+        var lotNode = el('button', { type: 'button', 'aria-label': 'Hold lot ' + result.lot.uid.slice(0, 8) }, 'Hold this lot');
+        lotNode.addEventListener('click', function () { placeHold(result.lot.uid, lotNode); });
+        nodes.push(el('p', {}, lotNode));
       }
       nodes.push(el('p', {}, readable(result.why)));
       if (result.skipped.length) {

@@ -91,6 +91,8 @@ main {
 #sales { grid-column: 1 / 6; }
 #humidity { grid-column: 6 / 9; }
 #lots { grid-column: 9 / -1; }
+#slack { grid-column: 1 / 8; }
+#expiring { grid-column: 8 / -1; }
 #whatsapp { grid-column: 1 / -1; }
 #whatsapp .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 #wa-log li { overflow-wrap: anywhere; }
@@ -168,9 +170,32 @@ thead th { border-top: 0; vertical-align: bottom; }
 #lot { max-height: 190px; overflow: auto; overflow-wrap: anywhere; }
 #lot ul { margin-top: 4px; color: var(--soft); }
 
+/* delivery slack and holds */
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 10px; margin-bottom: 8px; background: var(--panel); border: 1px solid var(--amber); border-left-width: 4px; border-radius: 4px; }
+.banner[hidden] { display: none; }
+.banner p { font-weight: 600; }
+.banner ul { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-right: auto; }
+.banner li { display: flex; align-items: center; gap: 6px; }
+.banner button, #expiring button { min-height: 22px; padding: 0 8px; }
+#slack tr.weakest td:first-child { font-weight: 600; color: var(--red); }
+#slack tr.weakest { background: rgba(168, 38, 28, 0.08); }
+.slackdays { font-weight: 600; }
+.slackdays.zero { color: var(--red); }
+.steps { display: flex; align-items: flex-end; gap: 2px; height: 26px; }
+.steps span { display: block; width: 12px; min-height: 1px; background: var(--red); border-radius: 1px 1px 0 0; }
+.steps span.none { background: var(--track); height: 2px; }
+#whatif { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; }
+#whatif label { display: flex; align-items: center; gap: 6px; }
+#whatif input[type="range"] { width: 160px; padding: 0; }
+#whatif-result { margin-top: 4px; min-height: 40px; }
+#hold-form { margin-bottom: 4px; }
+#hold-form input { width: 200px; max-width: 100%; }
+#expiring tr.held td { color: var(--soft); text-decoration: line-through; }
+#expiring tr.held td:last-child { text-decoration: none; }
+
 /* narrow laptop and tablet */
 @media (max-width: 1100px) {
-  #decisions, #baskets, #suppliers, #sales, #humidity, #lots, #whatsapp { grid-column: 1 / -1; grid-row: auto; }
+  #decisions, #baskets, #suppliers, #sales, #humidity, #lots, #slack, #expiring, #whatsapp { grid-column: 1 / -1; grid-row: auto; }
   #decisions .scroll { flex: none; max-height: 520px; }
 }
 

@@ -64,3 +64,56 @@ extra days, 6 in a bad week."), `reliability`, `p90DaysLate`, `spreadDaysLate` a
 suppliers in `GET /readiness`, and the columns `reliabilityScore`, `p90DaysLate`, `spreadDaysLate` and
 `explanation` of the SQL view `BiSupplierSummary`. The median order-to-delivery time that the plan
 uses (`medianOrderToDeliveryDays`) comes from the same module.
+
+## Delivery slack
+
+The question: how late can a supplier run before Sam packs fewer baskets? `MondayRush.Slack` answers
+it by running the plan again, not by a formula.
+
+**Method.** The plan of the current settings is the baseline. For a supplier and a number of extra
+days d, every open delivery of that supplier (an open purchase order line with its shipment) gets
+d more days on the date it is expected, and the same greedy plan runs again on the same lots and
+demand. Stock already in the warehouse does not move. The result is compared with the baseline:
+packable baskets, revenue at risk (the price of the baskets that cannot be packed), the first
+basket by need date that packs fewer than before, and the part that limits it. The part is the one
+the engine names for that basket in the new run: the part that covers the fewest baskets of it
+(ties by id). Other parts may be short too.
+
+**Slack** is the largest d from 0 to 14 for which packable baskets do not drop below the baseline.
+When even 14 days make no difference it is reported as "14 days or more" (`slackAtLeast`). A supplier
+with slack 0 is marked as zero slack, and the weakest supplier is the one with the least slack, ties
+broken by the baskets lost at one day, then by name. The list also gives the baskets lost at 1, 2, 3,
+5, 7 and 10 days late.
+
+**Limits, which matter when you read the numbers:**
+
+- The plan is greedy and not monotone. A later delivery can, by changing the order in which lots
+  are taken, pack a few more baskets than an earlier one. So the figure for d is the worst result
+  over 0 to d days, not the plain result for d, and `packableExactlyThisLate` shows the plain one.
+  Slack and "baskets lost" never get better with more delay.
+- One flat delay for all open deliveries of the supplier. Real delays differ per shipment, and a
+  supplier cannot be partly late.
+- Only the open deliveries move. A delivery already received, or demand, does not change. With
+  `riskAdjusted` the supplier's usual delay is added first and the extra days come on top.
+- It is a what-if over the data as it stands. It does not know about a supplier who ships early,
+  split deliveries, or other suppliers failing at the same time.
+- Slack is whole days. 14 is the largest delay tried.
+- All suppliers take about 3 s the first time and are then cached for 15 minutes. The cache is
+  dropped when a setting, a quality hold or a table changes. `?supplier=&days=` is never cached.
+
+## Quality holds
+
+A hold marks one lot as unusable in this plan only. It is stored in `^MondayRush("hold", lotId)`
+with the reason, the time and the actor (`demo`), and it survives restarts. The lot loader of the plan
+(`MondayRush.PlanData`) skips held lots, so the readiness report, the action list, the briefing, the
+slack, `/lots/next` and the expiry figures of `/kpis/summary` all work without them. `/lots/next`
+says how many lots it skipped for that reason. Releasing the lot gives back exactly the numbers
+from before the hold; the tests check this.
+
+The impact of a hold is worked out by running the plan with and without it (the override
+`^||MondayRushHold("ignore")` makes the loader ignore holds for one run). It is the figure for the
+lot alone on `POST /holds` and for all holds together on `GET /holds`.
+
+What a hold does not do: it does not change SCO's stock tables or its issues, so the SCO cubes and
+the KPIs built on them (`MR_ExpiringInventoryPct`, `MR_ExpiredInventoryPct` and the other cube figures) still count the lot. The
+page and the REST answers are the source of truth for "what can be packed".

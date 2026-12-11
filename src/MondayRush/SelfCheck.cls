@@ -1,4 +1,4 @@
-/// Twelve quick checks of the running app, for the page /monday-rush/selfcheck and the JSON at
+/// Fourteen quick checks of the running app, for the page /monday-rush/selfcheck and the JSON at
 /// /monday-rush/selfcheck.json. Each check says pass or fail in one line and, when it fails, what
 /// to do. Run() never throws: a check that breaks is reported as a failure with the error text.
 Class MondayRush.SelfCheck
@@ -10,7 +10,7 @@ Parameter LIMIT = 5;
 /// the plan has to answer within this many seconds (the same limit verify uses)
 Parameter PLANLIMIT = 5;
 
-Parameter CHECKS = "Version,Data,Production,Cube,HighHumidityKpi,Weather,WhatsApp,Python,Ipm,Decisions,PlanTime,Totals";
+Parameter CHECKS = "Version,Data,Production,Cube,HighHumidityKpi,Weather,WeatherSource,WhatsApp,Python,Ipm,Decisions,PlanTime,Totals,Holds";
 
 ClassMethod Run() As %DynamicObject
 {
@@ -50,6 +50,8 @@ ClassMethod Info(pName As %String) As %List [ Private ]
         "Cube": $listbuild("BI cube built and a KPI answering", "Rebuild the cubes: do ##class(MondayRush.Cubes).BuildAll() in namespace SC, or change a setting on the page."),
         "HighHumidityKpi": $listbuild("KPI MR_HighHumidity present", "Load the KPI files again: scripts/install (or docker compose up -d --build --wait)."),
         "Weather": $listbuild("Weather feed reachable", "Start the weather-feed service (docker compose up -d weather-feed), or choose live on the page to read Open-Meteo."),
+        "WeatherSource": $listbuild("Weather source in use", "Rebuild the weather-feed image (docker compose up -d --build weather-feed): it must carry data/weather. Or pick the made-up series with POST /monday-rush/weather/mode {""source"":""synthetic""}."),
+        "Holds": $listbuild("Quality holds agree with the plan", "A held lot may have been removed from stock. Release all holds with DELETE /monday-rush/holds, then check again."),
         "WhatsApp": $listbuild("WhatsApp channel configured", "Run do ##class(MondayRush.Setup).WhatsApp() in namespace SC to restore the channel items."),
         "Python": $listbuild("Embedded Python (lead_times)", "The module must be in the mgr/python folder of IRIS: copy python/mondayrush there, or rebuild the image."),
         "Ipm": $listbuild("IPM client", "Optional. The image installs it at build time; if it says missing, the build could not reach pm.community.intersystems.com."),
@@ -131,6 +133,19 @@ ClassMethod CheckWeather(Output pDetail As %String) As %Boolean
     return problem = ""
 }
 
+ClassMethod CheckWeatherSource(Output pDetail As %String) As %Boolean
+{
+    set mode = ##class(MondayRush.Weather).Mode()
+    if mode = "live" {
+        set pDetail = "mode live (Open-Meteo), the replay source is not used"
+        return 1
+    }
+    set source = ##class(MondayRush.Weather).Source()
+    set problem = ##class(MondayRush.Weather).SourceStatus()
+    set pDetail = "replay plays the "_source_" series"_$select(source = "recorded": " (one real week, Open-Meteo)", 1: " (made up)")_$select(problem = "": "", 1: ": "_problem)
+    return problem = ""
+}
+
 ClassMethod CheckWhatsApp(Output pDetail As %String) As %Boolean
 {
     set status = ##class(MondayRush.WhatsAppChannel).Status()
@@ -179,6 +194,7 @@ ClassMethod CheckPlanTime(Output pDetail As %String) As %Boolean
     set report = ##class(MondayRush.Readiness).Report(model, ##class(MondayRush.Config).GetMode())
     set seconds = $zhorolog - began
     set ^||MondayRushSelf("report") = report.%ToJSON()
+    set ^||MondayRushSelf("held") = model.held.%Size()
     set pDetail = "the plan for "_asOf_" took "_$justify(seconds, 0, 2)_" s (limit "_..#PLANLIMIT_" s)"
     return seconds < ..#PLANLIMIT
 }
@@ -198,6 +214,22 @@ ClassMethod CheckTotals(Output pDetail As %String) As %Boolean
     set same = (planned = totals.plannedBaskets) && (built = totals.buildableBaskets) && ($justify(risk, 0, 2) = $justify(totals.revenueAtRisk, 0, 2))
     set pDetail = "baskets add up to "_$fnumber(built, ",")_" of "_$fnumber(planned, ",")_", $"_$fnumber(risk, ",", 0)_" at risk"_$select(same: ", the same as the totals", 1: ", but the totals say "_totals.buildableBaskets_" of "_totals.plannedBaskets)
     return same
+}
+
+/// the lots on hold exist, the plan leaves out exactly the ones that still have stock, and the
+/// SQL function the plan uses answers. Reads only, it never places a hold
+ClassMethod CheckHolds(Output pDetail As %String) As %Boolean
+{
+    set count = ##class(MondayRush.Holds).Count()
+    set rows = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Data.ProductInventory WHERE quantity > 0 AND MondayRush.IsHeld(uid) = 1")
+    if rows.%SQLCODE < 0 {
+        set pDetail = "MondayRush.IsHeld did not answer: "_rows.%Message
+        return 0
+    }
+    do rows.%Next()
+    set inStock = rows.%Get("n"), leftOut = $get(^||MondayRushSelf("held"), -1)
+    set pDetail = count_" lot"_$select(count = 1: "", 1: "s")_" on hold, "_inStock_" with stock, the plan leaves out "_leftOut
+    return (leftOut = inStock) && (inStock '> count)
 }
 
 }

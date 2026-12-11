@@ -32,6 +32,12 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/settings" Method="POST" Call="SaveSettings"/>
   <Route Url="/health" Method="GET" Call="Health"/>
   <Route Url="/lots/next" Method="GET" Call="NextLot"/>
+  <Route Url="/lots/expiring" Method="GET" Call="ExpiringLots"/>
+  <Route Url="/slack" Method="GET" Call="Slack"/>
+  <Route Url="/holds" Method="GET" Call="HoldList"/>
+  <Route Url="/holds" Method="POST" Call="HoldPlace"/>
+  <Route Url="/holds" Method="DELETE" Call="HoldReleaseAll"/>
+  <Route Url="/holds/:lotId" Method="DELETE" Call="HoldRelease"/>
   <Route Url="/suppliers/performance" Method="GET" Call="SupplierPerformance"/>
   <Route Url="/kpis/summary" Method="GET" Call="KpiSummary"/>
   <Route Url="/readiness" Method="GET" Call="Readiness"/>
@@ -215,6 +221,105 @@ ClassMethod NextLot() As %Status
     return $$$OK
 }
 
+ClassMethod ExpiringLots() As %Status
+{
+    try {
+        do ..Send(200, ##class(MondayRush.Lots).Expiring($get(%request.Data("limit", 1))))
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+/// every supplier's delivery slack, or with supplier and days one what-if. Query only: nothing is saved
+ClassMethod Slack() As %Status
+{
+    try {
+        set supplier = $get(%request.Data("supplier", 1)), days = $get(%request.Data("days", 1))
+        if (supplier = "") && (days = "") {
+            set result = ##class(MondayRush.Slack).All(.cached)
+            do result.%Set("cached", cached, "boolean")
+            do ..Send(200, result)
+        } elseif (supplier = "") || (days = "") {
+            do ..Send(400, {"error": "Give both supplier and days for one what-if, or neither for every supplier."})
+        } else {
+            set result = ##class(MondayRush.Slack).WhatIf(supplier, days, .code, .error)
+            do ..Send(code, $select(code = 200: result, 1: {"error": (error)}))
+        }
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+ClassMethod HoldList() As %Status
+{
+    try {
+        do ..Send(200, ##class(MondayRush.Holds).Report())
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+// {"lotId": "...", "reason": "..."}. Holding a lot twice changes nothing and says alreadyHeld
+ClassMethod HoldPlace() As %Status
+{
+    try {
+        set body = ..Body()
+        if body = "" {
+            do ..NoBody()
+            return $$$OK
+        }
+        set lotId = body.%Get("lotId")
+        if (lotId = "") || ($length(lotId) > 100) {
+            do ..Send(400, {"error": "Send lotId, the id of the lot, and a reason."})
+            return $$$OK
+        }
+        set result = ##class(MondayRush.Holds).Place(lotId, body.%Get("reason"), .code, .error)
+        do ..Send(code, $select(code = 200: result, 1: {"error": (error)}))
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+ClassMethod HoldRelease(pLotId As %String) As %Status
+{
+    try {
+        set result = ##class(MondayRush.Holds).Release(pLotId, .code, .error)
+        do ..Send(code, $select(code = 200: result, 1: {"error": (error)}))
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+ClassMethod HoldReleaseAll() As %Status
+{
+    try {
+        set released = [], count = ##class(MondayRush.Holds).Count()
+        set impact = ##class(MondayRush.Slack).Impact({"packable": 0, "revenueAtRisk": 0, "rows": []}, {"packable": 0, "revenueAtRisk": 0, "rows": []})
+        if count > 0 {
+            set before = ##class(MondayRush.Slack).PlanDigest()
+            set list = ##class(MondayRush.Holds).List(), iterator = list.%GetIterator()
+            while iterator.%GetNext(.key, .item) {
+                do released.%Push(item.lotId)
+            }
+            do ##class(MondayRush.Holds).Clear()
+            set impact = ##class(MondayRush.Slack).Impact(before, ##class(MondayRush.Slack).PlanDigest())
+            do ##class(MondayRush.ActionSync).AfterChange()
+        }
+        set result = {"released": (released), "count": (count)}
+        do result.%Set("count", count, "number")
+        do result.%Set("impact", impact)
+        do ..Send(200, result)
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
 ClassMethod SupplierPerformance() As %Status
 {
     try {
@@ -367,7 +472,10 @@ ClassMethod WeatherMode() As %Status
             do ..NoBody()
             return $$$OK
         }
-        set sc = ##class(MondayRush.Weather).SetMode(body.%Get("mode"))
+        // "source" picks what replay plays; "mode" alone keeps the source as it is
+        set sc = $$$OK
+        if body.%Get("source") '= "" set sc = ##class(MondayRush.Weather).SetSource(body.%Get("source"))
+        if $$$ISOK(sc) && ((body.%Get("mode") '= "") || (body.%Get("source") = "")) set sc = ##class(MondayRush.Weather).SetMode(body.%Get("mode"))
         if $$$ISERR(sc) {
             do ..Send(400, {"error": ($system.Status.GetOneErrorText(sc))})
         } else {

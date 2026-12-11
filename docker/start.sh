@@ -9,7 +9,7 @@ feed="" mock=""
 if [ "${EMBED_FEEDS:-0}" = 1 ]; then
     # one-container demo: the two stand-ins run here instead of in their own containers
     say "Starting the weather feed and the WhatsApp stand-in inside this container"
-    PORT=8081 WEATHER_CSV=/opt/monday-rush/weather-replay.csv nohup python3 -u feed/feed.py >/tmp/feed.log 2>&1 &
+    PORT=8081 WEATHER_CSV=/opt/monday-rush/weather-replay.csv WEATHER_DIR=/opt/monday-rush/weather nohup python3 -u feed/feed.py >/tmp/feed.log 2>&1 &
     PORT=8080 SAM_NUMBER=000000000001 PHONE_NUMBER_ID=000000000000000 ACCESS_TOKEN=mock-access-token \
         APP_SECRET=mock-app-secret WEBHOOK_URL=http://localhost:52773/monday-rush-whatsapp/webhook \
         nohup python3 -u mock/mock.py >/tmp/mock.log 2>&1 &

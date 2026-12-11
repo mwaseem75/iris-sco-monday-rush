@@ -30,12 +30,13 @@ ClassMethod Next(pItem As %String, pAsOf As %String = "", pMinDays As %String = 
     do result.%Set("cutoff", cutoffDay)
     do result.%Set("lot", "", "null")
     set skipped = [], alternatives = []
-    set expired = 0, tooSoon = 0, best = ""
+    set expired = 0, tooSoon = 0, held = 0, best = ""
 
+    // a lot on hold is skipped first, whatever its date says, and the answer names it.
     // the cutoff day is the first good one: a lot expiring that day counts (boundary usable, the default). no-date and empty lots are skipped,
     // uid breaks ties
     set sql = "SELECT uid, siteLocationId, quantity, expirationDate, "
-        _"CASE WHEN expirationDate < ? THEN 'expired' WHEN expirationDate < ? THEN 'tooSoon' ELSE 'usable' END AS reason "
+        _"CASE WHEN MondayRush.IsHeld(uid) = 1 THEN 'held' WHEN expirationDate < ? THEN 'expired' WHEN expirationDate < ? THEN 'tooSoon' ELSE 'usable' END AS reason "
         _"FROM SC_Data.ProductInventory "
         _"WHERE productId = ? AND quantity > 0 AND expirationDate IS NOT NULL "
         _"ORDER BY expirationDate, uid"
@@ -48,7 +49,14 @@ ClassMethod Next(pItem As %String, pAsOf As %String = "", pMinDays As %String = 
         if reason '= "usable" {
             do lot.%Set("reason", reason)
             do skipped.%Push(lot)
-            if reason = "expired" { set expired = expired + 1 } else { set tooSoon = tooSoon + 1 }
+            if reason = "held" {
+                set held = held + 1
+                do lot.%Set("heldReason", ##class(MondayRush.Holds).Describe(lot.uid).%Get("reason"))
+            } elseif reason = "expired" {
+                set expired = expired + 1
+            } else {
+                set tooSoon = tooSoon + 1
+            }
         } elseif best = "" {
             set best = lot
         } elseif alternatives.%Size() < 2 {
@@ -62,9 +70,33 @@ ClassMethod Next(pItem As %String, pAsOf As %String = "", pMinDays As %String = 
     do result.%Set("alternatives", alternatives)
     do result.%Set("status", $select(best = "": "noUsableLot", 1: "ok"))
     // a machine-readable reason when nothing qualifies, null when a lot was found
-    set noLot = $select(best '= "": "", (expired + tooSoon) = 0: "noStock", tooSoon = 0: "allExpired", expired = 0: "allTooSoon", 1: "expiredOrTooSoon")
+    set noLot = $select(best '= "": "", (expired + tooSoon + held) = 0: "noStock", (expired + tooSoon) = 0: "allOnHold",
+        held > 0: "expiredTooSoonOrOnHold", tooSoon = 0: "allExpired", expired = 0: "allTooSoon", 1: "expiredOrTooSoon")
     do result.%Set("reason", noLot, $select(noLot = "": "null", 1: "string"))
-    do result.%Set("why", ..Explain(item, asOf, minDays, cutoffDay, best, expired, tooSoon))
+    do result.%Set("why", ..Explain(item, asOf, minDays, cutoffDay, best, expired, tooSoon, held))
+    return result
+}
+
+/// The lots that expire first, for the page: unexpired stock, soonest expiry first, with
+/// whether each one is on hold. pLimit is how many, 1 to 50
+ClassMethod Expiring(pLimit As %String = "") As %DynamicObject
+{
+    set limit = $select(pLimit ? 1.2N: +pLimit, 1: 8)
+    if (limit < 1) || (limit > 50) set limit = 8
+    set asOf = ##class(MondayRush.Config).GetAsOf()
+    set asOfDay = $zdateh(asOf, 3)
+    set rows = ..Query("SELECT TOP "_limit_" i.uid, i.productId, p.name, i.siteLocationId, i.quantity, i.expirationDate "
+        _"FROM SC_Data.ProductInventory i LEFT JOIN SC_Data.Product p ON p.uid = i.productId "
+        _"WHERE i.quantity > 0 AND i.expirationDate >= ? ORDER BY i.expirationDate, i.uid", asOf_" 00:00:00")
+    set list = []
+    while rows.%Next() {
+        set lot = ..LotJson(rows, asOfDay)
+        do lot.%Set("part", rows.%Get("productId"))
+        do lot.%Set("partName", $select(rows.%Get("name") = "": rows.%Get("productId"), 1: rows.%Get("name")))
+        do lot.%Set("held", ##class(MondayRush.Holds).IsHeld(lot.uid), "boolean")
+        do list.%Push(lot)
+    }
+    set result = {"asOf": (asOf), "lots": (list)}
     return result
 }
 
@@ -124,15 +156,16 @@ ClassMethod LotJson(pRows As %SQL.StatementResult, pAsOfDay As %Integer) As %Dyn
     return lot
 }
 
-ClassMethod Explain(pItem As %String, pAsOf As %String, pMinDays As %Integer, pCutoff As %String, pBest, pExpired As %Integer, pTooSoon As %Integer) As %String [ Private ]
+ClassMethod Explain(pItem As %String, pAsOf As %String, pMinDays As %Integer, pCutoff As %String, pBest, pExpired As %Integer, pTooSoon As %Integer, pHeld As %Integer = 0) As %String [ Private ]
 {
     set passed = "Skipped "_pExpired_" expired as of "_pAsOf_" and "_pTooSoon_" expiring before "_pCutoff_"."
+    if pHeld > 0 set passed = passed_" Skipped "_pHeld_" on quality hold."
     if pBest '= "" {
         return "Pack lot "_pBest.uid_" from "_pBest.locationId_". It expires on "_$extract(pBest.expirationDate, 1, 10)
             _", in "_pBest.daysToExpiry_" days, and is the oldest stock that still has at least "_pMinDays
             _" days left (good until "_pCutoff_" or later). "_passed
     }
-    if (pExpired + pTooSoon) = 0 {
+    if (pExpired + pTooSoon + pHeld) = 0 {
         return "No usable lot for "_pItem_": there is no stock with a quantity above zero and an expiry date."
     }
     return "No usable lot for "_pItem_": no stock is good until "_pCutoff_" or later. "_passed

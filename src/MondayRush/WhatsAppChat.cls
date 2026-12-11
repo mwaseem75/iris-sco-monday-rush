@@ -14,12 +14,17 @@ Parameter TEMPLATETOP = 3;
 Parameter SNOOZEDAYS = 3;
 
 /// "" for anything not understood. pNumber, pDays and pTag only for the decision words
-ClassMethod Command(pText As %String, Output pNumber As %Integer, Output pDays As %Integer, Output pTag As %Integer) As %String
+ClassMethod Command(pText As %String, Output pNumber As %Integer, Output pDays As %Integer, Output pTag As %Integer, Output pArgument As %String) As %String
 {
-    set pNumber = "", pDays = "", pTag = ""
+    set pNumber = "", pDays = "", pTag = "", pArgument = ""
     set text = $zconvert($zstrip($translate(pText, $char(9, 10, 13), "   "), "<=>W"), "U")
     set word = $piece(text, " ", 1), count = $length(text, " ")
     if (word = "BRIEF") || (word = "ACTIONS") || (word = "HELP") return $select(count = 1: word, 1: "")
+    // what-if and holds take free text, so a missing or odd argument gets its own friendly answer
+    if (word = "WHATIF") || (word = "HOLD") || (word = "RELEASE") {
+        set pArgument = $zstrip($extract(text, $length(word) + 2, *), "<>W")
+        return word
+    }
     if (word '= "APPROVE") && (word '= "SNOOZE") && (word '= "DISMISS") return ""
     set number = $piece(text, " ", 2)
     if '((number ? 1.2N) && (number > 0)) return ""
@@ -46,6 +51,8 @@ ClassMethod Help() As %String
         _"ACTIONS: the top "_..#TOP_" actions, numbered"_$char(10)
         _"APPROVE 1, DISMISS 2, SNOOZE 3 (or SNOOZE 3 7 for 7 days)"_$char(10)
         _"APPROVE 1 L7: only if List 7 is still the current list"_$char(10)
+        _"WHATIF Ribbon 3: what happens to the plan if that supplier runs 3 days late"_$char(10)
+        _"HOLD 7af6f84a: stop using a lot, RELEASE 7af6f84a: use it again"_$char(10)
         _"HELP: this text"_$char(10)
         _"Numbers refer to the list last sent to this chat."
 }
@@ -66,12 +73,93 @@ ClassMethod NewTag() As %Integer
 ClassMethod Handle(pChat As %String, pText As %String, Output pList As %DynamicArray, Output pTag As %Integer) As %String
 {
     set pList = "", pTag = ""
-    set command = ..Command(pText, .number, .days, .tag)
+    set command = ..Command(pText, .number, .days, .tag, .argument)
     if command = "HELP" return ..Help()
+    if command = "WHATIF" return ..WhatIf(argument)
+    if command = "HOLD" return ..Hold(argument)
+    if command = "RELEASE" return ..Release(argument)
     if command = "BRIEF" return ..Briefing(.pList, .pTag)
     if command = "ACTIONS" return ..Actions(.pList, .pTag)
-    if command = "" return "Not understood. Reply BRIEF, ACTIONS, APPROVE 1, SNOOZE 1, DISMISS 1 or HELP."
+    if command = "" return "Not understood. Reply BRIEF, ACTIONS, APPROVE 1, SNOOZE 1, DISMISS 1, WHATIF, HOLD or HELP."
     return ..Decide(pChat, command, number, days, tag)
+}
+
+/// "WHATIF Ribbon 3": the supplier is everything before the last word, the days that word
+ClassMethod WhatIf(pArgument As %String) As %String
+{
+    set example = "Try WHATIF Ribbon 3 (a supplier name or id, then 0 to "_##class(MondayRush.Slack).#MAXDAYS_" days)."
+    set days = $piece(pArgument, " ", $length(pArgument, " "))
+    set name = $zstrip($piece(pArgument, " ", 1, $length(pArgument, " ") - 1), "<>W")
+    if (pArgument = "") || (name = "") return example
+    if '((days ? 1.2N) && (days <= ##class(MondayRush.Slack).#MAXDAYS)) return "Days must be a whole number from 0 to "_##class(MondayRush.Slack).#MAXDAYS_". "_example
+    set result = ##class(MondayRush.Slack).WhatIf(name, days, .code, .error)
+    if code '= 200 return $select(code = 404: "I do not know a supplier called '"_$zconvert(name, "W")_"'. "_example, 1: error)
+    set text = result.name_" "_result.days_" day"_$select(result.days = 1: "", 1: "s")_" late: "_$fnumber(result.packable, ",")_" of "
+        _$fnumber(result.planned, ",")_" baskets can be packed (now "_$fnumber(result.packableToday, ",")_", "_..Signed(result.change)_")."
+    set first = result.firstFailingBasket
+    if first = "" return text_$char(10)_"No basket gets worse."
+    return text_$char(10)_"Revenue at risk "_..Dollars(result.revenueAtRisk)_" ("_..Signed(result.revenueChange, "$")_")."
+        _$char(10)_"First to fail: "_first.basket_" on "_..Day(first.needDate)_", short of "_first.limitingPartName_"."
+}
+
+/// "HOLD 7af6f84a": the lot may be named by the first characters of its id
+ClassMethod Hold(pArgument As %String) As %String
+{
+    set found = ..FindLot(pArgument, "HOLD")
+    if $extract(found, 1, 4) '= "LOT:" return found
+    set result = ##class(MondayRush.Holds).Place($extract(found, 5, *), "By WhatsApp", .code, .error, .already)
+    if code '= 200 return "Not done: "_error
+    return ..HoldAnswer(result, $select(already: " was already on hold.", 1: " is on hold."), 1)
+}
+
+ClassMethod Release(pArgument As %String) As %String
+{
+    set found = ..FindLot(pArgument, "RELEASE")
+    if $extract(found, 1, 4) '= "LOT:" return found
+    set result = ##class(MondayRush.Holds).Release($extract(found, 5, *), .code, .error)
+    if code = 404 return "That lot is not on hold."
+    if code '= 200 return "Not done: "_error
+    return ..HoldAnswer(result, " is released.", 0)
+}
+
+/// two lines: which lot, and what the plan does now
+ClassMethod HoldAnswer(pResult As %DynamicObject, pEnding As %String, pShowFailure As %Boolean) As %String
+{
+    set impact = pResult.impact, change = impact.basketsChange
+    set text = "Lot "_$extract(pResult.lotId, 1, 8)_" ("_pResult.partName_", "_$fnumber(pResult.quantity, ",")_" units)"_pEnding_$char(10)
+    if change = 0 return text_"The plan does not change: "_$fnumber(impact.packableAfter, ",")_" baskets can be packed."
+    set text = text_"Plan "_..Signed(change)_" baskets, now "_$fnumber(impact.packableAfter, ",")_" ("_..Signed(impact.revenueNewlyAtRisk, "$")_" revenue at risk)."
+    if pShowFailure && (impact.firstFailingBasket '= "") set text = text_" First to fail: "_impact.firstFailingBasket.basket_" on "_..Day(impact.firstFailingBasket.needDate)_"."
+    return text
+}
+
+/// "LOT:<id>" for one lot, or the sentence to send back
+ClassMethod FindLot(pArgument As %String, pWord As %String) As %String [ Private ]
+{
+    if pArgument = "" return "Say which lot: "_pWord_" 7af6f84a (the first characters of its id are enough)."
+    set id = ##class(MondayRush.Holds).Resolve($zconvert(pArgument, "L"))
+    if id = "?" return "More than one lot starts with '"_pArgument_"'. Type a few more characters of the id."
+    if id = "" return "I cannot find a lot starting with '"_pArgument_"'. Use at least 6 characters of its id, as shown on the Monday page."
+    return "LOT:"_id
+}
+
+/// +12 or -12, with a sign even for zero left plain; pUnit "$" for money
+ClassMethod Signed(pNumber As %Numeric, pUnit As %String = "") As %String
+{
+    set sign = $select(pNumber < 0: "-", pNumber > 0: "+", 1: "")
+    set size = $select(pNumber < 0: -pNumber, 1: pNumber)
+    return sign_$select(pUnit = "$": "$"_$fnumber(size, ",", 0), 1: $fnumber(size, ","))
+}
+
+/// 2026-12-29 as 29 Dec 2026
+ClassMethod Day(pIsoDate As %String) As %String
+{
+    return $zdate($zdateh(pIsoDate, 3), 2)
+}
+
+ClassMethod Dollars(pNumber As %Numeric) As %String
+{
+    return "$"_$fnumber(pNumber, ",", 0)
 }
 
 /// same text as GET /briefing

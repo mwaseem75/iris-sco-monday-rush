@@ -115,7 +115,8 @@ ClassMethod ExpirySummary(pAsOf As %String, pMinDays As %Integer) As %DynamicObj
     set sums = "SUM(quantity) AS total, "
         _"SUM(CASE WHEN expirationDate < ? THEN quantity ELSE 0 END) AS expired, "
         _"SUM(CASE WHEN expirationDate >= ? AND expirationDate < ? THEN quantity ELSE 0 END) AS expiring "
-    set rows = ..Query("SELECT "_sums_"FROM SC_Data.ProductInventory", start, start, cutoff)
+    // stock on quality hold is not counted: it cannot be packed, so it is not stock to save
+    set rows = ..Query("SELECT "_sums_"FROM SC_Data.ProductInventory WHERE MondayRush.IsHeld(uid) = 0", start, start, cutoff)
     do rows.%Next()
     set total = +rows.%Get("total"), expired = +rows.%Get("expired"), expiring = +rows.%Get("expiring")
 
@@ -131,6 +132,7 @@ ClassMethod ExpirySummary(pAsOf As %String, pMinDays As %Integer) As %DynamicObj
     // %EXACT, otherwise GROUP BY upper-cases the ids
     set rows = ..Query("SELECT %EXACT(i.productId) AS id, MAX(%EXACT(p.name)) AS name, "_sums
         _"FROM SC_Data.ProductInventory i LEFT JOIN SC_Data.Product p ON p.uid = i.productId "
+        _"WHERE MondayRush.IsHeld(i.uid) = 0 "
         _"GROUP BY %EXACT(i.productId) ORDER BY 1", start, start, cutoff)
     set list = []
     while rows.%Next() {

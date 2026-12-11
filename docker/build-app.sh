@@ -105,7 +105,7 @@ say "Web applications, weather replay, WhatsApp, sync task"
 isc SC 'set sc=##class(MondayRush.Setup).WebApps()'
 # the weather feed is a separate container when the app runs. For the build it runs here for a
 # moment, so the replay readings are in the image
-PORT=8081 WEATHER_CSV=/opt/monday-rush/weather-replay.csv python3 -u /opt/monday-rush/feed/feed.py >/tmp/feed.log 2>&1 &
+PORT=8081 WEATHER_CSV=/opt/monday-rush/weather-replay.csv WEATHER_DIR=/opt/monday-rush/weather python3 -u /opt/monday-rush/feed/feed.py >/tmp/feed.log 2>&1 &
 feed=$!
 for _ in $(seq 1 20); do curl -fsS -o /dev/null http://localhost:8081/health 2>/dev/null && break; sleep 1; done
 isc SC 'set ^MondayRush("weather","feed")="localhost:8081"' 'set sc=##class(MondayRush.Setup).Weather()'

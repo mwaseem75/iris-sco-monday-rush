@@ -37,6 +37,13 @@ That repository is released under the MIT License:
 > DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## Extra dataset: recorded weather (data/weather)
+
+Real hourly humidity and temperature for one week in five US cities, from Open-Meteo's historical
+archive, CC BY 4.0. It is the default source of replay mode. The locations in this project are
+synthetic and only the weather is real; the credit and details are in
+[weather/README.md](weather/README.md).
+
 ## Extra dataset: weather-replay.csv
 
 This file is not part of the contest data, and it is synthetic. No sensor or weather service

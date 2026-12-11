@@ -4,5 +4,7 @@
 scripts/dataset.sha256 text eol=lf
 # the weather file is checked byte for byte against the generator
 data/weather-replay.csv -text
+# the recorded week is compared value by value, and kept as it was downloaded
+data/weather/*.csv -text
 # scenario files are appended to the contest files and compared byte for byte
 data/scenarios/**/*.csv -text

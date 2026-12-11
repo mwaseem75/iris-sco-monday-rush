@@ -26,6 +26,26 @@ ClassMethod BaseMode() As %String
     return $get(^MondayRush("weather", "mode"), "replay")
 }
 
+/// What replay plays: "recorded" is a real recorded week (data/weather), "synthetic" the made-up
+/// series of data/weather-replay.csv. The feed does the work, this only says which to ask for
+ClassMethod Source() As %String
+{
+    return $get(^MondayRush("weather", "source"), "recorded")
+}
+
+ClassMethod SetSource(pSource As %String) As %Status
+{
+    if (pSource '= "recorded") && (pSource '= "synthetic") return $$$ERROR($$$GeneralError, "source must be recorded or synthetic")
+    set ^MondayRush("weather", "source") = pSource
+    return $$$OK
+}
+
+/// the credit line for the recorded series, shown wherever it is used
+ClassMethod Attribution() As %String
+{
+    return "Recorded weather: Open-Meteo.com historical weather data (CC BY 4.0), 16 to 22 November 2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus. The warehouse and the business data are synthetic."
+}
+
 ClassMethod StormLocation() As %String
 {
     return $get(^MondayRush("weather", "storm"))
@@ -95,11 +115,38 @@ ClassMethod FeedStatus() As %String
     return ""
 }
 
+/// "" when the feed holds data for the source in use and for every warehouse, else what is missing.
+/// Used by the self-check, so it makes one small call to the feed
+ClassMethod SourceStatus() As %String
+{
+    try {
+        set health = ..GetFeed("/health")
+        if ..Source() = "synthetic" {
+            return $select(health.points > 0: "", 1: "the feed has no made-up series")
+        }
+        set known = ","
+        set iterator = health.recordedLocations.%GetIterator()
+        while iterator.%GetNext(.key, .value) {
+            set known = known_value_","
+        }
+        do ..Warehouses(.sites)
+        set id = "", missing = ""
+        for {
+            set id = $order(sites(id))
+            quit:id=""
+            if known '[ (","_id_",") set missing = missing_id_" "
+        }
+        return $select(missing = "": "", 1: "no recorded weather for "_$zstrip(missing, ">W"))
+    } catch ex {
+        return $extract($system.Status.GetErrorText(ex.AsStatus()), 1, 90)
+    }
+}
+
 // the reading at or before pAt ("YYYY-MM-DD HH:MM:SS"). pTime stays "" when the series starts later
 ClassMethod FeedCurrent(pLatitude, pLongitude, pAt As %String, Output pTime, Output pHumidity, Output pTemperature)
 {
     set pTime = "", pHumidity = "", pTemperature = ""
-    set body = ..GetFeed("/v1/forecast?latitude="_pLatitude_"&longitude="_pLongitude_"&current=temperature_2m,relative_humidity_2m&timezone=UTC&asof="_$translate($extract(pAt, 1, 16), " ", "T"))
+    set body = ..GetFeed("/v1/forecast?latitude="_pLatitude_"&longitude="_pLongitude_"&current=temperature_2m,relative_humidity_2m&timezone=UTC&source="_..Source()_"&asof="_$translate($extract(pAt, 1, 16), " ", "T"))
     set current = body.current
     if '$isobject(current) return
     set pTime = $translate(current.time, "T", " ")_":00"
@@ -112,7 +159,7 @@ ClassMethod History(pLatitude, pLongitude, pAsOf As %String, Output pPoints)
 {
     kill pPoints
     set from = $zdate($zdateh(pAsOf, 3) - ..#HISTORYDAYS, 3)
-    set body = ..GetFeed("/v1/forecast?latitude="_pLatitude_"&longitude="_pLongitude_"&hourly=temperature_2m,relative_humidity_2m&timezone=UTC&start_date="_from_"&end_date="_pAsOf)
+    set body = ..GetFeed("/v1/forecast?latitude="_pLatitude_"&longitude="_pLongitude_"&hourly=temperature_2m,relative_humidity_2m&timezone=UTC&source="_..Source()_"&start_date="_from_"&end_date="_pAsOf)
     do ..Window(body.hourly, from_" "_..#REPLAYHOUR, ..ReplayTime(pAsOf), .pPoints)
 }
 
@@ -306,7 +353,12 @@ ClassMethod Latest() As %DynamicObject
 {
     set result = {"mode": (..Mode()), "baseMode": (..BaseMode()), "stormLocation": (..StormLocation()), "readings": []}
     set result.thresholds = {"warning": (##class(MondayRush.HumidityAlert).#WARNING), "critical": (##class(MondayRush.HumidityAlert).#CRITICAL), "note": "demo thresholds, not a storage standard"}
-    if ..BaseMode() = "replay" do result.%Set("replayTime", ..ReplayTime(##class(MondayRush.Config).GetAsOf()))
+    if ..BaseMode() = "replay" {
+        do result.%Set("replayTime", ..ReplayTime(##class(MondayRush.Config).GetAsOf()))
+        // which series replay plays, and where the recorded one comes from
+        do result.%Set("replaySource", ..Source())
+        if ..Source() = "recorded" do result.%Set("attribution", ..Attribution())
+    }
     if $data(^MondayRush("weather", "lastError")) do result.%Set("lastError", ^MondayRush("weather", "lastError"))
     set location = ""
     for {

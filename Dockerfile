@@ -22,6 +22,7 @@ RUN SCENARIO="$SCENARIO" python docker/prepare-data.py /stage
 FROM python:3.12-alpine AS weather-feed
 COPY tools/weather-feed/feed.py /feed/feed.py
 COPY data/weather-replay.csv /data/weather-replay.csv
+COPY data/weather /data/weather
 USER 65534:65534
 CMD ["python", "-u", "/feed/feed.py"]
 
@@ -53,6 +54,7 @@ COPY --chown=irisowner:irisowner python/mondayrush /usr/irissys/mgr/python/monda
 COPY --chown=irisowner:irisowner kpi /opt/monday-rush/kpi
 COPY --chown=irisowner:irisowner scripts/weather-object.json /opt/monday-rush/
 COPY --chown=irisowner:irisowner data/weather-replay.csv /opt/monday-rush/
+COPY --chown=irisowner:irisowner data/weather /opt/monday-rush/weather
 COPY --chown=irisowner:irisowner tools/weather-feed/feed.py /opt/monday-rush/feed/
 COPY --chown=irisowner:irisowner tools/whatsapp-mock/mock.py /opt/monday-rush/mock/
 COPY --chown=irisowner:irisowner docker/build-app.sh docker/start.sh /opt/monday-rush/

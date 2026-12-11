@@ -43,6 +43,12 @@
 
   <p id="notice" role="status" aria-live="polite"></p>
 
+  <section id="hold-banner" class="banner" aria-label="Lots on hold" hidden>
+    <p id="hold-text" role="status" aria-live="polite"></p>
+    <ul id="hold-list"></ul>
+    <button type="button" id="hold-release-all">Release all</button>
+  </section>
+
   <main>
     <section id="headlines" aria-label="Headline numbers">
       <article id="card-baskets"><h2>Baskets we can pack</h2><p class="big">&hellip;</p><p class="sub"></p></article>
@@ -109,6 +115,36 @@
         <button type="submit">Find lot</button>
       </form>
       <div id="lot" aria-live="polite"><p class="empty">Enter a part id or a product name to see which lot to pack and why.</p></div>
+    </section>
+
+    <section id="slack" class="panel">
+      <h2>Delivery slack <span class="count">how many days late can a supplier run before baskets stop being packable</span></h2>
+      <table>
+        <thead><tr>
+          <th>Supplier</th>
+          <th class="num" title="Extra days its open deliveries can arrive late before the number of packable baskets drops">Slack</th>
+          <th title="Baskets lost if it runs 1, 2 ... 10 days late. Taller is worse">Baskets lost, 1 to 10 days late</th>
+          <th class="num" title="Open purchase order lines and shipments that are not here yet">Open</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="slack-summary" class="sub"></p>
+      <form id="whatif" aria-label="What if a supplier is late">
+        <label>Supplier <select name="supplier"></select></label>
+        <label>Days late <input type="range" name="days" min="0" max="14" value="3"> <output name="shown">3</output></label>
+      </form>
+      <div id="whatif-result" aria-live="polite"><p class="empty">Move the slider to try a delay.</p></div>
+    </section>
+
+    <section id="expiring" class="panel">
+      <h2>Lots expiring first <span class="count">hold a lot you cannot use</span></h2>
+      <form id="hold-form">
+        <label>Reason <input name="reason" maxlength="200" placeholder="quality hold" autocomplete="off"></label>
+      </form>
+      <table>
+        <thead><tr><th>Lot</th><th>Part</th><th class="num">Units</th><th class="num">Expires</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
     </section>
 
     <section id="whatsapp" class="panel">

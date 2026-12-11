@@ -15,8 +15,10 @@ tags:
 - name: Pages
 - name: Settings
 - name: Lots
+- name: Holds
 - name: Suppliers
 - name: Plan
+- name: Slack
 - name: Weather
 - name: WhatsApp
 - name: WhatsApp webhook
@@ -169,7 +171,7 @@ paths:
               example: <!doctype html><html lang="en">...</html>
   /selfcheck.json:
     get:
-      summary: Twelve quick checks of the running app
+      summary: Fourteen quick checks of the running app
       operationId: selfCheck
       tags:
       - Operations
@@ -186,9 +188,9 @@ paths:
                 $ref: '#/components/schemas/SelfCheck'
               example:
                 status: pass
-                passed: 12
+                passed: 14
                 failed: 0
-                seconds: 1.57
+                seconds: 0.27
                 limitSeconds: 5
                 checks:
                 - name: SCO version and namespace
@@ -198,7 +200,7 @@ paths:
                 - name: Contest data loaded
                   result: pass
                   detail: 17 tables, 30,938 rows
-                  seconds: 0.03
+                  seconds: 0.01
                 - name: SCO production running
                   result: pass
                   detail: SC.Core.BP.SCDefaultProduction is running
@@ -206,7 +208,7 @@ paths:
                 - name: BI cube built and a KPI answering
                   result: pass
                   detail: MrLateOrderCube answers with 3,620 facts; KPI MR_LateSalesOrdersPct is defined
-                  seconds: 0.01
+                  seconds: 0
                 - name: KPI MR_HighHumidity present
                   result: pass
                   detail: defined
@@ -214,7 +216,11 @@ paths:
                 - name: Weather feed reachable
                   result: pass
                   detail: mode replay, the feed answers
-                  seconds: 0.02
+                  seconds: 0
+                - name: Weather source in use
+                  result: pass
+                  detail: replay plays the recorded series (one real week, Open-Meteo)
+                  seconds: 0
                 - name: WhatsApp channel configured
                   result: pass
                   detail: channel off (switched off after install, which is normal)
@@ -222,7 +228,7 @@ paths:
                 - name: Embedded Python (lead_times)
                   result: pass
                   detail: Python 3.12.3, lead_times scores a sample 33
-                  seconds: 0.01
+                  seconds: 0
                 - name: IPM client
                   result: pass
                   detail: IPM client 0.10.11; monday-rush runs from the image, not loaded as a module
@@ -233,12 +239,16 @@ paths:
                   seconds: 0
                 - name: Planning answers in time
                   result: pass
-                  detail: the plan for 2026-12-11 took 1.47 s (limit 5 s)
-                  seconds: 1.49
+                  detail: the plan for 2026-12-11 took 0.25 s (limit 5 s)
+                  seconds: 0.25
                 - name: Plan and readiness totals agree
                   result: pass
                   detail: baskets add up to 7,202 of 10,577, $190,716 at risk, the same as the totals
-                  seconds: 0.01
+                  seconds: 0
+                - name: Quality holds agree with the plan
+                  result: pass
+                  detail: 0 lots on hold, 0 with stock, the plan leaves out 0
+                  seconds: 0
         '500':
           description: The request failed. The detail is in the application error log of namespace SC.
           content:
@@ -1217,8 +1227,8 @@ paths:
                 - locationId: LOC-WARE-001
                   readingTime: '2026-12-11 08:00:00'
                   source: replay-feed
-                  relativeHumidity: 61
-                  temperature: 0.5
+                  relativeHumidity: 70
+                  temperature: 4.4
                   level: normal
                   issueOpen: false
                 thresholds:
@@ -1226,6 +1236,10 @@ paths:
                   critical: 85
                   note: demo thresholds, not a storage standard
                 replayTime: '2026-12-11 08:00:00'
+                replaySource: recorded
+                attribution: 'Recorded weather: Open-Meteo.com historical weather data (CC BY 4.0), 16 to 22 November
+                  2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus. The warehouse and the business
+                  data are synthetic.'
         '500':
           description: The request failed. The detail is in the application error log of namespace SC.
           content:
@@ -1258,8 +1272,8 @@ paths:
                 - locationId: LOC-WARE-001
                   readingTime: '2026-12-11 08:00:00'
                   source: replay-feed
-                  relativeHumidity: 61
-                  temperature: 0.5
+                  relativeHumidity: 70
+                  temperature: 4.4
                   level: normal
                   issueOpen: false
                 thresholds:
@@ -1267,6 +1281,10 @@ paths:
                   critical: 85
                   note: demo thresholds, not a storage standard
                 replayTime: '2026-12-11 08:00:00'
+                replaySource: recorded
+                attribution: 'Recorded weather: Open-Meteo.com historical weather data (CC BY 4.0), 16 to 22 November
+                  2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus. The warehouse and the business
+                  data are synthetic.'
         '500':
           description: The request failed. The detail is in the application error log of namespace SC.
           content:
@@ -1277,7 +1295,7 @@ paths:
                 error: The request failed. See the application error log in namespace SC.
   /weather/mode:
     post:
-      summary: Choose where the weather comes from
+      summary: Choose where the weather comes from, and what replay plays
       operationId: weatherMode
       tags:
       - Weather
@@ -1291,6 +1309,7 @@ paths:
               $ref: '#/components/schemas/WeatherModeRequest'
             example:
               mode: replay
+              source: recorded
       responses:
         '200':
           description: The readings after the change
@@ -1306,8 +1325,8 @@ paths:
                 - locationId: LOC-WARE-001
                   readingTime: '2026-12-11 08:00:00'
                   source: replay-feed
-                  relativeHumidity: 61
-                  temperature: 0.5
+                  relativeHumidity: 70
+                  temperature: 4.4
                   level: normal
                   issueOpen: false
                 thresholds:
@@ -1315,6 +1334,10 @@ paths:
                   critical: 85
                   note: demo thresholds, not a storage standard
                 replayTime: '2026-12-11 08:00:00'
+                replaySource: recorded
+                attribution: 'Recorded weather: Open-Meteo.com historical weather data (CC BY 4.0), 16 to 22 November
+                  2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus. The warehouse and the business
+                  data are synthetic.'
         '400':
           description: An unknown mode
           content:
@@ -1322,7 +1345,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
               example:
-                error: mode must be replay or live
+                error: 'ERROR #5001: source must be recorded or synthetic'
         '500':
           description: The request failed. The detail is in the application error log of namespace SC.
           content:
@@ -1362,8 +1385,8 @@ paths:
                 - locationId: LOC-WARE-001
                   readingTime: '2026-12-11 08:00:00'
                   source: replay-feed
-                  relativeHumidity: 61
-                  temperature: 0.5
+                  relativeHumidity: 70
+                  temperature: 4.4
                   level: normal
                   issueOpen: false
                 thresholds:
@@ -1371,6 +1394,10 @@ paths:
                   critical: 85
                   note: demo thresholds, not a storage standard
                 replayTime: '2026-12-11 08:00:00'
+                replaySource: recorded
+                attribution: 'Recorded weather: Open-Meteo.com historical weather data (CC BY 4.0), 16 to 22 November
+                  2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus. The warehouse and the business
+                  data are synthetic.'
         '400':
           description: An unknown location
           content:
@@ -1732,6 +1759,404 @@ paths:
               schema:
                 type: string
               example: forbidden
+  /slack:
+    get:
+      summary: How late each supplier can run before baskets are lost
+      operationId: slack
+      tags:
+      - Slack
+      security:
+      - basicAuth: []
+      description: 'Without parameters: every supplier, cached for 15 minutes (the cache is dropped when the settings,
+        a hold or the data change). With supplier and days: one what-if, which is never cached. Method and limits
+        are in docs/PLANNING.md.'
+      parameters:
+      - name: supplier
+        in: query
+        schema:
+          type: string
+        description: A supplier id, a name or part of a name
+        example: SUP-0004
+      - name: days
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 14
+        description: Extra days of delay, required with supplier
+        example: 2
+      responses:
+        '200':
+          description: Every supplier, or one what-if when supplier and days are given
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/Slack'
+                - $ref: '#/components/schemas/WhatIf'
+              examples:
+                all:
+                  summary: No parameters
+                  value:
+                    asOf: '2026-12-11'
+                    mode: riskAdjusted
+                    boundary: usable
+                    minDays: 21
+                    maxDays: 14
+                    today:
+                      planned: 10577
+                      packable: 7202
+                      revenueAtRisk: 190716.25
+                    weakest: SUP-0001
+                    suppliers:
+                    - supplierId: SUP-0001
+                      name: North Pole Confections
+                      openDeliveries: 73
+                      slackDays: 0
+                      slackAtLeast: false
+                      zeroSlack: true
+                      basketsLostByDay:
+                      - days: 1
+                        basketsLost: 105
+                      - days: 2
+                        basketsLost: 105
+                      weakest: true
+                    summary: Golden Oven Bakery can run 14 days or more late without losing a basket; Prairie Crunch
+                      Snacks can run 10 days late before any basket fails; Cocoa Ridge Chocolatiers can run 4 days
+                      late before any basket fails; Ribbon & Box Packaging can run 2 days late before any basket
+                      fails; Harvest Hollow Nut Co. can run 1 day late before any basket fails; North Pole Confections
+                      has 0 days.
+                    seconds: 2.96
+                    cached: false
+                one:
+                  summary: ?supplier=SUP-0004&days=2
+                  value:
+                    supplierId: SUP-0004
+                    name: Harvest Hollow Nut Co.
+                    days: 2
+                    packableToday: 7202
+                    packable: 7075
+                    packableExactlyThisLate: 7075
+                    change: -127
+                    planned: 10577
+                    revenueAtRiskToday: 190716.25
+                    revenueAtRisk: 198334.98
+                    revenueChange: 7618.73
+                    firstFailingBasket:
+                      basket: Chocolate Deluxe Basket
+                      needDate: '2026-12-23'
+                      planned: 320
+                      built: 0
+                      builtBefore: 166
+                      limitingPart: PART008
+                      limitingPartName: Dark Chocolate Santas
+        '400':
+          description: days is not a whole number from 0 to 14, or only one of supplier and days was given
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: days must be a whole number from 0 to 14
+        '404':
+          description: No such supplier
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: There is no supplier 'SUP-9999'. Try an id such as SUP-0006 or part of a name.
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /holds:
+    get:
+      summary: The lots on quality hold, and what they change
+      operationId: listHolds
+      tags:
+      - Holds
+      security:
+      - basicAuth: []
+      description: A hold takes a lot out of this plan only. SCO's own stock is not touched. Holds are kept across
+        restarts and cleared by scripts/demo-reset.
+      responses:
+        '200':
+          description: The holds, with the effect of all of them together
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoldList'
+              example:
+                count: 1
+                holds:
+                - lotId: df50ef52-95c6-4b01-bcd0-c7b986a7708b
+                  part: PART008
+                  partName: Dark Chocolate Santas
+                  quantity: 130
+                  expirationDate: '2027-01-23T14:27:00Z'
+                  locationId: LOC-WARE-001
+                  reason: Cold chain alarm on pallet 4
+                  heldBy: demo
+                  heldAt: '2026-12-11T14:12:26Z'
+                impact:
+                  packableBefore: 7202
+                  packableAfter: 7159
+                  basketsChange: -43
+                  basketsLost: 43
+                  revenueAtRiskBefore: 190716.25
+                  revenueAtRiskAfter: 193295.82
+                  revenueNewlyAtRisk: 2579.57
+                  firstFailingBasket:
+                    basket: Chocolate Deluxe Basket
+                    needDate: '2026-12-11'
+                    planned: 286
+                    built: 83
+                    builtBefore: 126
+                    limitingPart: PART008
+                    limitingPartName: Dark Chocolate Santas
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+    post:
+      summary: Put a lot on hold
+      operationId: placeHold
+      tags:
+      - Holds
+      security:
+      - basicAuth: []
+      description: 'Idempotent: holding a lot twice keeps the first reason and time, and answers alreadyHeld true.
+        A unique prefix of at least 6 characters of the lot id is accepted. The reason is cut to 200 characters.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HoldRequest'
+            example:
+              lotId: df50ef52-95c6-4b01-bcd0-c7b986a7708b
+              reason: Cold chain alarm on pallet 4
+      responses:
+        '200':
+          description: The hold, and the plan impact of this lot alone
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoldPlaced'
+              example:
+                lotId: df50ef52-95c6-4b01-bcd0-c7b986a7708b
+                part: PART008
+                partName: Dark Chocolate Santas
+                quantity: 130
+                expirationDate: '2027-01-23T14:27:00Z'
+                locationId: LOC-WARE-001
+                reason: Cold chain alarm on pallet 4
+                heldBy: demo
+                heldAt: '2026-12-11T14:12:26Z'
+                alreadyHeld: false
+                impact:
+                  packableBefore: 7202
+                  packableAfter: 7159
+                  basketsChange: -43
+                  basketsLost: 43
+                  revenueAtRiskBefore: 190716.25
+                  revenueAtRiskAfter: 193295.82
+                  revenueNewlyAtRisk: 2579.57
+                  firstFailingBasket:
+                    basket: Chocolate Deluxe Basket
+                    needDate: '2026-12-11'
+                    planned: 286
+                    built: 83
+                    builtBefore: 126
+                    limitingPart: PART008
+                    limitingPartName: Dark Chocolate Santas
+        '400':
+          description: No JSON body, or no lotId (or one over 100 characters)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Send lotId, the id of the lot, and a reason.
+        '404':
+          description: No such lot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: There is no lot with id 'no-such-lot'.
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+    delete:
+      summary: Release all holds
+      operationId: releaseAllHolds
+      tags:
+      - Holds
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The lots released, and the plan change
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  released:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Hold'
+                  count:
+                    type: integer
+                  impact:
+                    $ref: '#/components/schemas/Impact'
+                additionalProperties: true
+              example:
+                released: []
+                count: 0
+                impact:
+                  packableBefore: 0
+                  packableAfter: 0
+                  basketsChange: 0
+                  basketsLost: 0
+                  revenueAtRiskBefore: 0
+                  revenueAtRiskAfter: 0
+                  revenueNewlyAtRisk: 0
+                  firstFailingBasket: ''
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /holds/{lotId}:
+    delete:
+      summary: Release one hold
+      operationId: releaseHold
+      tags:
+      - Holds
+      security:
+      - basicAuth: []
+      parameters:
+      - name: lotId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The lot id
+        example: df50ef52-95c6-4b01-bcd0-c7b986a7708b
+      responses:
+        '200':
+          description: The released hold, and the plan change the release made
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HoldReleased'
+              example:
+                lotId: df50ef52-95c6-4b01-bcd0-c7b986a7708b
+                part: PART008
+                partName: Dark Chocolate Santas
+                quantity: 130
+                expirationDate: '2027-01-23T14:27:00Z'
+                locationId: LOC-WARE-001
+                reason: Cold chain alarm on pallet 4
+                heldBy: demo
+                heldAt: '2026-12-11T14:12:26Z'
+                released: true
+                impact:
+                  packableBefore: 7159
+                  packableAfter: 7202
+                  basketsChange: 43
+                  basketsLost: -43
+                  revenueAtRiskBefore: 193295.82
+                  revenueAtRiskAfter: 190716.25
+                  revenueNewlyAtRisk: -2579.57
+                  firstFailingBasket:
+                    basket: Chocolate Deluxe Basket
+                    needDate: '2026-12-23'
+                    planned: 320
+                    built: 166
+                    builtBefore: 167
+                    limitingPart: PART008
+                    limitingPartName: Dark Chocolate Santas
+        '404':
+          description: The lot is not on hold
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Lot 'df50ef52-95c6-4b01-bcd0-c7b986a7708b' is not on hold.
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /lots/expiring:
+    get:
+      summary: The unexpired lots that expire soonest
+      operationId: expiringLots
+      tags:
+      - Lots
+      security:
+      - basicAuth: []
+      description: For picking a lot to put on hold. Held lots are listed, with held true.
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 50
+        description: How many lots, 8 if left out or out of range
+        example: 2
+      responses:
+        '200':
+          description: The lots, soonest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpiringLots'
+              example:
+                asOf: '2026-12-11'
+                lots:
+                - uid: a57fa712-6efe-44ee-8478-ef4e90124053
+                  locationId: LOC-WARE-001
+                  quantity: 410
+                  expirationDate: '2026-12-12T12:47:00Z'
+                  daysToExpiry: 1
+                  part: PART010
+                  partName: Roasted Cinnamon Almonds (8 oz)
+                  held: false
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
 components:
   securitySchemes:
     basicAuth:
@@ -1845,7 +2270,10 @@ components:
           type: integer
         reason:
           type: string
-          description: 'Why a skipped lot was skipped: expired, tooSoon or empty'
+          description: 'Why a skipped lot was skipped: expired, tooSoon, empty or held'
+        heldReason:
+          type: string
+          description: The reason given when the lot was put on hold, for a held lot
       additionalProperties: true
     NextLot:
       type: object
@@ -1883,7 +2311,8 @@ components:
           description: ok or noUsableLot
         reason:
           type: string
-          description: 'When status is noUsableLot: noStock, allExpired, allTooSoon or expiredOrTooSoon'
+          description: 'When status is noUsableLot: noStock, allExpired, allTooSoon, expiredOrTooSoon, allOnHold
+            or expiredTooSoonOrOnHold'
           nullable: true
         why:
           type: string
@@ -2450,6 +2879,7 @@ components:
                 type: string
               source:
                 type: string
+                description: replay-feed or live-open-meteo
               relativeHumidity:
                 type: number
               temperature:
@@ -2473,6 +2903,15 @@ components:
             note:
               type: string
           additionalProperties: true
+        replaySource:
+          type: string
+          description: 'What replay plays: recorded (one real week) or synthetic (the made-up series)'
+          enum:
+          - recorded
+          - synthetic
+        attribution:
+          type: string
+          description: The credit line for the recorded weather. Only present when the recorded source is in use
       additionalProperties: true
     WeatherModeRequest:
       type: object
@@ -2482,8 +2921,14 @@ components:
           enum:
           - replay
           - live
-      required:
-      - mode
+          description: Where the weather comes from
+        source:
+          type: string
+          description: 'What replay plays. Optional: the setting is kept when left out'
+          enum:
+          - recorded
+          - synthetic
+      additionalProperties: false
     StormRequest:
       type: object
       properties:
@@ -2618,4 +3063,292 @@ components:
       required:
       - status
       - checks
+      additionalProperties: true
+    Impact:
+      type: object
+      properties:
+        packableBefore:
+          type: integer
+          description: Baskets that can be packed without the change
+        packableAfter:
+          type: integer
+          description: Baskets that can be packed with it
+        basketsChange:
+          type: integer
+          description: packableAfter minus packableBefore
+        basketsLost:
+          type: integer
+          description: 'The same, with the sign turned: positive means baskets lost'
+        revenueAtRiskBefore:
+          type: number
+        revenueAtRiskAfter:
+          type: number
+        revenueNewlyAtRisk:
+          type: number
+          description: Positive means more revenue is at risk
+        firstFailingBasket:
+          description: The first basket (by need date) that packs fewer than before, with the part that limits it;
+            an empty string when nothing changes
+          oneOf:
+          - type: object
+            properties:
+              basket:
+                type: string
+              needDate:
+                type: string
+                format: date
+              planned:
+                type: integer
+              built:
+                type: integer
+              builtBefore:
+                type: integer
+              limitingPart:
+                type: string
+              limitingPartName:
+                type: string
+            additionalProperties: true
+          - type: string
+      additionalProperties: true
+      description: What a change does to the plan, compared with the plan as it stands
+    SlackSupplier:
+      type: object
+      properties:
+        supplierId:
+          type: string
+        name:
+          type: string
+        openDeliveries:
+          type: integer
+          description: Open deliveries whose date is moved
+        slackDays:
+          type: integer
+          description: The most days all open deliveries can arrive late with no drop in packable baskets
+        slackAtLeast:
+          type: boolean
+          description: true when the slack is the largest delay tried, so it may be higher
+        zeroSlack:
+          type: boolean
+          description: Any delay at all loses baskets
+        basketsLostByDay:
+          type: array
+          items:
+            type: object
+            properties:
+              days:
+                type: integer
+              basketsLost:
+                type: integer
+            additionalProperties: true
+          description: For 1, 2, 3, 5, 7 and 10 days late (a running worst case, see docs/PLANNING.md)
+        weakest:
+          type: boolean
+          description: The supplier with the least slack
+      additionalProperties: true
+    Slack:
+      type: object
+      properties:
+        asOf:
+          type: string
+          format: date
+        mode:
+          type: string
+        boundary:
+          type: string
+        minDays:
+          type: integer
+        maxDays:
+          type: integer
+          description: The longest delay tried
+        today:
+          type: object
+          properties:
+            planned:
+              type: integer
+            packable:
+              type: integer
+            revenueAtRisk:
+              type: number
+          additionalProperties: true
+        weakest:
+          type: string
+        suppliers:
+          type: array
+          items:
+            $ref: '#/components/schemas/SlackSupplier'
+        summary:
+          type: string
+          description: One sentence per supplier, as a person would say it
+        seconds:
+          type: number
+          description: Time spent, 0 when answered from the cache
+        cached:
+          type: boolean
+      additionalProperties: true
+      description: Every supplier with its slack
+    WhatIf:
+      type: object
+      properties:
+        supplierId:
+          type: string
+        name:
+          type: string
+        days:
+          type: integer
+        packableToday:
+          type: integer
+        packable:
+          type: integer
+          description: Packable baskets with the delay (the worst result over 0 to days)
+        packableExactlyThisLate:
+          type: integer
+          description: Packable baskets with exactly this delay; a greedy plan can pack a few more baskets with
+            a later delivery
+        change:
+          type: integer
+        planned:
+          type: integer
+        revenueAtRiskToday:
+          type: number
+        revenueAtRisk:
+          type: number
+        revenueChange:
+          type: number
+        firstFailingBasket:
+          type: object
+          additionalProperties: true
+      additionalProperties: true
+      description: One supplier shifted by a number of days
+    Hold:
+      type: object
+      properties:
+        lotId:
+          type: string
+        part:
+          type: string
+        partName:
+          type: string
+        quantity:
+          type: number
+        expirationDate:
+          type: string
+          format: date-time
+        locationId:
+          type: string
+        reason:
+          type: string
+          description: Free text, up to 200 characters
+        heldBy:
+          type: string
+          description: Always demo in this build, there is no login per person
+        heldAt:
+          type: string
+          format: date-time
+      additionalProperties: true
+    HoldList:
+      type: object
+      properties:
+        count:
+          type: integer
+        holds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Hold'
+        impact:
+          $ref: '#/components/schemas/Impact'
+      additionalProperties: true
+      description: All lots on hold and what they change together
+    HoldRequest:
+      type: object
+      properties:
+        lotId:
+          type: string
+          description: A lot id, or the first 6 or more characters of it when that is unique
+        reason:
+          type: string
+          description: Optional, up to 200 characters
+      additionalProperties: false
+      required:
+      - lotId
+    HoldPlaced:
+      type: object
+      properties:
+        lotId:
+          type: string
+        part:
+          type: string
+        partName:
+          type: string
+        quantity:
+          type: number
+        expirationDate:
+          type: string
+        locationId:
+          type: string
+        reason:
+          type: string
+        heldBy:
+          type: string
+        heldAt:
+          type: string
+        alreadyHeld:
+          type: boolean
+          description: true when the lot was on hold already; nothing changed
+        impact:
+          $ref: '#/components/schemas/Impact'
+      additionalProperties: true
+    HoldReleased:
+      type: object
+      properties:
+        lotId:
+          type: string
+        part:
+          type: string
+        partName:
+          type: string
+        quantity:
+          type: number
+        expirationDate:
+          type: string
+        locationId:
+          type: string
+        reason:
+          type: string
+        heldBy:
+          type: string
+        heldAt:
+          type: string
+        released:
+          type: boolean
+        impact:
+          $ref: '#/components/schemas/Impact'
+      additionalProperties: true
+    ExpiringLots:
+      type: object
+      properties:
+        asOf:
+          type: string
+          format: date
+        lots:
+          type: array
+          items:
+            type: object
+            properties:
+              uid:
+                type: string
+              locationId:
+                type: string
+              quantity:
+                type: number
+              expirationDate:
+                type: string
+              daysToExpiry:
+                type: integer
+              part:
+                type: string
+              partName:
+                type: string
+              held:
+                type: boolean
+            additionalProperties: true
       additionalProperties: true

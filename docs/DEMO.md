@@ -117,10 +117,12 @@ the proxy rule, and rely on the nightly reset.
 
 1. restore `asOf` 2026-12-11, 21 days, `riskAdjusted` and the other planning defaults;
 2. remove all decisions;
-3. end any storm, go back to replay weather and delete storm and live readings;
-4. delete this app's action and humidity issues, including the notes visitors typed, and create
+3. end any storm, go back to replay weather (the recorded week) and delete storm and live readings;
+4. release every quality hold;
+5. delete this app's action and humidity issues, including the notes visitors typed, and create
    them again from the clean state;
-5. read settings, actions and weather back over REST, and exit 1 if they are not the defaults.
+6. read settings, actions, holds and weather back over REST, and exit 1 if they are not the defaults
+   (no decisions, no holds, the recorded weather source).
 
 In a local test both scripts took about 30 s. Linux, `crontab -e`, 03:30 every night:
 
@@ -148,6 +150,7 @@ schtasks /Create /SC DAILY /ST 03:30 /TN MondayRushReset /TR "powershell -Execut
 | change `asOf` or the day limit | different numbers, and cubes rebuild (a date change took 26 to 28 s) | yes |
 | switch the planning mode | different plan and actions | yes |
 | start a storm, or switch to live weather | humidity alerts, or today's real weather | yes |
+| put lots on quality hold | fewer packable baskets, and the next lot skips them | yes, all holds are released |
 | approve, dismiss or snooze actions | actions move or disappear | yes |
 | type a note on a decision (API only, up to 300 characters) | their text inside an SCO issue | yes, the issue is deleted and made again |
 | repeat slow requests, such as date changes | a slow demo for everyone | no, this needs a rate limit at the proxy |

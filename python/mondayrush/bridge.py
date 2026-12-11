@@ -18,3 +18,9 @@ def median_lead_days(days_text):
     days = [int(item) for item in days_text.split(",") if item.strip()]
     median = lead_times.median_whole_days(days)
     return "" if median is None else str(median)
+
+
+def slack_summary(rows_text):
+    """The slack table as JSON text in, one sentence out."""
+    from . import slack
+    return slack.summarize(json.loads(rows_text))

@@ -918,7 +918,10 @@ $was = Invoke-RestMethod -Uri "$BaseUrl/monday-rush/weather/latest" -Headers $Au
 $items = @(Invoke-Sql "SELECT Name FROM Ens_Config.Item WHERE Name IN ('MondayRush.WeatherService', 'MondayRush.WeatherSaver', 'MondayRush.HumidityAnalysis', 'SC.Core.BP.Service.SingleIssueBS') AND Enabled = 1").Count
 Add-PlanCheck 'weather production items in place' "$items of 4 enabled" ($items -eq 4)
 try {
-    $first = Send-Weather 'mode' @{ mode = 'replay' }
+    # the checks below read the made-up series from the file, so replay plays that one here.
+    # the recorded week has its own checks right after
+    $first = Send-Weather 'mode' @{ mode = 'replay'; source = 'synthetic' }
+    Add-PlanCheck 'weather source can be switched to the made-up series' "$($first.replaySource)" ($first.replaySource -eq 'synthetic')
     $rows = Get-ReadingCount
     $second = Send-Weather 'poll' $null
     $location = $first.readings[0].locationId
@@ -984,6 +987,176 @@ try {
     if ($was.baseMode -eq 'live') { Send-Weather 'mode' @{ mode = 'live' } | Out-Null }
     if ($was.stormLocation) { Send-Weather 'storm' @{ locationId = $was.stormLocation } | Out-Null }
 }
+
+# the recorded week: one real week of hourly humidity (Open-Meteo archive), played as the week of
+# Monday 2026-12-07 and repeated every week. Expected values are read from the file with the same rule
+$recordedRows = @(Import-Csv "$Root\data\weather\recorded-week.csv")
+$recordedAnchor = [datetime]::ParseExact('2026-12-07', 'yyyy-MM-dd', $culture)
+function Get-RecordedPoint {
+    param([string]$Location, [string]$At)
+    $mine = @($recordedRows | Where-Object { $_.locationId -eq $Location } | Sort-Object time)
+    $moment = [datetime]::ParseExact($At, 'yyyy-MM-dd HH:mm:ss', $culture)
+    $hours = [int][math]::Floor(($moment - $recordedAnchor).TotalHours)
+    return $mine[(($hours % $mine.Count) + $mine.Count) % $mine.Count]
+}
+function Send-Slow {
+    # a change of date rebuilds cubes, which can take longer than the usual timeout
+    param([string]$Path, $Body)
+    return Invoke-RestMethod -Method Post -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -ContentType 'application/json' -Body ($Body | ConvertTo-Json -Compress) -TimeoutSec 600
+}
+
+$savedAsOf = (Invoke-RestMethod -Uri "$BaseUrl/monday-rush/settings" -Headers $AuthHeader -TimeoutSec 60).asOf
+try {
+    $current = Send-Weather 'mode' @{ source = 'recorded' }
+    $location = $current.readings[0].locationId
+    $recordedNow = Get-RecordedPoint $location (Format-Stamp $current.replayTime)
+    Write-Host "  weather source in use: $($current.replaySource) ($($current.attribution))"
+    Add-PlanCheck 'replay plays the recorded week and says so' "$($current.replaySource), $(if ($current.attribution) { 'credit line shown' } else { 'no credit' })" (
+        $current.replaySource -eq 'recorded' -and $current.attribution -match 'Open-Meteo\.com' -and $current.attribution -match 'CC BY 4\.0')
+    Add-PlanCheck 'recorded readings equal the file, shifted to asOf' "$location $($recordedNow.relativeHumidity)% at $(Format-Stamp $current.replayTime)" (
+        $current.readings[0].relativeHumidity -eq [double]$recordedNow.relativeHumidity -and (Format-Stamp $current.readings[0].readingTime) -eq (Format-Stamp $current.replayTime))
+    $windowStart = [datetime]::ParseExact((Format-Stamp $current.replayTime), 'yyyy-MM-dd HH:mm:ss', $culture).AddDays(-7)
+    $wanted = 7 * 24 + 1
+    $heldNow = [int]@(Invoke-Sql "SELECT COUNT(*) AS n FROM SC_Data.WeatherReading WHERE source = 'replay-feed'")[0].n
+    Add-PlanCheck 'recorded replay holds the week up to asOf and nothing else' "$heldNow rows, $wanted expected" ($heldNow -eq $wanted)
+    Add-PlanCheck 'the default asOf morning is calm in the recorded week' "$($recordedNow.relativeHumidity)%" (
+        [double]$recordedNow.relativeHumidity -lt 75 -and -not $current.readings[0].issueOpen)
+
+    # a Tuesday at 08:00 is the recorded spike, through the whole path: adapter, cube, KPI, SCO issue
+    Send-Slow 'settings' @{ asOf = '2026-12-08' } | Out-Null
+    $spike = Send-Weather 'poll' $null
+    $peak = Get-RecordedPoint $location (Format-Stamp $spike.replayTime)
+    $reading = $spike.readings[0]
+    $opened = @(Get-WeatherIssues $location)
+    Add-PlanCheck 'the recorded spike is read on Tuesday 2026-12-08' "$($reading.relativeHumidity)% (file $($peak.relativeHumidity)%), $($reading.level)" (
+        $reading.relativeHumidity -eq [double]$peak.relativeHumidity -and $reading.level -eq 'critical' -and $reading.source -eq 'replay-feed')
+    Add-PlanCheck 'and it opens one SCO issue for the warehouse' "$($opened.Count) open" ($opened.Count -eq 1 -and $reading.issueOpen)
+    $peakKpi = (Get-Kpi 'MR_HighHumidity' 'location')[$location].value
+    Add-PlanCheck 'MR_HighHumidity shows the recorded spike' "$peakKpi" ($peakKpi -eq [double]$peak.relativeHumidity)
+} finally {
+    Send-Slow 'settings' @{ asOf = $savedAsOf } | Out-Null
+    $back = Send-Weather 'poll' $null
+    $left = @(Get-WeatherIssues $back.readings[0].locationId).Count
+}
+Add-PlanCheck 'back on the saved date the recorded morning closes the issue' "$left open" ($left -eq 0)
+# leave the source the way it was found
+if ($was.replaySource -and $was.replaySource -ne 'recorded') { Send-Weather 'mode' @{ source = $was.replaySource } | Out-Null }
+
+# delivery slack: the plan run again with one supplier's open deliveries pushed back
+function Get-App { param([string]$Path) Invoke-RestMethod -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -TimeoutSec 120 }
+function Get-Slack { param([string]$Supplier, [int]$Late) Get-App "slack?supplier=$Supplier&days=$Late" }
+function Get-Status {
+    # the HTTP status of a call, whatever it answers
+    param([string]$Method, [string]$Path, $Body = $null)
+    try {
+        $parameters = @{ Method = $Method; Uri = "$BaseUrl/monday-rush/$Path"; Headers = $AuthHeader; ContentType = 'application/json'; TimeoutSec = 120 }
+        if ($null -ne $Body) { $parameters.Body = ($Body | ConvertTo-Json -Compress) }
+        $reply = Invoke-RestMethod @parameters
+        return @{ Code = 200; Body = $reply }
+    } catch {
+        return @{ Code = [int]$_.Exception.Response.StatusCode; Body = $null }
+    }
+}
+function Get-PlanTotals { $r = (Get-Plan 'readiness').totals; return "$($r.plannedBaskets)/$($r.buildableBaskets)/$($r.revenueAtRisk)" }
+
+$planNowTotals = (Get-Plan 'readiness').totals
+$slackClock = [Diagnostics.Stopwatch]::StartNew()
+$slackAll = Get-App 'slack'
+$slackTook = $slackClock.Elapsed.TotalSeconds
+$slackAgain = Get-App 'slack'
+$slackIds = @($slackAll.suppliers | ForEach-Object { $_.supplierId })
+$supplierRows = @(Import-Csv "$DataDir\suppliers.csv").Count
+Add-PlanCheck 'slack answers every supplier in time, then from the cache' ("{0} suppliers, {1:N1} s, then cached {2}" -f $slackIds.Count, $slackTook, $slackAgain.cached) (
+    $slackIds.Count -eq $supplierRows -and $slackTook -lt 5 -and $slackAgain.cached -eq $true)
+Add-PlanCheck 'slack starts from the plan on the page' "$($slackAll.today.packable) of $($slackAll.today.planned)" (
+    $slackAll.today.planned -eq $planNowTotals.plannedBaskets -and $slackAll.today.packable -eq $planNowTotals.buildableBaskets -and [math]::Abs([double]$slackAll.today.revenueAtRisk - [double]$planNowTotals.revenueAtRisk) -lt 0.005)
+$slackZero = @($slackIds | ForEach-Object { Get-Slack $_ 0 })
+Add-PlanCheck 'no extra delay changes nothing, for every supplier' "$($slackZero.Count) suppliers" (
+    @($slackZero | Where-Object { $_.change -ne 0 -or $_.packable -ne $planNowTotals.buildableBaskets }).Count -eq 0)
+$slackMonotone = $true
+foreach ($id in $slackIds) {
+    $slackCurve = @(0, 1, 2, 3, 5, 7, 10, 14 | ForEach-Object { (Get-Slack $id $_).packable })
+    for ($i = 1; $i -lt $slackCurve.Count; $i++) { if ($slackCurve[$i] -gt $slackCurve[$i - 1]) { $slackMonotone = $false } }
+}
+Add-PlanCheck 'more delay never packs more baskets' "$($slackIds.Count) suppliers, 8 delays each" $slackMonotone
+$slackConsistent = $true
+foreach ($slackItem in $slackAll.suppliers) {
+    $staysAtSlack = (Get-Slack $slackItem.supplierId $slackItem.slackDays).change -eq 0
+    $breaksAfter = $slackItem.slackAtLeast -or ((Get-Slack $slackItem.supplierId ($slackItem.slackDays + 1)).change -lt 0)
+    $zeroFlag = $slackItem.zeroSlack -eq (($slackItem.slackDays -eq 0) -and -not $slackItem.slackAtLeast)
+    if (-not ($staysAtSlack -and $breaksAfter -and $zeroFlag)) { $slackConsistent = $false }
+}
+Add-PlanCheck "each supplier's slack is the last day with no loss" 'checked at slack and slack + 1' $slackConsistent
+$weakestRow = $slackAll.suppliers | Where-Object { $_.supplierId -eq $slackAll.weakest }
+$leastSlack = ($slackAll.suppliers | Measure-Object -Property slackDays -Minimum).Minimum
+Add-PlanCheck 'the weakest supplier has the least slack' "$($slackAll.weakest) with $($weakestRow.slackDays) days" ($weakestRow.slackDays -eq $leastSlack)
+
+# one case worked out by hand from the files: on the contest data at the default settings Harvest Hollow Nut Co.
+# (SUP-0004) has 1 day of slack, 2 days late loses 127 baskets, and the first basket to fail is the
+# Chocolate Deluxe Basket, which needs PART008. The files show SUP-0004 has open order lines for PART008
+$savedMode = (Get-App 'settings').mode
+if ($day -eq '2026-12-11' -and $days -eq 21 -and $savedMode -eq 'riskAdjusted') {
+    $slackCase = Get-Slack 'SUP-0004' 2
+    $poById = @{}; Import-Csv "$DataDir\purchaseOrders.csv" | ForEach-Object { $poById[$_.ID] = $_ }
+    $suppliesPart = @(Import-Csv "$DataDir\purchaseOrderLines.csv" | Where-Object {
+        $_.ProductId -eq 'PART008' -and $poById[$_.OrderId].SupplierId -eq 'SUP-0004' -and $poById[$_.OrderId].Status -in 'Open', 'PartialShip', 'FullShip' }).Count -gt 0
+    $supplier4 = $slackAll.suppliers | Where-Object { $_.supplierId -eq 'SUP-0004' }
+    Add-PlanCheck 'hand-checked case: SUP-0004 is 2 days late' ("{0} baskets lost, slack {1}, first to fail {2} on {3}" -f (-$slackCase.change), $supplier4.slackDays, $slackCase.firstFailingBasket.limitingPart, $slackCase.firstFailingBasket.needDate) (
+        $slackCase.change -eq -127 -and $slackCase.packable -eq 7075 -and $supplier4.slackDays -eq 1 -and $slackCase.firstFailingBasket.limitingPart -eq 'PART008' -and $suppliesPart -and $slackCase.firstFailingBasket.basket -eq 'Chocolate Deluxe Basket')
+} else {
+    Write-Host "  slack case worked out for the default settings, not run at $day, $days days, $savedMode"
+}
+$noSupplier = (Get-Status 'GET' 'slack?supplier=SUP-9999&days=1').Code
+$noDays = (Get-Status 'GET' 'slack?supplier=SUP-0004&days=15').Code
+Add-PlanCheck 'slack refuses an unknown supplier and too many days' "HTTP $noSupplier and $noDays" ($noSupplier -eq 404 -and $noDays -eq 400)
+
+# quality holds. A hold takes a lot out of the plan only; the checks put holds on, compare, and
+# take every hold off again in the finally
+function Get-PlanNumbers {
+    $r = Get-Plan 'readiness'
+    $baskets = @($r.baskets | ForEach-Object { "$($_.productId):$($_.planned):$($_.buildable)" }) -join ';'
+    return "$($r.totals.plannedBaskets)/$($r.totals.buildableBaskets)/$($r.totals.revenueAtRisk)|$baskets|$(@((Get-Plan 'actions').actions).Count)"
+}
+$startHolds = (Get-App 'holds').count
+Add-PlanCheck 'no quality holds before the checks start' "$startHolds on hold" ($startHolds -eq 0)
+$beforePlan = Get-PlanNumbers
+$beforeBuildable = (Get-Plan 'readiness').totals.buildableBaskets
+$beforeNext = Get-App 'lots/next?item=PART008'
+$today = "$day 00:00:00"
+$stock008 = @($lotById.Values | Where-Object { $_.ProductId -eq 'PART008' -and [double]::Parse($_.Quantity, $culture) -gt 0 -and [string]::CompareOrdinal($_.ExpirationDate, $today) -ge 0 } | ForEach-Object { $_.id })
+try {
+    $firstLot = $beforeNext.lot.uid
+    $placedHold = Get-Status 'POST' 'holds' @{ lotId = $firstLot; reason = 'verify' }
+    $skippedNow = Get-App 'lots/next?item=PART008'
+    $namedHeld = @($skippedNow.skipped | Where-Object { $_.uid -eq $firstLot -and $_.reason -eq 'held' }).Count -gt 0
+    Add-PlanCheck 'next-lot skips the held lot and says so' "held $($firstLot.Substring(0, 8)), now $($skippedNow.lot.uid.Substring(0, 8))" (
+        $placedHold.Code -eq 200 -and $skippedNow.lot.uid -ne $firstLot -and $namedHeld -and $skippedNow.why -match 'on quality hold')
+    $sameHold = Get-Status 'POST' 'holds' @{ lotId = $firstLot; reason = 'again' }
+    $holdCount = (Get-App 'holds').count
+    Add-PlanCheck 'holding twice is the same hold' "alreadyHeld $($sameHold.Body.alreadyHeld), count $holdCount" ($sameHold.Code -eq 200 -and $sameHold.Body.alreadyHeld -eq $true -and $holdCount -eq 1 -and $sameHold.Body.reason -eq 'verify')
+    $releasedLot = Get-Status 'DELETE' "holds/$firstLot"
+    $backNext = Get-App 'lots/next?item=PART008'
+    Add-PlanCheck 'release gives the same next lot back' "$($firstLot.Substring(0, 8)) then $($backNext.lot.uid.Substring(0, 8))" ($releasedLot.Code -eq 200 -and $backNext.lot.uid -eq $firstLot)
+
+    foreach ($uid in $stock008) { Get-Status 'POST' 'holds' @{ lotId = $uid; reason = 'verify' } | Out-Null }
+    $heldBuildable = (Get-Plan 'readiness').totals.buildableBaskets
+    $holdReport = Get-App 'holds'
+    Add-PlanCheck 'holding the PART008 lots changes the plan' "$($stock008.Count) lots, buildable $beforeBuildable to $heldBuildable" (
+        $heldBuildable -lt $beforeBuildable -and $holdReport.count -eq $stock008.Count -and $holdReport.impact.basketsChange -eq ($heldBuildable - $beforeBuildable))
+    $nothing = Get-App 'lots/next?item=PART008'
+    Add-PlanCheck 'with all of them held next-lot has none and says why' "$($nothing.reason)" ($nothing.status -eq 'noUsableLot' -and $nothing.reason -in 'allOnHold', 'expiredTooSoonOrOnHold')
+    $goneAll = Get-Status 'DELETE' 'holds'
+    $afterPlan = Get-PlanNumbers
+    Add-PlanCheck 'release all restores the exact original numbers' ($afterPlan.Split('|')[0] + ', ' + $afterPlan.Split('|')[2] + ' actions') (
+        $goneAll.Code -eq 200 -and $afterPlan -ceq $beforePlan -and $goneAll.Body.count -eq $stock008.Count)
+    $unknownLot = (Get-Status 'POST' 'holds' @{ lotId = 'no-such-lot' }).Code
+    $freeRelease = (Get-Status 'DELETE' "holds/$firstLot").Code
+    Add-PlanCheck 'an unknown lot is 404 and releasing a free lot is 404' "HTTP $unknownLot and $freeRelease" ($unknownLot -eq 404 -and $freeRelease -eq 404)
+} finally {
+    Get-Status 'DELETE' 'holds' | Out-Null
+}
+$leftHolds = (Get-App 'holds').count
+Add-PlanCheck 'every hold is off again' "$leftHolds left" ($leftHolds -eq 0)
 
 $badMode = 0
 try { Invoke-RestMethod -Uri "$BaseUrl/monday-rush/readiness?mode=guess" -Headers $AuthHeader -TimeoutSec 60 | Out-Null }
@@ -1231,8 +1404,8 @@ try {
         -and $css.Code -eq 200 -and $init.Code -eq 200 -and $bundle.Code -eq 200 -and $bundle.Bytes.Count -gt 1000000 -and $init.Text.Contains('openapi.yaml'))
 
     $report = Get-Plan 'selfcheck.json'
-    Add-ApiCheck 'selfcheck.json: 12 checks, all pass, in time' "$(@($report.checks).Count) checks, $($report.seconds) s" (
-        @($report.checks).Count -eq 12 -and $report.status -eq 'pass' -and $report.failed -eq 0 -and $report.seconds -lt 5 `
+    Add-ApiCheck 'selfcheck.json: 14 checks, all pass, in time' "$(@($report.checks).Count) checks, $($report.seconds) s" (
+        @($report.checks).Count -eq 14 -and $report.status -eq 'pass' -and $report.failed -eq 0 -and $report.seconds -lt 5 `
         -and @($report.checks | Where-Object { -not $_.detail }).Count -eq 0)
     $selfPage = Get-Raw '/monday-rush/selfcheck'
     Add-ApiCheck 'selfcheck page is served and reads selfcheck.json' "HTTP $($selfPage.Code)" ($selfPage.Code -eq 200 -and $selfPage.Text.Contains('selfcheck.js'))

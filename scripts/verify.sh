@@ -937,7 +937,10 @@ items = len(sql_rows("SELECT Name FROM Ens_Config.Item WHERE Name IN ('MondayRus
                      "AND Enabled = 1"))
 add_plan_check("weather production items in place", "%d of 4 enabled" % items, items == 4)
 try:
-    first = post("weather/mode", {"mode": "replay"})
+    # the checks below read the made-up series from the file, so replay plays that one here.
+    # the recorded week has its own checks right after
+    first = post("weather/mode", {"mode": "replay", "source": "synthetic"})
+    add_plan_check("weather source can be switched to the made-up series", first.get("replaySource"), first.get("replaySource") == "synthetic")
     rows_before = reading_count()
     repeat = post("weather/poll")
     location = first["readings"][0]["locationId"]
@@ -1007,6 +1010,187 @@ finally:
         post("weather/mode", {"mode": "live"})
     if was["stormLocation"]:
         post("weather/storm", {"locationId": was["stormLocation"]})
+
+# the recorded week: one real week of hourly humidity (Open-Meteo archive), played as the week of
+# Monday 2026-12-07 and repeated every week. Values to compare are read from the file with the same rule
+recorded_rows = read_csv("recorded-week", "data/weather")
+RECORDED_ANCHOR = datetime(2026, 12, 7)
+
+
+def recorded_point(location, at):
+    mine = sorted((r for r in recorded_rows if r["locationId"] == location), key=lambda r: r["time"])
+    hours = int((datetime.strptime(at, "%Y-%m-%d %H:%M:%S") - RECORDED_ANCHOR).total_seconds() // 3600)
+    return mine[hours % len(mine)]
+
+
+def post_slow(path, body):
+    """a change of date rebuilds cubes, which can take longer than the usual timeout"""
+    request = urllib.request.Request(BASE + "/monday-rush/" + path, method="POST", data=json.dumps(body).encode(),
+                                     headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=600) as answer:
+        return json.loads(answer.read().decode("utf-8"))
+
+
+saved_asof = call("/monday-rush/settings")["asOf"]
+try:
+    current = post("weather/mode", {"source": "recorded"})
+    location = current["readings"][0]["locationId"]
+    morning = recorded_point(location, current["replayTime"])
+    print("  weather source in use: %s (%s)" % (current.get("replaySource"), current.get("attribution", "no credit line")))
+    add_plan_check("replay plays the recorded week and says so", "%s, %s" % (current.get("replaySource"), "credit line shown" if current.get("attribution") else "no credit"),
+                   current.get("replaySource") == "recorded" and "Open-Meteo.com" in current.get("attribution", "") and "CC BY 4.0" in current.get("attribution", ""))
+    add_plan_check("recorded readings equal the file, shifted to asOf", "%s %s%% at %s" % (location, morning["relativeHumidity"], current["replayTime"]),
+                   current["readings"][0]["relativeHumidity"] == int(morning["relativeHumidity"])
+                   and current["readings"][0]["readingTime"].replace("T", " ")[:19] == current["replayTime"])
+    window_start = (datetime.strptime(current["replayTime"], "%Y-%m-%d %H:%M:%S") - timedelta(days=7))
+    wanted = [r for r in (recorded_point(location, (window_start + timedelta(hours=i)).strftime("%Y-%m-%d %H:%M:%S")) for i in range(7 * 24 + 1))]
+    held_now = sql_rows("SELECT COUNT(*) AS n FROM SC_Data.WeatherReading WHERE source = 'replay-feed'")[0]["n"]
+    add_plan_check("recorded replay holds the week up to asOf and nothing else", "%d rows, %d expected" % (held_now, len(wanted)), held_now == len(wanted))
+    add_plan_check("the default asOf morning is calm in the recorded week", "%s%%" % morning["relativeHumidity"], int(morning["relativeHumidity"]) < 75 and not current["readings"][0]["issueOpen"])
+
+    # a Tuesday at 08:00 is the recorded spike, through the whole path: adapter, cube, KPI, SCO issue
+    post_slow("settings", {"asOf": "2026-12-08"})
+    spike = post("weather/poll")
+    peak = recorded_point(location, spike["replayTime"])
+    reading = spike["readings"][0]
+    opened = weather_issues(location)
+    add_plan_check("the recorded spike is read on Tuesday 2026-12-08", "%s%% (file %s%%), %s" % (reading["relativeHumidity"], peak["relativeHumidity"], reading["level"]),
+                   reading["relativeHumidity"] == int(peak["relativeHumidity"]) and reading["level"] == "critical" and reading["source"] == "replay-feed")
+    add_plan_check("and it opens one SCO issue for the warehouse", "%d open" % len(opened), len(opened) == 1 and reading["issueOpen"])
+    peak_kpi = kpi("MR_HighHumidity", "location").get(location, {}).get("value")
+    add_plan_check("MR_HighHumidity shows the recorded spike", peak_kpi, peak_kpi == int(peak["relativeHumidity"]))
+finally:
+    post_slow("settings", {"asOf": saved_asof})
+    back = post("weather/poll")
+    left = len(weather_issues(back["readings"][0]["locationId"]))
+add_plan_check("back on the saved date the recorded morning closes the issue", "%d open" % left, left == 0)
+# leave the source the way it was found
+if was.get("replaySource") and was["replaySource"] != "recorded":
+    post("weather/mode", {"source": was["replaySource"]})
+
+# delivery slack: the plan run again with one supplier's open deliveries pushed back
+def slack_of(supplier, days_late):
+    return call("/monday-rush/slack?supplier=%s&days=%d" % (supplier, days_late))
+
+
+def totals_now():
+    reply = get_plan("readiness")["totals"]
+    return (reply["plannedBaskets"], reply["buildableBaskets"], reply["revenueAtRisk"])
+
+
+plan_now = totals_now()
+began = datetime.now()
+everyone = call("/monday-rush/slack")
+took = (datetime.now() - began).total_seconds()
+again = call("/monday-rush/slack")
+ids = [s["supplierId"] for s in everyone["suppliers"]]
+add_plan_check("slack answers every supplier in time, then from the cache", "%d suppliers, %.1f s, then cached %s" % (len(ids), took, again.get("cached")),
+               len(ids) == len(read_csv("suppliers")) and took < 5 and again.get("cached") is True)
+add_plan_check("slack starts from the plan on the page", "%s of %s" % (everyone["today"]["packable"], everyone["today"]["planned"]),
+               (everyone["today"]["planned"], everyone["today"]["packable"]) == plan_now[:2] and Decimal(str(everyone["today"]["revenueAtRisk"])) == plan_now[2])
+zero = [slack_of(s, 0) for s in ids]
+add_plan_check("no extra delay changes nothing, for every supplier", "%d suppliers, change %s" % (len(zero), sorted({z["change"] for z in zero})),
+               all(z["change"] == 0 and z["packable"] == plan_now[1] for z in zero))
+curves = {s: [slack_of(s, d)["packable"] for d in (0, 1, 2, 3, 5, 7, 10, 14)] for s in ids}
+add_plan_check("more delay never packs more baskets", "%d suppliers, 8 delays each" % len(curves),
+               all(all(b <= a for a, b in zip(c, c[1:])) for c in curves.values()))
+by_id = {s["supplierId"]: s for s in everyone["suppliers"]}
+consistent = True
+for s in ids:
+    item = by_id[s]
+    stays = slack_of(s, item["slackDays"])["change"] == 0
+    breaks = item["slackAtLeast"] or slack_of(s, item["slackDays"] + 1)["change"] < 0
+    consistent = consistent and stays and breaks and (item["zeroSlack"] == (item["slackDays"] == 0 and not item["slackAtLeast"]))
+add_plan_check("each supplier's slack is the last day with no loss", "checked at slack and slack + 1", consistent)
+add_plan_check("the weakest supplier has the least slack", "%s with %s days" % (everyone["weakest"], by_id[everyone["weakest"]]["slackDays"]),
+               by_id[everyone["weakest"]]["slackDays"] == min(s["slackDays"] for s in everyone["suppliers"]))
+
+# one case worked out by hand from the files: on the contest data at the default settings Harvest Hollow Nut Co.
+# (SUP-0004) has 1 day of slack, 2 days late loses 127 baskets, and the first basket to fail is the
+# Chocolate Deluxe Basket, which needs PART008. The files show SUP-0004 has open order lines for PART008
+default_settings = (day, days, call("/monday-rush/settings")["mode"]) == ("2026-12-11", 21, "riskAdjusted")
+if default_settings:
+    case = slack_of("SUP-0004", 2)
+    first = case["firstFailingBasket"]
+    orders_of = {r["ID"]: r for r in read_csv("purchaseOrders")}
+    supplies_008 = any(orders_of[l["OrderId"]]["SupplierId"] == "SUP-0004" and orders_of[l["OrderId"]]["Status"] in ("Open", "PartialShip", "FullShip")
+                       for l in read_csv("purchaseOrderLines") if l["ProductId"] == "PART008")
+    add_plan_check("hand-checked case: SUP-0004 is 2 days late", "%d baskets lost, slack %d, first to fail %s on %s" % (-case["change"], by_id["SUP-0004"]["slackDays"], first["limitingPart"], first["needDate"]),
+                   case["change"] == -127 and case["packable"] == 7075 and by_id["SUP-0004"]["slackDays"] == 1
+                   and first["limitingPart"] == "PART008" and supplies_008 and first["basket"] == "Chocolate Deluxe Basket")
+else:
+    print("  slack case worked out for the default settings, not run at %s, %s days, %s" % (day, days, default_settings))
+bad_supplier = 0
+try:
+    call("/monday-rush/slack?supplier=SUP-9999&days=1")
+except urllib.error.HTTPError as error:
+    bad_supplier = error.code
+bad_days = 0
+try:
+    call("/monday-rush/slack?supplier=SUP-0004&days=15")
+except urllib.error.HTTPError as error:
+    bad_days = error.code
+add_plan_check("slack refuses an unknown supplier and too many days", "HTTP %d and %d" % (bad_supplier, bad_days), (bad_supplier, bad_days) == (404, 400))
+
+
+# quality holds. A hold takes a lot out of the plan only; the checks put holds on, compare, and
+# take every hold off again in the finally
+def hold_call(method, path, body=None):
+    request = urllib.request.Request(BASE + "/monday-rush/" + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=120) as answer:
+            return answer.status, json.loads(answer.read().decode("utf-8"), parse_float=Decimal)
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read().decode("utf-8"))
+
+
+def plan_numbers():
+    reply = get_plan("readiness")
+    return (reply["totals"], [(b["productId"], b["planned"], b["buildable"]) for b in reply["baskets"]], len(get_plan("actions")["actions"]))
+
+
+start_holds = call("/monday-rush/holds")["count"]
+add_plan_check("no quality holds before the checks start", "%d on hold" % start_holds, start_holds == 0)
+before_plan = plan_numbers()
+before_next = call("/monday-rush/lots/next?item=PART008")
+stock_008 = [l["id"] for l in lot_by_id.values() if l["ProductId"] == "PART008" and Decimal(l["Quantity"]) > 0 and l["ExpirationDate"] >= day + " 00:00:00"]
+try:
+    # holding the lot that comes next skips it
+    first_lot = before_next["lot"]["uid"]
+    code, placed = hold_call("POST", "holds", {"lotId": first_lot, "reason": "verify"})
+    skipped_now = call("/monday-rush/lots/next?item=PART008")
+    add_plan_check("next-lot skips the held lot and says so", "held %s, now %s" % (first_lot[:8], (skipped_now["lot"] or {}).get("uid", "none")[:8]),
+                   code == 200 and skipped_now["lot"]["uid"] != first_lot and any(s["uid"] == first_lot and s["reason"] == "held" for s in skipped_now["skipped"])
+                   and "on quality hold" in skipped_now["why"])
+    code, same = hold_call("POST", "holds", {"lotId": first_lot, "reason": "again"})
+    add_plan_check("holding twice is the same hold", "alreadyHeld %s, count %d" % (same.get("alreadyHeld"), call("/monday-rush/holds")["count"]),
+                   code == 200 and same["alreadyHeld"] is True and call("/monday-rush/holds")["count"] == 1 and same["reason"] == "verify")
+    code, released = hold_call("DELETE", "holds/" + first_lot)
+    back_next = call("/monday-rush/lots/next?item=PART008")
+    add_plan_check("release gives the same next lot back", "%s then %s" % (first_lot[:8], back_next["lot"]["uid"][:8]), code == 200 and back_next["lot"]["uid"] == first_lot)
+
+    # every PART008 lot in stock: the plan has to change
+    for uid in stock_008:
+        hold_call("POST", "holds", {"lotId": uid, "reason": "verify"})
+    held_plan = plan_numbers()
+    report = call("/monday-rush/holds")
+    add_plan_check("holding the PART008 lots changes the plan", "%d lots, buildable %s to %s" % (len(stock_008), before_plan[0]["buildableBaskets"], held_plan[0]["buildableBaskets"]),
+                   held_plan[0]["buildableBaskets"] < before_plan[0]["buildableBaskets"] and report["count"] == len(stock_008)
+                   and report["impact"]["basketsChange"] == held_plan[0]["buildableBaskets"] - before_plan[0]["buildableBaskets"])
+    nothing = call("/monday-rush/lots/next?item=PART008")
+    add_plan_check("with all of them held next-lot has none and says why", "%s" % nothing.get("reason"), nothing["status"] == "noUsableLot" and nothing["reason"] in ("allOnHold", "expiredTooSoonOrOnHold"))
+    code, gone = hold_call("DELETE", "holds")
+    after_plan = plan_numbers()
+    add_plan_check("release all restores the exact original numbers", "buildable %s, risk %s, %d actions" % (after_plan[0]["buildableBaskets"], after_plan[0]["revenueAtRisk"], after_plan[2]),
+                   code == 200 and after_plan == before_plan and gone["count"] == len(stock_008))
+    code_unknown, _ = hold_call("POST", "holds", {"lotId": "no-such-lot"})
+    code_free, _ = hold_call("DELETE", "holds/" + first_lot)
+    add_plan_check("an unknown lot is 404 and releasing a free lot is 404", "HTTP %d and %d" % (code_unknown, code_free), (code_unknown, code_free) == (404, 404))
+finally:
+    hold_call("DELETE", "holds")
+left_holds = call("/monday-rush/holds")["count"]
+add_plan_check("every hold is off again", "%d left" % left_holds, left_holds == 0)
 
 status = 0
 try:
@@ -1294,8 +1478,8 @@ try:
     # the examples in the file are real answers: the first supplier's sentence must have the app's shape
     report = call("/monday-rush/selfcheck.json")
     self_checks = report["checks"]
-    add_api_check("selfcheck.json: 12 checks, all pass, in time", "%d checks, %s s" % (len(self_checks), report["seconds"]),
-                  len(self_checks) == 12 and report["status"] == "pass" and report["failed"] == 0 and report["seconds"] < 5
+    add_api_check("selfcheck.json: 14 checks, all pass, in time", "%d checks, %s s" % (len(self_checks), report["seconds"]),
+                  len(self_checks) == 14 and report["status"] == "pass" and report["failed"] == 0 and report["seconds"] < 5
                   and all(c["detail"] for c in self_checks))
     code, selfpage = fetch("/monday-rush/selfcheck")
     add_api_check("selfcheck page is served and reads selfcheck.json", "HTTP %d" % code, code == 200 and b"selfcheck.js" in selfpage)

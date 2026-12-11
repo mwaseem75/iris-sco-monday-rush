@@ -28,7 +28,7 @@ services:
     # the image's own health check: the ready flag, the Monday page and the REST API
 
   # Stands in for the Open-Meteo forecast API in replay mode: same URLs and fields, but the
-  # numbers come from data/weather-replay.csv. Standard library only, nothing to build.
+  # numbers come from data/weather (one recorded week) or data/weather-replay.csv (made up). Standard library only, nothing to build.
   weather-feed:
     build:
       context: .
@@ -37,6 +37,7 @@ services:
     environment:
       - PORT=8080
       - WEATHER_CSV=/data/weather-replay.csv
+      - WEATHER_DIR=/data/weather
     restart: unless-stopped
 
   # Stands in for the WhatsApp Business Cloud API when the channel is in mock mode, with a chat

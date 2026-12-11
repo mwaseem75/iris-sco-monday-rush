@@ -4,13 +4,20 @@ Class MondayRush.Tests.WeatherTest Extends %UnitTest.TestCase
 
 Parameter SCOPE = "test";
 
+Property SavedSource As %String;
+
+/// the first tests were written for the made-up series, so every test starts on it; the
+/// recorded week has its own tests that switch
 Method OnBeforeOneTest(pTestName As %String) As %Status
 {
+    set ..SavedSource = $get(^MondayRush("weather", "source"))
+    set ^MondayRush("weather", "source") = "synthetic"
     return ..Clean()
 }
 
 Method OnAfterOneTest(pTestName As %String) As %Status
 {
+    if ..SavedSource = "" { kill ^MondayRush("weather", "source") } else { set ^MondayRush("weather", "source") = ..SavedSource }
     return ..Clean()
 }
 
@@ -73,6 +80,39 @@ Method TestShippedSeries()
         set count = count + 1
     }
     do $$$AssertEquals(count, 7 * 24, "hourly points in the week before")
+}
+
+// the recorded week, through the feed: calm on the default Friday, a clear spike on a Tuesday
+Method TestRecordedSeries()
+{
+    set ^MondayRush("weather", "source") = "recorded"
+    do ##class(MondayRush.Weather).Warehouses(.sites)
+    set site = sites("LOC-WARE-001")
+    for date = "2026-12-11", "2026-12-08" {
+        do ##class(MondayRush.Weather).FeedCurrent($list(site, 2), $list(site, 3), ##class(MondayRush.Weather).ReplayTime(date), .time, .humidity, .temperature)
+        set level(date) = ##class(MondayRush.HumidityAlert).Level(humidity)
+        set value(date) = humidity
+    }
+    do $$$AssertEquals(value("2026-12-11"), 70, "Friday 20 November, 08:00")
+    do $$$AssertEquals(level("2026-12-11"), "", "below the warning")
+    do $$$AssertEquals(value("2026-12-08"), 92, "Tuesday 17 November, 08:00")
+    do $$$AssertEquals(level("2026-12-08"), "critical", "the spike")
+    do ##class(MondayRush.Weather).History($list(site, 2), $list(site, 3), "2026-12-11", .points)
+    set count = 0, at = ""
+    for {
+        set at = $order(points(at))
+        quit:at=""
+        set count = count + 1
+    }
+    do $$$AssertEquals(count, 7 * 24, "a full week behind, from the recording")
+    do $$$AssertTrue(##class(MondayRush.Weather).Attribution() [ "Open-Meteo.com", "the credit line is there")
+}
+
+Method TestSourceIsChecked()
+{
+    do $$$AssertStatusOK(##class(MondayRush.Weather).SetSource("recorded"))
+    do $$$AssertStatusNotOK(##class(MondayRush.Weather).SetSource("invented"))
+    do $$$AssertEquals(##class(MondayRush.Weather).Source(), "recorded")
 }
 
 // with no feed, replay gives no reading and a message, and does not raise an error

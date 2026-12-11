@@ -6,7 +6,7 @@
 - Suppliers: on-time KPI `MR_SupplierOnTimePct`, lateness KPIs, and a supplier table with a reliability score (Embedded Python, `python/mondayrush/lead_times.py`).
 - Expiring stock: the next lot to pack (`GET /monday-rush/lots/next?item=PART004`), expiry KPIs, and "use first" and write-off actions.
 - Humidity: an adapter reads a weather feed and keeps one SCO issue open per location while it is damp.
-- Dashboard: `http://localhost:52773/monday-rush/`, an IRIS Analytics dashboard and an optional Workbench layout; the REST API is described in `docs/openapi.yaml` with an interactive page at `/monday-rush/api-docs`, and `/monday-rush/selfcheck` runs 12 quick checks.
+- Dashboard: `http://localhost:52773/monday-rush/`, an IRIS Analytics dashboard and an optional Workbench layout; the REST API is described in `docs/openapi.yaml` with an interactive page at `/monday-rush/api-docs`, and `/monday-rush/selfcheck` runs 14 quick checks.
 - WhatsApp: Sam gets the briefing and alerts and decides by reply, implementing the idea [DPI-I-882](https://ideas.intersystems.com/ideas/DPI-I-882) ([try it](#whatsapp-for-sam)).
 - Extras: the `frost-week` dataset, a Power BI project in `bi/powerbi`, an IPM module (`monday-rush`) and an optional Superset report.
 - Run it with Docker: `docker compose up -d --build --wait`, then open `http://localhost:52773/monday-rush/` (sign in `superuser` / `SYS`).
@@ -35,7 +35,10 @@
 2. In "What to do first" read the first action, "Reorder 11,136 Dark Chocolate Santas", with the money at stake and the reason.
 3. Press **Approve** on that action.
 4. Open `http://localhost:52773/api/SC/scdata/v1/issues/MR-REORDER-PART008` to see the SCO issue with the status "workflow action triggered".
-5. Open `http://localhost:52773/monday-rush/api-docs` for the interactive API page, or `http://localhost:52773/monday-rush/selfcheck` for the twelve checks of the running app.
+5. Open `http://localhost:52773/monday-rush/api-docs` for the interactive API page, or `http://localhost:52773/monday-rush/selfcheck` for the fourteen checks of the running app.
+6. In "Delivery slack" read how many days each supplier can run late before a basket fails (Ribbon & Box Packaging: 2), then move the slider for Harvest Hollow Nut Co. to 2 days: 127 baskets are lost.
+7. In "Lots expiring first" press **Hold** on a lot (try `df50ef52`, 130 Dark Chocolate Santas): the banner says the plan changed by -43 baskets; **Release** puts the numbers back. Or send `HOLD df50ef52` in the WhatsApp stand-in.
+8. The Humidity panel plays a real recorded week by default: set the date to 2026-12-08 on the page and the warehouse is at 92 %, with an SCO issue open ([data/weather](data/weather/README.md)).
 
 ## Sam's Monday
 
@@ -155,6 +158,29 @@ first, 21 days left) and open deliveries; `riskAdjusted` (default) adds each sup
 It yields 52 actions: reorder, expedite, call supplier, use first, sell off or write off. Severity 1
 to 3 become SCO issues; approve, snooze and dismiss change them. Rules: [docs/PLANNING.md](docs/PLANNING.md).
 
+### Delivery slack
+
+Run the same plan again with one supplier's open deliveries pushed back by d days (0 to 14) and
+see what breaks: how many baskets can still be packed, the revenue at risk, the first basket that
+fails and the part that limits it. A supplier's slack is the most days it can be late with no drop
+in packable baskets. On the contest data North Pole Confections has 0 days (105 baskets are lost
+as soon as it slips), Harvest Hollow Nut Co. 1, Ribbon & Box Packaging 2, Cocoa Ridge Chocolatiers
+4, Prairie Crunch Snacks 10, and Golden Oven Bakery 14 or more. All suppliers take about 3 s the
+first time and are then cached. `GET /monday-rush/slack` (or `?supplier=SUP-0004&days=2`), the
+"Delivery slack" panel, WhatsApp `WHATIF Ribbon 3`, and `bridge.slack_summary` in Python. Method
+and limits: [docs/PLANNING.md](docs/PLANNING.md#delivery-slack).
+
+### Quality holds
+
+A hold takes one lot out of this plan, for example after a failed inspection. It is stored in
+`^MondayRush`, survives restarts, shows who and when (always `demo`: there is one shared login) and
+is reversible. It never changes SCO's own stock tables. The plan, the action list, the briefing,
+the next-lot answer (which says it skipped held lots) and the expiry figures of the page all honour
+it. `GET/POST /monday-rush/holds`, `DELETE /monday-rush/holds/{lotId}`, a **Hold** button and a
+banner with **Release** and **Release all** on the page, and WhatsApp `HOLD 7af6f84a` and `RELEASE
+7af6f84a`. `scripts/demo-reset` clears holds. The SCO cube KPIs read SCO's tables and do not know
+about holds.
+
 ## Humidity
 
 While a location is at or above the warning level it has exactly one open issue; a lower reading
@@ -163,9 +189,15 @@ the damp-sensitive lots there and the baskets they feed.
 
 | Mode | Source |
 |---|---|
-| `replay` (default) | the `weather-feed` container: synthetic hourly series ([data/DATA.md](data/DATA.md)), 08:00 on `asOf` plus 7 days |
+| `replay` (default) | the `weather-feed` container, 08:00 on `asOf` plus 7 days. It plays one **recorded week** of hourly humidity from Open-Meteo's historical archive (`recorded`, the default, [data/weather](data/weather/README.md)), or the made-up series (`synthetic`, [data/DATA.md](data/DATA.md)) |
 | `live` | [Open-Meteo](https://open-meteo.com/), no key, every 30 minutes, today's weather whatever `asOf` says |
 | `storm` | 96% until you end it |
+
+Recorded weather: [Open-Meteo.com](https://open-meteo.com/) historical weather data, CC BY 4.0, 16 to
+22 November 2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus, played as the week of
+7 December. **The locations are synthetic. Only the weather is real.** Full credit and the
+citation are in [data/weather/README.md](data/weather/README.md). On the default date (Friday) the
+warehouse reads 70 %, below the warning; on Tuesday 8 December it reads 92 % and an issue opens.
 
 **Try it:** press "Start test storm", wait about 25 s for the analysis, then "End storm".
 
@@ -248,7 +280,7 @@ production. Details: [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed 
 
 ## Endpoints
 
-All under `/monday-rush`, with basic auth. [docs/openapi.yaml](docs/openapi.yaml) describes every endpoint (OpenAPI 3.0, with examples); the running app serves it as `/monday-rush/openapi.yaml` and as an interactive page at `/monday-rush/api-docs` (Swagger UI, bundled, works offline). `/monday-rush/selfcheck` (page) and `/monday-rush/selfcheck.json` run 12 quick checks of the running app. A short list is in [docs/API.md](docs/API.md). POSTs
+All under `/monday-rush`, with basic auth. [docs/openapi.yaml](docs/openapi.yaml) describes every endpoint (OpenAPI 3.0, with examples); the running app serves it as `/monday-rush/openapi.yaml` and as an interactive page at `/monday-rush/api-docs` (Swagger UI, bundled, works offline). `/monday-rush/selfcheck` (page) and `/monday-rush/selfcheck.json` run 14 quick checks of the running app. A short list is in [docs/API.md](docs/API.md). POSTs
 need a JSON object with `Content-Type: application/json`, or they answer 400. Settings are shared
 by all users; changing the date or day limit rebuilds cubes (up to about 30 s).
 
@@ -258,14 +290,14 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 
 | Script | Covers |
 |---|---|
-| `verify` | 17 tables, 7 cubes, lot rule for 16 parts, 77 dashboard, 74 readiness, 6 analytics, 8 Power BI view, 8 API description and self-check, 7 WhatsApp checks |
-| `test` | 97 unit tests (and 24 Python tests of `lead_times`, run with `python -m unittest discover -s python/tests`): lot rule, lead times, expiry, late orders, planning, decisions, weather, WhatsApp (a few minutes) |
+| `verify` | 17 tables, 7 cubes, lot rule for 16 parts, 77 dashboard, 100 readiness (including delivery slack, quality holds and the recorded weather), 6 analytics, 8 Power BI view, 8 API description and self-check, 7 WhatsApp checks |
+| `test` | 111 unit tests (and 31 Python tests of `lead_times` and the slack sentences, run with `python -m unittest discover -s python/tests`): lot rule, lead times, expiry, late orders, planning, decisions, slack, holds, weather, WhatsApp (a few minutes) |
 | `python -m unittest discover -s tests` | 5 tests of the frost-week files and their loader (no containers) |
-| `screen-test` | 26 checks on the page, its files, its API calls and the fields it reads |
+| `screen-test` | 44 checks on the page, its files, its API calls and the fields it reads |
 
 `verify` changes the planning mode and runs a short storm, then restores both. `screen-test` does
-not click; the buttons, the Superset report and the stand-in chat were checked in headless Chromium with scripts kept
-outside this repository. `python -m unittest` in `tools/weather-feed` runs 5 feed tests. Shared demo:
+not click; the buttons (Hold, Release, Release all, the what-if slider), the Superset report and the stand-in chat were checked in headless Chromium and Edge with scripts kept
+outside this repository. `python -m unittest` in `tools/weather-feed` runs 11 feed tests. Shared demo:
 [docs/DEMO.md](docs/DEMO.md). The GitHub workflow sets `MR_PLAN_LIMIT=15` for the 5 s planning limit.
 
 ## Known limits and assumptions
