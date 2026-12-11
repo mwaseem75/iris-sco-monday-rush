@@ -1,70 +1,61 @@
-# SCO CE, a web gateway and the weather feed, cut down from the community setup example
+# Monday Rush on SCO Community Edition: one image with the data and the app already inside it
+# (see the Dockerfile), plus the weather feed and the WhatsApp stand-in.
+#   docker compose up -d --build --wait
 name: monday-rush
 
 services:
   sco:
-    image: containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
+    build:
+      context: .
+      target: sco
+      args:
+        # a folder of data/scenarios to load on top of the contest data, e.g. frost-week
+        SCENARIO: ${SCENARIO:-}
+        ASOF: ${ASOF:-2026-12-11}
     hostname: "sco"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     ports:
       # 1973 by default because a locally installed IRIS often owns 1972
       - "${SCO_SUPERSERVER_PORT:-1973}:1972"
-    volumes:
-      - ./external:/external
+      # IRIS' own web server: the Monday page, the REST API and the portals
+      - "${SCO_WEB_PORT:-52773}:52773"
     environment:
-      - ISC_DATA_DIRECTORY=/external/dur
-
-  webgateway:
-    # no container_name: a stopped stack elsewhere would block the name
-    image: containers.intersystems.com/intersystems/webgateway:2026.1
-    init: true
-    hostname: webgateway
-    ports:
-      - "${SCO_WEB_PORT:-52773}:80"
-    environment:
-      - ISC_DATA_DIRECTORY=/webgateway-shared/durable
-      - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
-      - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini
-    volumes:
-      - type: bind
-        source: ./webgateway
-        target: /webgateway-shared
+      # 1 runs the weather feed and the WhatsApp stand-in inside this container (one-container demo)
+      - EMBED_FEEDS=${EMBED_FEEDS:-0}
+    depends_on:
+      - weather-feed
+      - whatsapp-mock
+    restart: unless-stopped
+    # the image's own health check: the ready flag, the Monday page and the REST API
 
   # Stands in for the Open-Meteo forecast API in replay mode: same URLs and fields, but the
   # numbers come from data/weather-replay.csv. Standard library only, nothing to build.
   weather-feed:
-    image: python:3.12-alpine
-    command: ["python", "-u", "/feed/feed.py"]
+    build:
+      context: .
+      target: weather-feed
     read_only: true
-    user: "65534:65534"
     environment:
       - PORT=8080
       - WEATHER_CSV=/data/weather-replay.csv
-    volumes:
-      - ./tools/weather-feed:/feed:ro
-      - ./data/weather-replay.csv:/data/weather-replay.csv:ro
     restart: unless-stopped
 
   # Stands in for the WhatsApp Business Cloud API when the channel is in mock mode, with a chat
   # page that plays Sam's phone. The values below are stand-ins, not secrets.
   whatsapp-mock:
-    image: python:3.12-alpine
-    command: ["python", "-u", "/mock/mock.py"]
+    build:
+      context: .
+      target: whatsapp-mock
     read_only: true
-    user: "65534:65534"
     environment:
       - PORT=8080
       - SAM_NUMBER=000000000001
       - PHONE_NUMBER_ID=000000000000000
       - ACCESS_TOKEN=mock-access-token
       - APP_SECRET=mock-app-secret
-      - WEBHOOK_URL=http://webgateway/monday-rush-whatsapp/webhook
+      - WEBHOOK_URL=http://sco:52773/monday-rush-whatsapp/webhook
     ports:
       # this machine only: whoever sees this page can act as Sam
       - "127.0.0.1:${WHATSAPP_MOCK_PORT:-8089}:8080"
-    volumes:
-      - ./tools/whatsapp-mock:/mock:ro
     restart: unless-stopped
 
   # Optional. InterSystems' SCO Workbench, built from its public repository at a fixed commit:

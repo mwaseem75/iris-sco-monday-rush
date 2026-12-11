@@ -36,12 +36,12 @@ $DatasetCommit = '90f15b90705043aab2cd79092db925acc3604a62'
 $DatasetUrl = if ($env:DATASET_URL) { $env:DATASET_URL } else { "https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/$DatasetCommit/dataset" }
 $DatasetDir = if ($env:DATASET_DIR) { $env:DATASET_DIR } else { "$Root\data\dataset" }
 
-# After an install with -Scenario the tables hold contest plus scenario rows. The installer keeps
-# those merged files and writes the name down, so the checks compare with what was really loaded.
+# A stack built with SCENARIO=<name> holds the contest rows plus the rows of that scenario folder.
+# Initialize-DataDir asks the stack which one it has and points $DataDir at matching files, so the
+# checks compare with what was really loaded.
 $MergedDir = "$Root\external\scenario_data"
-$ScenarioFile = "$Root\external\scenario.txt"
-$ActiveScenario = if (Test-Path $ScenarioFile) { "$(Get-Content $ScenarioFile -TotalCount 1)".Trim() } else { '' }
-$DataDir = if ($ActiveScenario) { $MergedDir } else { $DatasetDir }
+$ActiveScenario = ''
+$DataDir = $DatasetDir
 
 # csv name -> table. children first so deletes go in a safe order
 $TableMap = [ordered]@{
@@ -161,7 +161,7 @@ function Merge-Scenario {
     }
 }
 
-# a clean module folder for IPM, seen in the container as /external/ipm
+# a clean module folder for IPM, copied into the container as /external/ipm
 function Copy-IpmModule {
     $target = "$Root\external\ipm"
     if (Test-Path $target) { Remove-Item -Recurse -Force $target }
@@ -170,8 +170,12 @@ function Copy-IpmModule {
     Copy-Item "$Root\src\MondayRush\*.cls" "$target\src\MondayRush\"
     Copy-Item -Recurse "$Root\src\MondayRush\WhatsApp" "$target\src\MondayRush\"
     Copy-Item -Recurse "$Root\web", "$Root\kpi" $target
+    Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'rm', '-rf', '/external/ipm')
+    Invoke-Compose @('cp', $target, 'sco:/external/ipm')
 }
 
+# the working tree's source and tests into the running container, so test.ps1 checks what is on
+# disk and not only what the image was built with. The app itself reads /external/app/web
 function Copy-AppSource {
     $target = "$Root\external\app"
     if (Test-Path $target) { Remove-Item -Recurse -Force $target }
@@ -180,4 +184,21 @@ function Copy-AppSource {
     Copy-Item "$Root\src\MondayRush\*.cls" "$target\src\"
     Copy-Item -Recurse "$Root\src\MondayRush\WhatsApp" "$target\src\"
     Copy-Item "$Root\tests\*.cls" "$target\tests\"
+    Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'rm', '-rf', '/external/app/src', '/external/app/tests', '/external/app/web')
+    Invoke-Compose @('cp', "$target\.", 'sco:/external/app')
+}
+
+# fetch the contest files if they are missing and, when the running stack was built with a
+# scenario, merge it into $MergedDir. Sets $ActiveScenario and $DataDir.
+function Initialize-DataDir {
+    Get-Dataset | Out-Null
+    $answer = ''
+    try { $answer = Invoke-Iris -Lines 'write !,"SCN=",$get(^MondayRush("install","scenario")),"|",!' } catch { }
+    $script:ActiveScenario = if ($answer -match 'SCN=([A-Za-z0-9_-]*)\|') { $Matches[1] } else { '' }
+    $script:DataDir = $DatasetDir
+    if ($script:ActiveScenario) {
+        New-Item -ItemType Directory -Force "$Root\external" | Out-Null
+        Merge-Scenario $script:ActiveScenario $DatasetDir $MergedDir
+        $script:DataDir = $MergedDir
+    }
 }

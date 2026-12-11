@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # compare the running stack with the contest CSV files (data/dataset or DATASET_DIR), exit 0 = all good
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
+prepare_data_dir
 
 PYTHON=$(find_python)
 status=0

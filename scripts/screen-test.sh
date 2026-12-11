@@ -23,6 +23,12 @@ for entry in "|text/html|Monday Rush" "web/app.css|text/css|prefers-color-scheme
     report $ok "GET /monday-rush/$path" "${answer%% *}"
 done
 
+# a browser only shows its login box when the 401 carries a challenge, and IRIS' own web server
+# sends none, so the image adds it (docker/httpd-local.conf)
+head=$(curl -sS -m 30 -D - -o /dev/null "$BASE_URL/monday-rush/" | tr -d '\r')
+if grep -q '^HTTP/[0-9.]* 401' <<<"$head" && grep -qi '^www-authenticate: Basic' <<<"$head"; then ok=0; else ok=1; fi
+report $ok "GET /monday-rush/ without a login asks for one" "401 and a Basic challenge"
+
 # name.name walks objects, name[] takes the first row of a list. prints what is missing
 cat >"$work/fields.py" <<'EOF'
 import json, sys

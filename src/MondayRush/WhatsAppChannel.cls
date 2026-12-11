@@ -91,11 +91,18 @@ ClassMethod Save(pSettings As %DynamicObject) As %Status
 }
 
 /// writes the mode into the item settings, which is where the portal shows them too
+// host:port of the stand-in. ^MondayRush("whatsapp", "mockAddress") overrides it, for the
+// one-container setup where the stand-in runs inside the same container
+ClassMethod MockAddress() As %String
+{
+    return $get(^MondayRush("whatsapp", "mockAddress"), ..#MOCKSERVER_":"_..#MOCKPORT)
+}
+
 ClassMethod ApplyProduction() As %Status
 {
     set mode = ..Mode(), mock = (mode = "mock")
-    set wanted(..#OPERATION, "Adapter", "Server") = $select(mock: ..#MOCKSERVER, 1: "graph.facebook.com")
-    set wanted(..#OPERATION, "Adapter", "Port") = $select(mock: ..#MOCKPORT, 1: 443)
+    set wanted(..#OPERATION, "Adapter", "Server") = $select(mock: $piece(..MockAddress(), ":", 1), 1: "graph.facebook.com")
+    set wanted(..#OPERATION, "Adapter", "Port") = $select(mock: +$piece(..MockAddress(), ":", 2), 1: 443)
     set wanted(..#OPERATION, "Adapter", "UseHTTPS") = $select(mock: 0, 1: 1)
     set wanted(..#OPERATION, "Adapter", "SSLConfig") = ##class(MondayRush.Weather).#SSLCONFIG
     set wanted(..#OPERATION, "Adapter", "CredentialsName") = $select(mock: ..#MOCKCREDENTIALS, 1: ..#LIVECREDENTIALS)

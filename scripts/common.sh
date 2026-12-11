@@ -30,14 +30,12 @@ DATASET_COMMIT=90f15b90705043aab2cd79092db925acc3604a62
 DATASET_URL=${DATASET_URL:-https://raw.githubusercontent.com/isc-chlangle/sc-developer-contest-setup/$DATASET_COMMIT/dataset}
 DATASET_FILES=${DATASET_DIR:-$ROOT/data/dataset}
 
-# After an install with --scenario the tables hold contest plus scenario rows. The installer keeps
-# those merged files and writes the name down, so the checks compare with what was really loaded.
+# A stack built with SCENARIO=<name> holds the contest rows plus the rows of that scenario folder.
+# prepare_data_dir asks the stack which one it has and points DATA_DIR at matching files, so the
+# checks compare with what was really loaded.
 MERGED_DIR=$ROOT/external/scenario_data
-SCENARIO_FILE=$ROOT/external/scenario.txt
 ACTIVE_SCENARIO=""
-if [ -f "$SCENARIO_FILE" ]; then ACTIVE_SCENARIO=$(head -n 1 "$SCENARIO_FILE" | tr -d ' '); fi
 DATA_DIR=$DATASET_FILES
-if [ -n "$ACTIVE_SCENARIO" ]; then DATA_DIR=$MERGED_DIR; fi
 
 # csv:Table, children first so deletes go in a safe order
 TABLES="BOM:BOM purchaseOrderLines:PurchaseOrderLine salesOrderLines:SalesOrderLine
@@ -183,7 +181,7 @@ merge_scenario() {
     done
 }
 
-# a clean module folder for IPM, seen in the container as /external/ipm
+# a clean module folder for IPM, copied into the container as /external/ipm
 copy_ipm_module() {
     rm -rf "$ROOT/external/ipm"
     mkdir -p "$ROOT/external/ipm/src/MondayRush"
@@ -192,8 +190,27 @@ copy_ipm_module() {
     cp -r "$ROOT/src/MondayRush/WhatsApp" "$ROOT/external/ipm/src/MondayRush/"
     cp -r "$ROOT/web" "$ROOT/kpi" "$ROOT/external/ipm/"
     chmod -R a+rX "$ROOT/external/ipm"
+    compose exec -T -u root sco rm -rf /external/ipm
+    compose cp "$ROOT/external/ipm" sco:/external/ipm
 }
 
+# fetch the contest files if they are missing and, when the running stack was built with a
+# scenario, merge it into MERGED_DIR. Sets ACTIVE_SCENARIO and DATA_DIR.
+prepare_data_dir() {
+    fetch_dataset >/dev/null || return 1
+    local answer
+    answer=$(iris_run SC 'write !,"SCN=",$get(^MondayRush("install","scenario")),"|",!' 2>/dev/null | sed -n 's/^SCN=\([A-Za-z0-9_-]*\)|.*/\1/p') || answer=""
+    ACTIVE_SCENARIO=$answer
+    DATA_DIR=$DATASET_FILES
+    if [ -n "$ACTIVE_SCENARIO" ]; then
+        mkdir -p "$ROOT/external"
+        merge_scenario "$ACTIVE_SCENARIO" "$DATASET_FILES" "$MERGED_DIR" || return 1
+        DATA_DIR=$MERGED_DIR
+    fi
+}
+
+# the working tree's source and tests into the running container, so test.sh checks what is on
+# disk and not only what the image was built with. The app itself reads /external/app/web
 copy_app_source() {
     rm -rf "$ROOT/external/app"
     mkdir -p "$ROOT/external/app/src" "$ROOT/external/app/tests" "$ROOT/external/app/web"
@@ -202,4 +219,6 @@ copy_app_source() {
     cp -r "$ROOT/src/MondayRush/WhatsApp" "$ROOT/external/app/src/"
     cp "$ROOT"/tests/*.cls "$ROOT/external/app/tests/"
     chmod -R a+rX "$ROOT/external/app"
+    compose exec -T -u root sco rm -rf /external/app/src /external/app/tests /external/app/web
+    compose cp "$ROOT/external/app/." sco:/external/app
 }

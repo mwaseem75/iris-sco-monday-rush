@@ -29,7 +29,7 @@ SAM = os.environ.get("SAM_NUMBER", "000000000001")
 PHONE_ID = os.environ.get("PHONE_NUMBER_ID", "000000000000000")
 TOKEN = os.environ.get("ACCESS_TOKEN", "mock-access-token")
 SECRET = os.environ.get("APP_SECRET", "mock-app-secret")
-WEBHOOK = os.environ.get("WEBHOOK_URL", "http://webgateway/monday-rush-whatsapp/webhook")
+WEBHOOK = os.environ.get("WEBHOOK_URL", "http://sco:52773/monday-rush-whatsapp/webhook")
 
 
 class Chat:

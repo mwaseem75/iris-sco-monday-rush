@@ -24,6 +24,13 @@ function Test-Field { param($Value, [string[]]$Parts)
     return Test-Field $next @($Parts | Select-Object -Skip 1)
 }
 
+# a browser only shows its login box when the 401 carries a challenge, and IRIS' own web server
+# sends none, so the image adds it (docker/httpd-local.conf)
+$challenge = ''
+try { Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/monday-rush/" -TimeoutSec 30 | Out-Null; $status = 200 }
+catch { $status = [int]$_.Exception.Response.StatusCode; $challenge = "$($_.Exception.Response.Headers['WWW-Authenticate'])" }
+Report ($status -eq 401 -and $challenge -match '^Basic') 'GET /monday-rush/ without a login asks for one' '401 and a Basic challenge'
+
 foreach ($file in @(@('', 'text/html', 'Monday Rush'), @('web/app.css', 'text/css', 'prefers-color-scheme'), @('web/app.js', 'javascript', 'kpis/summary'))) {
     try {
         $reply = Get-Answer $file[0]

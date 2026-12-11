@@ -8,12 +8,29 @@ scheduler examples were not.
 
 | | Measured locally | Suggested |
 |---|---|---|
-| Memory | 906 MiB for IRIS and 131 MiB for the gateway when quiet, inside a Docker VM with 4.8 GiB | 8 GB, 4 vCPU |
-| Disk | images 3.94 GB and 329 MB, database folder 525 MB soon after install | 30 GB, since journals grow |
-| Software | tested with Docker 28.1.1 on Windows | Linux x86-64, Docker with Compose, `bash`, `curl`, Python 3 |
+| Memory | 409 MiB for IRIS right after start, 843 MiB after the unit tests, 955 MiB for the one-container setup running verify, inside a Docker VM with 4.8 GiB | 4 GB, 4 vCPU |
+| Disk | the app image 5.0 GB (the SCO image under it is 3.94 GB), two 49 MB stand-in images | 30 GB, since journals grow |
+| Software | tested with Docker 28.1.1 on Windows and in WSL2 Ubuntu | Linux x86-64, Docker with Compose; `bash`, `curl` and Python 3 for the scripts |
 
-The bash scripts have not been run on a separate Linux machine, so try the install there before
-announcing anything.
+The install and the bash scripts ran in WSL2 Ubuntu, not on a separate Linux machine, so try the
+install there before announcing anything.
+
+## One container
+
+The image can run the weather feed and the WhatsApp stand-in inside itself (standard library Python,
+started by `docker/start.sh`), so a host needs a single container:
+
+```
+docker build -t monday-rush .
+docker run -d --name monday-rush -p 127.0.0.1:52773:52773 -e EMBED_FEEDS=1 monday-rush
+```
+
+It answered the page and passed `verify.sh` in this form (WhatsApp checks included, with the chat page
+published on port 8080 for that run). The reset scripts need `docker compose exec`; for a container
+started like this run the reset call directly:
+`printf 'set sc=##class(MondayRush.Demo).Reset()
+halt
+' | docker exec -i monday-rush iris session IRIS -U SC`.
 
 ## WhatsApp on a shared demo
 
@@ -26,7 +43,7 @@ switches the channel off.
 | Port | What | Open to the internet |
 |---|---|---|
 | 443 | the reverse proxy | yes |
-| 52773 | web gateway: page, REST, portals | no |
+| 52773 | IRIS web server: page, REST, portals | no |
 | 1973 | IRIS superserver | no |
 | 3000 | Workbench, optional, already local only | no, leave it off for a demo |
 | 8088 | Superset report, optional, already local only | no |
@@ -34,7 +51,7 @@ switches the channel off.
 
 Compose publishes 52773 and 1973 on every interface, and Docker's own firewall rules get around
 `ufw`. On the server, change the two `ports` lines in `docker-compose.yml` to
-`"127.0.0.1:52773:80"` and `"127.0.0.1:1973:1972"`, then check from another machine that both are
+`"127.0.0.1:52773:52773"` and `"127.0.0.1:1973:1972"`, then check from another machine that both are
 closed. A cloud firewall that only allows 443 and SSH is a good second layer.
 
 ## HTTPS with a reverse proxy
@@ -59,9 +76,10 @@ API) unreachable from outside, which matters more than anything else here. The A
 the page then answers 404. To offer the dashboard too you would also have to pass `/csp/sc/*` and
 the static files it loads. I would not: a Portal session holds a licence unit, see below.
 
-Before the first start, change the `superuser` password and the other default passwords, and the
-gateway password in `webgateway/CSP.ini` to match. The scripts read `SCO_USER` and `SCO_PASSWORD`
-from the environment.
+After the first start, change the `superuser` password and the other default passwords. They live in
+the container, so `down -v` brings the defaults back. The image's health check signs in as
+`superuser` / `SYS` (see `HEALTHCHECK` in the `Dockerfile`), so change it too. The scripts read
+`SCO_USER` and `SCO_PASSWORD` from the environment.
 
 ## A read-only reviewer login
 

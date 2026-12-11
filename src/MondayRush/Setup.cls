@@ -27,6 +27,50 @@ ClassMethod WebApps() As %Status
     return ##class(Security.Applications).Modify(analytics, .portal)
 }
 
+// Every start of the container (docker/start.sh), after IRIS is up. The image already holds the
+// data, the cubes and the production items, so this is short and safe to run twice.
+// pFeed and pMock are "host:port" of a weather feed and a WhatsApp stand-in running inside this
+// container (EMBED_FEEDS=1), "" for the weather-feed and whatsapp-mock services.
+ClassMethod Start(pFeed As %String = "", pMock As %String = "") As %Status
+{
+    if pFeed '= "" {
+        set ^MondayRush("weather", "feed") = pFeed
+    } else {
+        kill ^MondayRush("weather", "feed")
+    }
+    set sc = ##class(MondayRush.Cubes).EnsureCurrent()
+    if $$$ISOK(sc) set sc = ##class(MondayRush.SyncTask).Install()
+    if $$$ISOK(sc) set sc = ..Stand(pMock)
+    return:$$$ISERR(sc) sc
+    // the same readings every time, so a second run changes nothing. A feed that is not up yet
+    // is not a reason to refuse to start: the production polls it again every half hour
+    try {
+        set poll = ##class(MondayRush.Weather).Poll()
+        if $$$ISERR(poll) write !, "weather poll: ", $system.Status.GetErrorText(poll), !
+    } catch ex {
+        write !, "weather poll: ", $system.Status.GetErrorText(ex.AsStatus()), !
+    }
+    return $$$OK
+}
+
+// points the WhatsApp operation at the stand-in, only when that differs from what it has
+ClassMethod Stand(pMock As %String) As %Status [ Private ]
+{
+    if pMock = $get(^MondayRush("whatsapp", "mockAddress")) return $$$OK
+    if pMock = "" {
+        kill ^MondayRush("whatsapp", "mockAddress")
+    } else {
+        set ^MondayRush("whatsapp", "mockAddress") = pMock
+    }
+    // the production is still coming up right after IRIS starts
+    for i = 1:1:60 {
+        do ##class(Ens.Director).GetProductionStatus(.name, .state)
+        quit:(state = 1)
+        hang 1
+    }
+    return ##class(MondayRush.WhatsAppChannel).ApplyProduction()
+}
+
 ClassMethod Weather(pPoll As %Boolean = 1) As %Status
 {
     set sc = ..SSL()

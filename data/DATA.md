@@ -1,17 +1,17 @@
 # Data
 
 The 17 CSV files are the CrunchCo sample data for the Holiday Rush programming challenge. They are
-not kept in this repository. The install script downloads them from
+not kept in this repository. The image build (`docker/prepare-data.py`) downloads them from
 <https://github.com/isc-chlangle/sc-developer-contest-setup> at commit `90f15b9` (the `dataset/`
-folder, fetched as raw files with curl or Invoke-WebRequest) into `data/dataset/`, which git
-ignores. Each file is checked against the SHA-256 list in `scripts/dataset.sha256`. A file that is
-already there and matches is not fetched again; a failed download or a wrong checksum stops the
-install. The snapshot date is 2026-12-11.
+folder, as raw files). Each file is checked against the SHA-256 list in `scripts/dataset.sha256`;
+a failed download or a wrong checksum stops the build. The scripts (`install`, `verify`) fetch the
+same files into `data/dataset/`, which git ignores, to compare the running stack with them. The
+snapshot date is 2026-12-11.
 
-To work offline, put the 17 files in any folder and set `DATASET_DIR` to it before running the
-installer. The checksums are still checked, and nothing is downloaded.
+To run the scripts' checks offline, put the 17 files in any folder and set `DATASET_DIR` to it. The
+checksums are still checked. The image build itself needs the network for this download.
 
-The install script loads staged copies from `external/contest_data/`. In the staged BOM file only (`bom.csv`,
+The image build (`docker/prepare-data.py`) loads staged copies. In the staged BOM file only (`bom.csv`,
 the name the loader asks for),
 it removes the spaces from the header and turns `NO` / `YES` in "Is Alternate" into `0` / `1`.
 Without those two changes the BOM table loads no rows. The downloaded files stay as published.

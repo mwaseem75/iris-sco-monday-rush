@@ -8,7 +8,7 @@
 - Dashboard: `http://localhost:52773/monday-rush/`, an IRIS Analytics dashboard and an optional Workbench layout.
 - Extras: the `frost-week` dataset and a Superset report.
 - WhatsApp: Sam gets the briefing and alerts and decides by reply ([try it](#whatsapp-for-sam)).
-- Run it with Docker: `powershell -ExecutionPolicy Bypass -File scripts\install.ps1` or `bash scripts/install.sh`
+- Run it with Docker: `docker compose up -d --build --wait`, then open `http://localhost:52773/monday-rush/`
 
 ## Sam's Monday
 
@@ -19,59 +19,54 @@ first job is to reorder Dark Chocolate Santas. All dates follow that date (`asOf
 
 <img src="docs/img/monday-screen.png" width="900" alt="The Monday page at 11 December 2026">
 
-Also: [storm](docs/img/monday-screen-storm.png), [phone](docs/img/monday-screen-phone.png),
-[Workbench](docs/img/workbench-dashboard.png).
+Also: [storm](docs/img/monday-screen-storm.png), [phone](docs/img/monday-screen-phone.png), [Workbench](docs/img/workbench-dashboard.png).
 
 ## Install
 
-You need Docker with Compose v2, 8 GB of free memory, free ports 52773, 1973 and 8089, and internet for
-the first run. To change ports, copy `.env.example` to `.env`.
-
-Windows 10 or 11 needs PowerShell 5.1 or later and Docker Desktop. Linux needs `bash`, `curl`,
-Python 3 and Docker Engine with Compose, your user in the `docker` group. macOS needs `bash`,
-`curl`, Python 3 and Docker Desktop.
-
-In the project folder run:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1    # Windows
-```
+You need Docker with Compose v2 (4 GB of memory for Docker is enough), free ports 52773, 1973 and
+8089, and internet for the first build. Windows, Linux and macOS work the same; on Linux your user
+must be in the `docker` group.
 
 ```bash
+git clone https://github.com/mwaseem75/iris-sco-monday-rush.git
+cd iris-sco-monday-rush
+docker compose up -d --build --wait
+```
+
+Then open `http://localhost:52773/monday-rush/` (keep the last slash) and sign in as `superuser` / `SYS`.
+
+The build starts from the pinned SCO image, downloads the 17 contest CSV files (commit `90f15b9`, each
+checked against `scripts/dataset.sha256`), loads them and sets up the app, cubes, KPIs, weather and
+WhatsApp, so the data is inside the image and nothing is mounted. Measured with Docker at 4.8 GB:
+2.5 to 3.5 minutes from nothing, 2.5 after a source change, 18 seconds for `down -v` then
+`up -d --wait` (same data back). The image is 5.0 GB; at rest SCO uses 0.4 to 1 GB. To change ports,
+copy `.env.example` to `.env`.
+
+**Options.** The scripts run the same command, add what you ask for and run the checks:
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1    # Windows
 bash scripts/install.sh                                         # Linux or macOS
 ```
 
 | Option (PowerShell / bash) | Adds |
 |---|---|
-| `-Scenario frost-week` / `--scenario frost-week` | [the second dataset](#try-the-frost-week-dataset) |
+| `-Scenario frost-week` / `--scenario frost-week` | [the second dataset](#try-the-frost-week-dataset); or `SCENARIO=frost-week docker compose up -d --build --wait` |
 | `-Bi` / `--bi` | [the Superset report](#bi-report-in-apache-superset) |
 | `-Workbench` / `--workbench` | [SCO Workbench](https://github.com/intersystems-community/sco-workbench) at commit `552b3cc` on `http://localhost:3000/workbench?view=dashboard`, with `dashboards/monday-rush.json` |
-| `-Ipm` / `--ipm` | [loading as an IPM module](#ipm) (needs internet) |
+| `-Ipm` / `--ipm` | [loading as an IPM module](#ipm) |
 
-The installer first downloads the 17 contest CSV files (contest setup repository, commit
-`90f15b9`) into `data/dataset/` and checks each against `scripts/dataset.sha256`. Offline: put them
-in a folder and set `DATASET_DIR` to it. Allow 8 minutes; the first run also pulls the images.
-It ends like this:
+The checks keep a copy of the CSV files in `data/dataset/`. A script run takes 3 to 4 minutes and
+ends with `VERIFY PASSED` and the counts of the checks.
 
-```
-VERIFY PASSED: 17 tables, health, 7 cubes, 16 parts, 77 dashboard checks, 74 readiness checks, 6 analytics checks, 7 WhatsApp checks
-[ 330s] Install finished in 330 s; checks passed
-       The Monday page: http://localhost:52773/monday-rush/
-```
-
-Open the page (keep the last slash) and sign in as `superuser` / `SYS`. The SCO portal is at
-`http://localhost:52773/csp/sys/UtilHome.csp`. The login is for local development only, and
-`webgateway/CSP.ini` carries the default gateway password from InterSystems' setup example. Keep
-this stack off networks you do not trust.
-
-**sudo.** Not needed. On Linux the installer runs `chmod` on `external` and `webgateway` for the
-database user (uid 51773). If they were created as root, it prints the `sudo chown` to run.
+The SCO portal is at `http://localhost:52773/csp/sys/UtilHome.csp`. The login is for local development
+only. Keep this stack off networks you do not trust. No `sudo` needed.
 **Apple Silicon:** only amd64 tested.
 
-**Stop and reset.** `docker compose --profile workbench --profile bi stop` keeps the data; `down -v`
-removes containers and volumes. For a full reset also delete `external` and `webgateway/durable` (on Linux:
-`docker run --rm -v "$PWD:/w" python:3.12-alpine rm -rf /w/external /w/webgateway/durable`). For a
-second copy set `COMPOSE_PROJECT_NAME` first.
+**Stop and reset.** `docker compose --profile workbench --profile bi stop` keeps the data;
+`docker compose down -v` returns to the data in the image. For a second copy set
+`COMPOSE_PROJECT_NAME`. `docker build -t monday-rush . && docker run -d -p 52773:52773 -e EMBED_FEEDS=1 monday-rush`
+needs only one container ([DEMO.md](docs/DEMO.md#one-container)).
 
 ## The four tasks
 
@@ -158,8 +153,8 @@ written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py):
 (Mistletoe Imports) with 12 purchase orders and shipments, 9 lots of PART001, PART004 and PART008,
 and 8 sales orders, all late. Details in [data/DATA.md](data/DATA.md).
 
-Install with `-Scenario frost-week` or `--scenario frost-week` (an existing install is reloaded;
-run without the option to go back). `verify` then compares against the merged files in
+Install with `-Scenario frost-week` or `--scenario frost-week` (the image is rebuilt;
+run without it to go back). `verify` then compares against the merged files in
 `external/scenario_data`. At `asOf` 2026-12-11 Mistletoe Imports tops the supplier table (70.0% late), PART004 gets another
 next lot (`8ba2e63d`), the top reorder drops to 10,386 Chocolate Santas, Harvest Hollow becomes the
 first supplier call, and 7,490 baskets can be packed. Before and after:
@@ -241,7 +236,7 @@ outside this repository. `python -m unittest` in `tools/weather-feed` runs 5 fee
 |---|---|
 | Implement an InterSystems Community Idea | [DPI-I-882](https://ideas.intersystems.com/ideas/DPI-I-882): `src/MondayRush/WhatsApp`, used by `MondayRush.WhatsApp*` |
 | IPM Package Deployment | `module.xml`; `scripts\install.ps1 -Ipm` or `bash scripts/install.sh --ipm`; `zpm "list"` ([IPM](#ipm)) |
-| Docker Container Usage | `docker-compose.yml`: SCO, web gateway, `weather-feed`, `whatsapp-mock`, optional Superset |
+| Docker Container Usage | `Dockerfile` and `docker-compose.yml`: one SCO image with the app inside, `weather-feed`, `whatsapp-mock`, optional Workbench and Superset |
 | Business Intelligence Visualization | Superset report in `dashboards/bi` over `MondayRush.BiViews` ([screenshot](docs/img/bi-report.png)) |
 | Embedded Python | `MedianDays` in `MondayRush.PlanData`, used by `/readiness` and `/actions` |
 | Build Your Own Dataset | `data/scenarios/frost-week` from `scripts/make-scenario-dataset.py`; also synthetic weather |

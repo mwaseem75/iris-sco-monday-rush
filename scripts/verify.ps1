@@ -1,5 +1,6 @@
 # compare the running stack with the contest CSV files (data\dataset or DATASET_DIR), exit 0 = all good
 . "$PSScriptRoot\common.ps1"
+Initialize-DataDir
 
 $AsOf = '2026-12-11'
 $MinDays = 21

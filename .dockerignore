@@ -1,0 +1,14 @@
+# send only what the image build copies
+*
+!docker
+!src
+!tests
+!web
+!kpi
+!scripts/common.sh
+!scripts/dataset.sha256
+!scripts/weather-object.json
+!data/weather-replay.csv
+!data/scenarios
+!tools/weather-feed/feed.py
+!tools/whatsapp-mock/mock.py

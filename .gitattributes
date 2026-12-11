@@ -1,7 +1,6 @@
-# shell scripts and gateway config are read inside Linux
+# shell scripts are read inside Linux
 *.sh text eol=lf
 *.py text eol=lf
-webgateway/CSP.* text eol=lf
 scripts/dataset.sha256 text eol=lf
 # the weather file is checked byte for byte against the generator
 data/weather-replay.csv -text
