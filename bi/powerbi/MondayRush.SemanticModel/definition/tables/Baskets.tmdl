@@ -1,0 +1,95 @@
+table Baskets
+	lineageTag: 0bbbae7c-05fd-57a3-8db9-924f9621ffa4
+
+	/// Baskets in the plan.
+	measure 'Planned baskets' = SUM(Baskets[planned])
+		formatString: #,0
+		displayFolder: Readiness
+		lineageTag: c8098823-efac-5353-a5df-7ff523350b33
+
+	/// Baskets that can be packed with the parts on hand and on the way.
+	measure 'Can be packed' = SUM(Baskets[buildable])
+		formatString: #,0
+		displayFolder: Readiness
+		lineageTag: 895e6f27-3096-555d-8ef5-ade7700e3336
+
+	/// Share of the planned baskets that can be packed.
+	measure 'Readiness %' = DIVIDE([Can be packed], [Planned baskets])
+		formatString: 0.0%
+		displayFolder: Readiness
+		lineageTag: 6ec957f2-1f0a-5091-9c9f-a34d0b2f6602
+
+	/// Revenue of the baskets that cannot be packed.
+	measure 'Basket revenue at risk' = SUM(Baskets[revenueAtRisk])
+		formatString: \$#,0
+		displayFolder: Risk
+		lineageTag: 0ace8bb0-433d-5530-b9a7-5a3b49983181
+
+	column productId
+		dataType: string
+		lineageTag: 61dc377e-854b-5a27-80de-3f37bccb427f
+		summarizeBy: none
+		sourceColumn: productId
+
+	column basketName
+		dataType: string
+		lineageTag: ea0a0237-69e0-5eb1-9438-dcaf2a64a902
+		summarizeBy: none
+		sourceColumn: basketName
+
+	column planned
+		dataType: double
+		formatString: #,0
+		lineageTag: ef9c235a-4d18-54f7-a379-9a7462a21aa0
+		summarizeBy: none
+		sourceColumn: planned
+
+	column buildable
+		dataType: double
+		formatString: #,0
+		lineageTag: 70597245-2819-5b49-8e0d-dce5b39b3deb
+		summarizeBy: none
+		sourceColumn: buildable
+
+	column shortfall
+		dataType: double
+		formatString: #,0
+		lineageTag: db138354-f938-5797-8248-479fd771f4a1
+		summarizeBy: none
+		sourceColumn: shortfall
+
+	column buildablePct
+		dataType: double
+		formatString: 0.0
+		lineageTag: 4c4cb4b3-3f06-5fe0-b439-670931fa4d32
+		summarizeBy: none
+		sourceColumn: buildablePct
+
+	column revenueAtRisk
+		dataType: double
+		formatString: \$#,0.00
+		lineageTag: 83a502a1-660d-566c-89b7-2ede11ce517d
+		summarizeBy: none
+		sourceColumn: revenueAtRisk
+
+	column limitingParts
+		dataType: string
+		lineageTag: 97e92732-597c-56c5-9111-95e53d36da7c
+		summarizeBy: none
+		sourceColumn: limitingParts
+
+	column firstShortfallPart
+		dataType: string
+		lineageTag: 6eafb829-103e-52a2-b80b-9198d8d63e5c
+		summarizeBy: none
+		sourceColumn: firstShortfallPart
+
+	partition Baskets = m
+		mode: import
+		source =
+			let
+				Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
+				Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
+				Data = Schema{[Name = "BiBasketReadiness", Kind = "View"]}[Data]
+			in
+				Data

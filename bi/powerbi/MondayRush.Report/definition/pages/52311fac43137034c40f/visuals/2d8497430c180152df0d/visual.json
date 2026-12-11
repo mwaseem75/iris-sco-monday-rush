@@ -1,0 +1,134 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "2d8497430c180152df0d",
+  "position": {
+    "x": 20,
+    "y": 465,
+    "z": 8000,
+    "width": 1240,
+    "height": 245,
+    "tabOrder": 8000
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Actions"
+                    }
+                  },
+                  "Property": "actionRank"
+                }
+              },
+              "queryRef": "Actions.actionRank",
+              "nativeQueryRef": "actionRank"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Actions"
+                    }
+                  },
+                  "Property": "severity"
+                }
+              },
+              "queryRef": "Actions.severity",
+              "nativeQueryRef": "severity"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Actions"
+                    }
+                  },
+                  "Property": "action"
+                }
+              },
+              "queryRef": "Actions.action",
+              "nativeQueryRef": "action"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Actions"
+                    }
+                  },
+                  "Property": "revenueAtStake"
+                }
+              },
+              "queryRef": "Actions.revenueAtStake",
+              "nativeQueryRef": "revenueAtStake"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Actions"
+                    }
+                  },
+                  "Property": "decision"
+                }
+              },
+              "queryRef": "Actions.decision",
+              "nativeQueryRef": "decision"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "Actions"
+                  }
+                },
+                "Property": "actionRank"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ],
+        "isDefaultSort": false
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'What to do first'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

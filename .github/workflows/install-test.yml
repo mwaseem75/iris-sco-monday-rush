@@ -29,6 +29,17 @@ jobs:
           docker images || true
           docker compose logs --no-color --tail 100 sco || true
 
+      # the IPM client is in the image. Load the module from a copy inside the container, run its
+      # setup step, and check that the page still answers; verify below then runs on that state.
+      # (A registry install, zpm "install monday-rush", works only after the listing is published.)
+      - name: Load the app as an IPM module
+        run: bash scripts/ipm-load.sh
+
+      - name: Python tests (lead_times and the frost-week files)
+        run: |
+          python -m unittest discover -s python/tests
+          python -m unittest discover -s tests
+
       - name: Verify
         run: bash scripts/verify.sh
 

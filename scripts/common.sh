@@ -188,9 +188,14 @@ copy_ipm_module() {
     cp "$ROOT/module.xml" "$ROOT/external/ipm/"
     cp "$ROOT"/src/MondayRush/*.cls "$ROOT/external/ipm/src/MondayRush/"
     cp -r "$ROOT/src/MondayRush/WhatsApp" "$ROOT/external/ipm/src/MondayRush/"
+    mkdir -p "$ROOT/external/ipm/python"
+    cp -r "$ROOT/python/mondayrush" "$ROOT/external/ipm/python/"
+    find "$ROOT/external/ipm/python" -name __pycache__ -type d -prune -exec rm -rf {} +
     cp -r "$ROOT/web" "$ROOT/kpi" "$ROOT/external/ipm/"
+    mkdir -p "$ROOT/external/ipm/docs"
+    cp "$ROOT/docs/openapi.yaml" "$ROOT/external/ipm/docs/"
     chmod -R a+rX "$ROOT/external/ipm"
-    compose exec -T -u root sco rm -rf /external/ipm
+    MSYS_NO_PATHCONV=1 compose exec -T -u root sco rm -rf /external/ipm
     compose cp "$ROOT/external/ipm" sco:/external/ipm
 }
 
@@ -214,11 +219,20 @@ prepare_data_dir() {
 copy_app_source() {
     rm -rf "$ROOT/external/app"
     mkdir -p "$ROOT/external/app/src" "$ROOT/external/app/tests" "$ROOT/external/app/web"
-    cp "$ROOT"/web/* "$ROOT/external/app/web/"
+    cp -r "$ROOT"/web/* "$ROOT/external/app/web/"
+    cp "$ROOT/docs/openapi.yaml" "$ROOT/external/app/web/openapi.yaml"
     cp "$ROOT"/src/MondayRush/*.cls "$ROOT/external/app/src/"
     cp -r "$ROOT/src/MondayRush/WhatsApp" "$ROOT/external/app/src/"
     cp "$ROOT"/tests/*.cls "$ROOT/external/app/tests/"
     chmod -R a+rX "$ROOT/external/app"
-    compose exec -T -u root sco rm -rf /external/app/src /external/app/tests /external/app/web
-    compose cp "$ROOT/external/app/." sco:/external/app
+    MSYS_NO_PATHCONV=1 compose exec -T -u root sco rm -rf /external/app/src /external/app/tests /external/app/web
+    # Git Bash drops a trailing "/." from a path it converts, which would copy the folder into itself
+    local from=$ROOT/external/app
+    if command -v cygpath >/dev/null 2>&1; then from=$(cygpath -m "$from"); fi
+    compose cp "$from/." sco:/external/app
+    # the Embedded Python module sits in IRIS's Python folder, not with the classes
+    MSYS_NO_PATHCONV=1 compose exec -T -u root sco rm -rf /usr/irissys/mgr/python/mondayrush
+    compose cp "$ROOT/python/mondayrush" sco:/usr/irissys/mgr/python/
+    # docker cp makes root the owner; IPM (which runs as the database user) must be able to replace the files
+    MSYS_NO_PATHCONV=1 compose exec -T -u root sco chown -R irisowner:irisowner /usr/irissys/mgr/python/mondayrush /external/app
 }

@@ -93,6 +93,13 @@ ClassMethod Suppliers(pModel As %DynamicObject, ByRef pOverdue, pMode As %String
         do item.%Set("expectedDelayDaysExact", supplier.expectedDaysExact, "number")
         do item.%Set("expectedDelayDays", supplier.delayDays, "number")
         do item.%Set("medianOrderToDeliveryDays", supplier.leadDays)
+        // how late the supplier is when it is late (python/mondayrush/lead_times.py)
+        set lead = supplier.%Get("lead")
+        if lead '= "" {
+            for field = "lateDeliveries", "medianDaysLate", "p90DaysLate", "spreadDaysLate", "reliability", "explanation" {
+                do item.%Set(field, lead.%Get(field), lead.%GetTypeOf(field))
+            }
+        }
         // what the plan in this mode really adds to this supplier's dates
         do item.%Set("delayUsedDays", $select(pMode = "promised": 0, 1: supplier.delayDays), "number")
         set $listbuild(count, lost) = $get(pOverdue(id), $listbuild(0, 0))

@@ -1,0 +1,196 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "d1daad4932349b09b2d4",
+  "position": {
+    "x": 300,
+    "y": 185,
+    "z": 6000,
+    "width": 960,
+    "height": 520,
+    "tabOrder": 6000
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Lots"
+                    }
+                  },
+                  "Property": "productName"
+                }
+              },
+              "queryRef": "Lots.productName",
+              "nativeQueryRef": "productName"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Lots"
+                    }
+                  },
+                  "Property": "lotId"
+                }
+              },
+              "queryRef": "Lots.lotId",
+              "nativeQueryRef": "lotId"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Lots"
+                    }
+                  },
+                  "Property": "locationId"
+                }
+              },
+              "queryRef": "Lots.locationId",
+              "nativeQueryRef": "locationId"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Lots"
+                    }
+                  },
+                  "Property": "quantity"
+                }
+              },
+              "queryRef": "Lots.quantity",
+              "nativeQueryRef": "quantity"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Lots"
+                    }
+                  },
+                  "Property": "expirationDate"
+                }
+              },
+              "queryRef": "Lots.expirationDate",
+              "nativeQueryRef": "expirationDate"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Lots"
+                    }
+                  },
+                  "Property": "daysToExpiry"
+                }
+              },
+              "queryRef": "Lots.daysToExpiry",
+              "nativeQueryRef": "daysToExpiry"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Lots"
+                    }
+                  },
+                  "Property": "status"
+                }
+              },
+              "queryRef": "Lots.status",
+              "nativeQueryRef": "status"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "Lots"
+                  }
+                },
+                "Property": "daysToExpiry"
+              }
+            },
+            "direction": "Ascending"
+          }
+        ],
+        "isDefaultSort": false
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Lots, fewest days left first'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true,
+    "objects": {
+      "values": [
+        {
+          "properties": {
+            "backColor": {
+              "solid": {
+                "color": {
+                  "expr": {
+                    "Measure": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Entity": "Lots"
+                        }
+                      },
+                      "Property": "Status colour"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "selector": {
+            "data": [
+              {
+                "dataViewWildcard": {
+                  "matchingOption": 1
+                }
+              }
+            ],
+            "metadata": "Lots.daysToExpiry"
+          }
+        }
+      ]
+    }
+  }
+}

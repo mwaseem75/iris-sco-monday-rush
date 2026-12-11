@@ -4,7 +4,7 @@
 # add -Workbench to build and start the SCO Workbench as well (needs the network, a few minutes)
 #     -Bi to add the Superset report
 #     -Scenario frost-week to load that folder of data\scenarios on top of the contest data
-#     -Ipm to load the app as an IPM module (downloads the IPM client)
+#     -Ipm to also load the app as an IPM module (the IPM client is in the image)
 param([switch]$Workbench, [switch]$Bi, [switch]$Ipm, [string]$Scenario = '')
 . "$PSScriptRoot\common.ps1"
 
@@ -12,7 +12,6 @@ param([switch]$Workbench, [switch]$Bi, [switch]$Ipm, [string]$Scenario = '')
 if ($Scenario -and -not (Test-Path -PathType Container "$Root\data\scenarios\$Scenario")) {
     throw "No scenario folder data\scenarios\$Scenario"
 }
-$IpmVersion = '0.10.11'
 
 $timer = [Diagnostics.Stopwatch]::StartNew()
 function Write-Step { param([string]$Text) Write-Host ("[{0,4:N0}s] {1}" -f $timer.Elapsed.TotalSeconds, $Text) }
@@ -74,29 +73,9 @@ Write-Step 'Building the image and starting the containers (the first build take
 Invoke-Compose @('up', '-d', '--build', '--wait')
 
 if ($Ipm) {
-    Write-Step "Installing the IPM client $IpmVersion (from pm.community.intersystems.com)"
-    if ((Invoke-Iris -Lines 'write !,"IPM=",##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main"),!') -notmatch 'IPM=1') {
-        # the image keeps a routine mapping from a package manager it no longer has. with it in
-        # place the client installer fails with "'Name' key value of 'zpm' was not found"
-        Invoke-IrisStep 'Old IPM routine mapping' -Namespace '%SYS' @('set sc=$select(##class(Config.MapRoutines).Exists("SC","%IPM.*"):##class(Config.MapRoutines).Delete("SC","%IPM.*"),1:1)') | Out-Null
-        # the documented installer, with a fixed version in place of "latest"
-        try { Invoke-IrisStep 'IPM client' @(
-            'set r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config"'
-            "set sc=r.Get(`"/packages/zpm/$IpmVersion/installer`")"
-            'if $system.Status.IsOK(sc) set sc=$select(r.HttpResponse.StatusCode=200:$system.OBJ.LoadStream(r.HttpResponse.Data,"c"),1:$system.Status.Error(5001,"HTTP "_r.HttpResponse.StatusCode))'
-        ) | Out-Null }
-        catch { throw 'The IPM client did not install (see the lines above). Install again without -Ipm.' }
-    }
-    Write-Step 'Loading the app with IPM'
-    Copy-IpmModule
-    $loaded = Invoke-Iris -Lines 'zpm "load /external/ipm"', 'write !,"MODULE=",##class(%IPM.Storage.Module).NameExists("monday-rush"),!'
-    if ($loaded -notmatch 'Activate SUCCESS' -or $loaded -match 'ERROR!') {
-        Write-Host $loaded
-        throw 'IPM did not load the module'
-    }
-    Write-Host (Invoke-Iris -Lines 'zpm "list"')
-    Write-Step 'Setting up what the module loaded (cubes take most of a minute)'
-    Invoke-IrisStep 'Module setup' @('set sc=##class(MondayRush.Package).Install($system.Util.ManagerDirectory()_"monday-rush/")') | Out-Null
+    Write-Step 'Loading the app as an IPM module'
+    & "$PSScriptRoot\ipm-load.ps1"
+    if ($LASTEXITCODE -ne 0) { throw 'The IPM load failed' }
 }
 
 if ($Workbench) {

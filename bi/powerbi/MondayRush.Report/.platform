@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Report",
+    "displayName": "MondayRush"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "9c9cf0b3-7938-5df6-bbe8-37082215c886"
+  }
+}

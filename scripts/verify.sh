@@ -4,11 +4,12 @@
 prepare_data_dir
 
 PYTHON=$(find_python)
+OPENAPI_FILE=$(cygpath -m "$ROOT/docs/openapi.yaml" 2>/dev/null || echo "$ROOT/docs/openapi.yaml")
 status=0
 if [ -n "$ACTIVE_SCENARIO" ]; then echo "Scenario $ACTIVE_SCENARIO: comparing with the merged files in $DATA_DIR"; fi
 
 # relative paths work for both Windows and Unix builds of Python
-MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" MR_PLAN_LIMIT="${MR_PLAN_LIMIT:-5}" \
+MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" MR_PLAN_LIMIT="${MR_PLAN_LIMIT:-5}" MR_OPENAPI="$OPENAPI_FILE" \
 "$PYTHON" -I - <<'PY' || status=1
 import base64
 import csv
@@ -1228,6 +1229,99 @@ print("%-58s %-52s %s" % ("Check", "Detail", "Result"))
 for check in view_checks:
     print("%-58s %-52s %s" % check)
 
+# The API description and the self-check page: the OpenAPI file must match what the app serves
+print("\n== API description, API page and self-check")
+api_checks = []
+
+
+def add_api_check(name, detail, ok):
+    api_checks.append((name, detail, verdict(ok)))
+
+
+def fetch(path, auth=True):
+    """(status, bytes) of a GET, without raising on 4xx"""
+    headers = {"Authorization": AUTH} if auth else {}
+    try:
+        with urllib.request.urlopen(urllib.request.Request(BASE + path, headers=headers), timeout=60) as reply:
+            return reply.status, reply.read()
+    except urllib.error.HTTPError as problem:
+        return problem.code, problem.read()
+
+
+try:
+    spec_text = open(os.environ["MR_OPENAPI"], encoding="utf-8").read()
+    # the paths and methods of the file, with the prefix each one is served under
+    from_file = set()
+    path = prefix = None
+    in_paths = False
+    for line in spec_text.splitlines():
+        if re.match(r"^\S", line):
+            in_paths = line.startswith("paths:")
+            continue
+        found = re.match(r"^  (/\S*):$", line)
+        if in_paths and found:
+            path, prefix = found.group(1), "/monday-rush"
+            continue
+        if in_paths and path:
+            server = re.match(r"^    - url: (\S+)$", line)
+            if server:
+                prefix = server.group(1)
+            method = re.match(r"^    (get|post|put|delete|patch):$", line)
+            if method:
+                from_file.add("%s %s%s" % (method.group(1).upper(), prefix, path))
+    routes = sql_rows("SELECT MondayRush.ApiRoutes() AS routes")[0]["routes"]
+    # the query service already turns a JSON text into a list
+    if isinstance(routes, str):
+        routes = json.loads(routes)
+    in_app = {re.sub(r":(\w+)", r"{\1}", r) for r in routes}
+    missing = sorted(in_app - from_file)
+    extra = sorted(from_file - in_app)
+    add_api_check("openapi.yaml lists every route of the app, and no other", "%d in the file, %d in the app%s%s" % (
+        len(from_file), len(in_app), (", missing " + ", ".join(missing)) if missing else "", (", not in the app " + ", ".join(extra)) if extra else ""),
+        bool(in_app) and not missing and not extra)
+
+    code, served = fetch("/monday-rush/openapi.yaml")
+    add_api_check("the app serves the same openapi.yaml", "HTTP %d, %d bytes" % (code, len(served)),
+                  code == 200 and served.replace(b"\r\n", b"\n") == spec_text.encode("utf-8").replace(b"\r\n", b"\n"))
+
+    code, page = fetch("/monday-rush/api-docs")
+    text = page.decode("utf-8", "replace")
+    asset_replies = [fetch("/monday-rush/web/swagger-ui/swagger-ui-bundle.js"), fetch("/monday-rush/web/swagger-ui/swagger-ui.css"), fetch("/monday-rush/web/api-docs.js")]
+    add_api_check("API page loads Swagger UI from the app, no outside address", "HTTP %d; bundle %d bytes" % (code, len(asset_replies[0][1])),
+                  code == 200 and "swagger-ui-bundle.js" in text and not re.search(r"(src|href)=\"https?://", text)
+                  and all(p[0] == 200 for p in asset_replies) and len(asset_replies[0][1]) > 1000000 and b"openapi.yaml" in asset_replies[2][1])
+
+    # the examples in the file are real answers: the first supplier's sentence must have the app's shape
+    report = call("/monday-rush/selfcheck.json")
+    self_checks = report["checks"]
+    add_api_check("selfcheck.json: 12 checks, all pass, in time", "%d checks, %s s" % (len(self_checks), report["seconds"]),
+                  len(self_checks) == 12 and report["status"] == "pass" and report["failed"] == 0 and report["seconds"] < 5
+                  and all(c["detail"] for c in self_checks))
+    code, selfpage = fetch("/monday-rush/selfcheck")
+    add_api_check("selfcheck page is served and reads selfcheck.json", "HTTP %d" % code, code == 200 and b"selfcheck.js" in selfpage)
+    code, home = fetch("/monday-rush/")
+    add_api_check("main page footer links to API docs and self-check", "HTTP %d" % code,
+                  code == 200 and b'href="api-docs"' in home and b'href="selfcheck"' in home and b'href="openapi.yaml"' in home)
+
+    # lead_times: every supplier has a score from 0 to 100, and the late count agrees with the SQL view
+    plan_now = call("/monday-rush/readiness")["suppliers"]
+    by_id = {r["supplierId"]: r for r in sql_rows("SELECT supplierId, deliveredLate, reliabilityScore, p90DaysLate, explanation FROM MondayRush.BiSupplierSummary")}
+    good = bool(plan_now)
+    for sup in plan_now:
+        row = by_id.get(sup["supplierId"])
+        good = good and row is not None and sup["lateDeliveries"] == row["deliveredLate"] and sup["explanation"] == row["explanation"] \
+            and (sup["reliability"] is None or 0 <= sup["reliability"] <= 100) and int(row["reliabilityScore"]) == int(sup["reliability"] or 0)
+    add_api_check("lead_times: score 0 to 100 and sentence per supplier, same as the SQL view", "%d suppliers" % len(plan_now), good)
+    call_actions = [a for a in call("/monday-rush/actions")["actions"] if a["type"] == "LATE_SHIPMENT"]
+    add_api_check("call-supplier actions carry the lead_times sentence", "%d actions" % len(call_actions),
+                  all("plan on" in a["why"] or "was on time" in a["why"] for a in call_actions))
+except Exception as problem:
+    add_api_check("API description and self-check", str(problem)[:60], False)
+
+print("%-70s %-44s %s" % ("Check", "Detail", "Result"))
+for check in api_checks:
+    print("%-70s %-44s %s" % check)
+
 # WhatsApp, through the stand-in: Sam types, the webhook answers, the issue changes
 MOCK = os.environ["MR_MOCK_URL"]
 wa_checks = []
@@ -1350,8 +1444,8 @@ for check in wa_checks:
 if failures:
     print("\nVERIFY FAILED: %d check(s)" % failures)
     sys.exit(1)
-print("\nVERIFY PASSED: %d tables, health, %d cubes, %d parts, %d dashboard checks, %d readiness checks, %d analytics checks, %d Power BI view checks, %d WhatsApp checks"
-      % (len(expected), len(cubes), len(parts), len(checks), len(plan_checks), len(bi_checks), len(view_checks), len(wa_checks)))
+print("\nVERIFY PASSED: %d tables, health, %d cubes, %d parts, %d dashboard checks, %d readiness checks, %d analytics checks, %d Power BI view checks, %d API and self-check checks, %d WhatsApp checks"
+      % (len(expected), len(cubes), len(parts), len(checks), len(plan_checks), len(bi_checks), len(view_checks), len(api_checks), len(wa_checks)))
 PY
 
 exit "$status"

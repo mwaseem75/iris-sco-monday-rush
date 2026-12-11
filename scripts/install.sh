@@ -7,7 +7,7 @@
 
 #     --bi to add the Superset report
 #     --scenario frost-week to load that folder of data/scenarios on top of the contest data
-#     --ipm to load the app as an IPM module (downloads the IPM client)
+#     --ipm to also load the app as an IPM module (the IPM client is in the image)
 usage() { echo "usage: bash scripts/install.sh [--workbench] [--bi] [--ipm] [--scenario <name>]" >&2; exit 2; }
 workbench=0 bi=0 ipm=0 scenario=""
 while [ $# -gt 0 ]; do
@@ -25,7 +25,6 @@ if [ -n "$scenario" ] && [ ! -d "$ROOT/data/scenarios/$scenario" ]; then
     echo "No scenario folder data/scenarios/$scenario" >&2
     exit 2
 fi
-IPM_VERSION=0.10.11
 
 # check now, not after a long load
 find_python >/dev/null
@@ -75,31 +74,8 @@ step "Building the image and starting the containers (the first build takes a fe
 compose up -d --build --wait
 
 if [ "$ipm" = 1 ]; then
-    step "Installing the IPM client $IPM_VERSION (from pm.community.intersystems.com)"
-    if ! iris_run SC 'write !,"IPM=",##class(%Dictionary.CompiledClass).%ExistsId("%IPM.Main"),!' | grep -q 'IPM=1'; then
-        # the image keeps a routine mapping from a package manager it no longer has. with it in
-        # place the client installer fails with "'Name' key value of 'zpm' was not found"
-        iris_step "Old IPM routine mapping" '%SYS' 'set sc=$select(##class(Config.MapRoutines).Exists("SC","%IPM.*"):##class(Config.MapRoutines).Delete("SC","%IPM.*"),1:1)' >/dev/null
-        # the documented installer, with a fixed version in place of "latest"
-        iris_step "IPM client" SC \
-            'set r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config"' \
-            "set sc=r.Get(\"/packages/zpm/$IPM_VERSION/installer\")" \
-            'if $system.Status.IsOK(sc) set sc=$select(r.HttpResponse.StatusCode=200:$system.OBJ.LoadStream(r.HttpResponse.Data,"c"),1:$system.Status.Error(5001,"HTTP "_r.HttpResponse.StatusCode))' >/dev/null || {
-            echo 'The IPM client did not install (see the lines above). Install again without --ipm.' >&2
-            exit 1
-        }
-    fi
-    step "Loading the app with IPM"
-    copy_ipm_module
-    loaded=$(iris_run SC 'zpm "load /external/ipm"' 'write !,"MODULE=",##class(%IPM.Storage.Module).NameExists("monday-rush"),!')
-    if ! grep -q 'Activate SUCCESS' <<<"$loaded" || grep -q 'ERROR!' <<<"$loaded"; then
-        printf '%s\n' "$loaded" >&2
-        echo "IPM did not load the module" >&2
-        exit 1
-    fi
-    iris_run SC 'zpm "list"'
-    step "Setting up what the module loaded (cubes take most of a minute)"
-    iris_step "Module setup" SC 'set sc=##class(MondayRush.Package).Install($system.Util.ManagerDirectory()_"monday-rush/")' >/dev/null
+    step "Loading the app as an IPM module"
+    bash "$ROOT/scripts/ipm-load.sh"
 fi
 
 if [ "$workbench" = 1 ]; then

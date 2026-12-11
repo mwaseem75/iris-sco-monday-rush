@@ -1,0 +1,162 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "49f9623e310c73c24ed5",
+  "position": {
+    "x": 600,
+    "y": 185,
+    "z": 7000,
+    "width": 660,
+    "height": 270,
+    "tabOrder": 7000
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Baskets"
+                    }
+                  },
+                  "Property": "basketName"
+                }
+              },
+              "queryRef": "Baskets.basketName",
+              "nativeQueryRef": "basketName"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Baskets"
+                    }
+                  },
+                  "Property": "planned"
+                }
+              },
+              "queryRef": "Baskets.planned",
+              "nativeQueryRef": "planned"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Baskets"
+                    }
+                  },
+                  "Property": "buildable"
+                }
+              },
+              "queryRef": "Baskets.buildable",
+              "nativeQueryRef": "buildable"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Baskets"
+                    }
+                  },
+                  "Property": "shortfall"
+                }
+              },
+              "queryRef": "Baskets.shortfall",
+              "nativeQueryRef": "shortfall"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Baskets"
+                    }
+                  },
+                  "Property": "buildablePct"
+                }
+              },
+              "queryRef": "Baskets.buildablePct",
+              "nativeQueryRef": "buildablePct"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Baskets"
+                    }
+                  },
+                  "Property": "revenueAtRisk"
+                }
+              },
+              "queryRef": "Baskets.revenueAtRisk",
+              "nativeQueryRef": "revenueAtRisk"
+            },
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "Baskets"
+                    }
+                  },
+                  "Property": "firstShortfallPart"
+                }
+              },
+              "queryRef": "Baskets.firstShortfallPart",
+              "nativeQueryRef": "firstShortfallPart"
+            }
+          ]
+        }
+      },
+      "sortDefinition": {
+        "sort": [
+          {
+            "field": {
+              "Column": {
+                "Expression": {
+                  "SourceRef": {
+                    "Entity": "Baskets"
+                  }
+                },
+                "Property": "revenueAtRisk"
+              }
+            },
+            "direction": "Descending"
+          }
+        ],
+        "isDefaultSort": false
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Baskets, largest revenue at risk first'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

@@ -16,7 +16,7 @@ fetch() {
     curl -sS -m 120 -u "$SCO_USER:$SCO_PASSWORD" -o "$work/body" -w '%{http_code} %{content_type}' "$BASE_URL/monday-rush/$1"
 }
 
-for entry in "|text/html|Monday Rush" "web/app.css|text/css|prefers-color-scheme" "web/app.js|javascript|kpis/summary"; do
+for entry in "|text/html|Monday Rush" "web/app.css|text/css|prefers-color-scheme" "web/app.js|javascript|kpis/summary" "web/selfcheck.js|javascript|selfcheck.json" "selfcheck|text/html|selfcheck.js" "api-docs|text/html|swagger-ui-bundle.js" "web/api-docs.js|javascript|openapi.yaml" "web/swagger-ui/swagger-ui-bundle.js|javascript|SwaggerUIBundle" "web/swagger-ui/swagger-ui.css|text/css|swagger-ui" "openapi.yaml|yaml|openapi: 3.0"; do
     IFS='|' read -r path kind text <<<"$entry"
     answer=$(fetch "$path" || true)
     if [[ $answer == "200 "*"$kind"* ]] && grep -q "$text" "$work/body"; then ok=0; else ok=1; fi
@@ -64,7 +64,8 @@ check() {
 }
 
 check settings "asOf minDays mode"
-check readiness "asOf minDays mode totals.buildablePct totals.buildableBaskets totals.plannedBaskets totals.shortfallBaskets totals.revenueAtRisk supplierLatenessEffect.difference baskets[].name baskets[].planned baskets[].buildable baskets[].buildablePct baskets[].revenueAtRisk baskets[].limitingParts suppliers[].supplierId suppliers[].delayUsedDays suppliers[].overdueShipments suppliers[].revenueLostIfNeverArrive parts[].part parts[].name parts[].humidityRisk"
+check selfcheck.json "status passed failed seconds limitSeconds checks[].name checks[].result checks[].detail"
+check readiness "asOf minDays mode totals.buildablePct totals.buildableBaskets totals.plannedBaskets totals.shortfallBaskets totals.revenueAtRisk supplierLatenessEffect.difference baskets[].name baskets[].planned baskets[].buildable baskets[].buildablePct baskets[].revenueAtRisk baskets[].limitingParts suppliers[].supplierId suppliers[].delayUsedDays suppliers[].reliability suppliers[].p90DaysLate suppliers[].explanation suppliers[].overdueShipments suppliers[].revenueLostIfNeverArrive parts[].part parts[].name parts[].humidityRisk"
 check kpis/summary "minDays lateSalesOrders.count lateSalesOrders.pct lateSalesOrders.totalOrders lateSalesOrders.deliveredLate lateSalesOrders.openOverdue expiry.expiring.pct expiry.expired.pct expiry.expired.quantity suppliers.list[].supplierId suppliers.list[].onTimeVsRequested.pct suppliers.list[].lateVsRequested.pct suppliers.list[].lateVsCommitted.pct revenue.byProduct[].name revenue.byProduct[].revenue revenue.byProduct[].pctOfLargest kpiStatus[].label kpiStatus[].pct kpiStatus[].status kpiStatus[].watchingThreshold kpiStatus[].warningThreshold"
 check actions "decisionOrder hidden actions[].id actions[].title actions[].why actions[].severity actions[].suggestedOwner actions[].dueDate actions[].moneyAtStake actions[].decision.state"
 first_action=$("$PYTHON" -I -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["actions"][0]["id"])' "$work/body" | tr -d '\r')

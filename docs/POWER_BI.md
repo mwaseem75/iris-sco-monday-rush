@@ -20,6 +20,9 @@ Power BI Desktop runs on Windows only. Screenshots of each page are in `docs/img
    mode, so it keeps a snapshot of the data and opens without the stack. **Refresh** on the Home
    tab reads the stack again.
 
+The project files live in `bi/powerbi`. Open `bi\powerbi\MondayRush.pbip` in Power BI Desktop, choose
+**Refresh**, and enter the database login when asked; `bi/powerbi/README.md` has the steps.
+
 ## Connection settings
 
 | Setting | Value |

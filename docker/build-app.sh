@@ -7,6 +7,7 @@ cd /opt/monday-rush
 BASE=http://localhost:52773
 AUTH=superuser:SYS
 ASOF=${ASOF:-2026-12-11}
+IPM_VERSION=${IPM_VERSION:-0.10.11}
 SECONDS=0
 say() { printf '[build %4ss] %s\n' "$SECONDS" "$1"; }
 
@@ -39,6 +40,25 @@ for _ in $(seq 1 60); do
 done
 rest -o /dev/null "$BASE/api/SC/scdata/v1/backend-version"
 
+say "Installing the IPM client $IPM_VERSION"
+# SCO's image keeps a routine mapping from an IPM it no longer has; with it in place the client
+# installer stops with "'Name' key value of 'zpm' was not found". Then the documented installer
+# from the community registry, with a fixed version instead of "latest"
+isc %SYS 'set sc=$select(##class(Config.MapRoutines).Exists("SC","%IPM.*"):##class(Config.MapRoutines).Delete("SC","%IPM.*"),1:1)'
+# a subshell, so a failure here is a warning and not the end of the build
+if ( isc SC \
+    'set r=##class(%Net.HttpRequest).%New(),r.Server="pm.community.intersystems.com",r.SSLConfiguration="ISC.FeatureTracker.SSL.Config"' \
+    "set sc=r.Get(\"/packages/zpm/$IPM_VERSION/installer\")" \
+    'if $system.Status.IsOK(sc) set sc=$select(r.HttpResponse.StatusCode=200:$system.OBJ.LoadStream(r.HttpResponse.Data,"c"),1:$system.Status.Error(5001,"HTTP "_r.HttpResponse.StatusCode))' ) >/tmp/ipm-install.log 2>&1; then
+    # the community registry is off by default since IPM 0.9, and "zpm install monday-rush" needs it
+    printf '%s\n' 'zpm "repo -r -n registry -url https://pm.community.intersystems.com/ -user \"\" -pass \"\""' halt | iris session IRIS -U SC >/tmp/ipm-repo.log 2>&1 || true
+    say "IPM client installed"
+else
+    # the app does not need IPM to run, so a registry that is down must not stop the install
+    echo "WARNING: the IPM client did not install, so zpm will not be in this image:" >&2
+    tail -5 /tmp/ipm-install.log >&2
+fi
+
 say "Loading the contest data"
 isc SC 'set sc=##class(SC.Core.Util.DataLoader).LoadData("/stage/")'
 isc SC 'set sc=##class(SC.Core.Util.DataLoader).LoadBOM("/stage/")'
@@ -52,8 +72,9 @@ isc SC "set ^MondayRush(\"install\",\"scenario\")=\"${SCENARIO:-}\",sc=1"
 say "Rebuilding the SCO cubes"
 for cube in ProductInventoryCube SalesOrderCube SalesOrderLineCube SalesShipmentCube SupplyShipmentCube; do
     for attempt in $(seq 1 12); do
-        if isc SC "set sc=##class(%DeepSee.Utils).%BuildCube(\"$cube\",0,0)" 2>/dev/null; then break; fi
-        [ "$attempt" -lt 12 ] || { echo "$cube was not built" >&2; exit 1; }
+        # a subshell, because isc ends the script on a failure, and the error text is kept for the last try
+        if ( isc SC "set sc=##class(%DeepSee.Utils).%BuildCube(\"$cube\",0,0)" ) 2>/tmp/cube-build.log; then break; fi
+        [ "$attempt" -lt 12 ] || { tail -20 /tmp/cube-build.log >&2; echo "$cube was not built" >&2; exit 1; }
         sleep 10
     done
 done

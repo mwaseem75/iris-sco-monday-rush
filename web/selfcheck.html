@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monday Rush self-check</title>
+  <base href="/monday-rush/">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="web/app.css">
+</head>
+<body>
+  <header>
+    <div class="title">
+      <h1>Self-check</h1>
+      <p id="summary">Running the checks&hellip;</p>
+    </div>
+  </header>
+  <main>
+    <section class="panel">
+      <table id="checks">
+        <thead><tr><th>Check</th><th>Result</th><th>What it found</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+  <footer>
+    <a href="./">Monday page</a> &middot; <a href="api-docs">API docs</a> &middot; <a href="selfcheck.json">selfcheck.json</a>
+  </footer>
+  <script src="web/selfcheck.js"></script>
+</body>
+</html>

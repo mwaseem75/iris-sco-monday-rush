@@ -231,6 +231,8 @@
         el('td', { class: 'num', 'data-label': 'On time' }, percent(supplier.onTimeVsRequested.pct)),
         el('td', { class: 'num', 'data-label': 'Late vs requested' }, percent(supplier.lateVsRequested.pct)),
         el('td', { class: 'num', 'data-label': 'Late vs committed' }, percent(supplier.lateVsCommitted.pct)),
+        el('td', { class: 'num', 'data-label': 'Reliability', title: row.explanation || '' }, row.reliability == null ? 'n/a' : String(row.reliability)),
+        el('td', { class: 'num', 'data-label': 'Bad week' }, row.p90DaysLate == null ? 'never late' : Math.round(row.p90DaysLate) + (Math.round(row.p90DaysLate) === 1 ? ' day' : ' days')),
         el('td', { class: 'num', 'data-label': 'Delay used' }, row.delayUsedDays + (row.delayUsedDays === 1 ? ' day' : ' days')),
         el('td', { class: 'num', 'data-label': 'Overdue' }, count(row.overdueShipments)),
         el('td', { class: 'num' + (row.revenueLostIfNeverArrive > 0 ? ' risk' : ''), 'data-label': 'Lost if never' }, money(row.revenueLostIfNeverArrive)));

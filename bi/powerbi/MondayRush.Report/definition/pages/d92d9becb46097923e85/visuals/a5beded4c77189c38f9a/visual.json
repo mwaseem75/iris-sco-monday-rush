@@ -1,0 +1,83 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "a5beded4c77189c38f9a",
+  "position": {
+    "x": 940,
+    "y": 385,
+    "z": 9000,
+    "width": 320,
+    "height": 320,
+    "tabOrder": 9000
+  },
+  "visual": {
+    "visualType": "clusteredColumnChart",
+    "query": {
+      "queryState": {
+        "Category": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "LateShipments"
+                    }
+                  },
+                  "Property": "daysLate"
+                }
+              },
+              "queryRef": "LateShipments.daysLate",
+              "nativeQueryRef": "daysLate"
+            }
+          ]
+        },
+        "Y": {
+          "projections": [
+            {
+              "field": {
+                "Aggregation": {
+                  "Expression": {
+                    "Column": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Entity": "LateShipments"
+                        }
+                      },
+                      "Property": "shipmentId"
+                    }
+                  },
+                  "Function": 5
+                }
+              },
+              "queryRef": "Count(LateShipments.shipmentId)",
+              "nativeQueryRef": "Count of shipmentId"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Shipments by days late'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "drillFilterOtherVisuals": true
+  }
+}

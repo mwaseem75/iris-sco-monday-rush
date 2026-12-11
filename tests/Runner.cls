@@ -5,7 +5,7 @@ Class MondayRush.Tests.Runner
 ClassMethod Run() As %Status
 {
     set total = 0, failed = 0
-    for suite = "LotRuleTest", "ExpiryBucketTest", "LateOrderTest", "PlanRulesTest", "MedianDaysTest", "PlanEngineTest", "PlanActionsTest", "WorkflowTest", "WeatherTest", "WhatsAppTest" {
+    for suite = "LotRuleTest", "ExpiryBucketTest", "LateOrderTest", "PlanRulesTest", "LeadTimesTest", "PlanEngineTest", "PlanActionsTest", "WorkflowTest", "WeatherTest", "WhatsAppTest" {
         set sc = ..RunOne("MondayRush.Tests."_suite, .total, .failed)
         quit:$$$ISERR(sc)
     }

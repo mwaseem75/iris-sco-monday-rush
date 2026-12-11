@@ -1,0 +1,4 @@
+relationship 4ebb4fc2-4aca-52de-83f7-e7d451352931
+	fromColumn: LateShipments.supplierId
+	toColumn: Suppliers.supplierId
+

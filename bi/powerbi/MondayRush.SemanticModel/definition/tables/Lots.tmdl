@@ -1,0 +1,86 @@
+table Lots
+	lineageTag: 11b8edba-6d41-5243-a6a6-feedd86b1568
+
+	/// Lots that expire inside the app's minimum-days limit (21 by default).
+	measure 'Lots expiring in 21 days' = CALCULATE(COUNTROWS(Lots), Lots[status] = "soon")
+		formatString: #,0
+		displayFolder: Expiry
+		lineageTag: 2a8f376e-6b01-53b3-bb48-fc4321419ecc
+
+	/// Lots already past their expiry date on the as-of day.
+	measure 'Expired lots' = CALCULATE(COUNTROWS(Lots), Lots[status] = "expired")
+		formatString: #,0
+		displayFolder: Expiry
+		lineageTag: b17c23b8-64ef-54ca-ad00-0a919281eb78
+
+	/// Units held in the lots that expire soon.
+	measure 'Units expiring in 21 days' = CALCULATE(SUM(Lots[quantity]), Lots[status] = "soon")
+		formatString: #,0
+		displayFolder: Expiry
+		lineageTag: fb95606f-8ee3-5db8-a7f4-5052f7a36cc3
+
+	/// Background colour for the days-left column, taken from the lot status.
+	measure 'Status colour' = SWITCH(SELECTEDVALUE(Lots[status]), "expired", "#E3B1A8", "soon", "#F2D9A6", "ok", "#CFE3D4", BLANK())
+		displayFolder: Expiry
+		lineageTag: c5e77585-069c-578a-8b0c-82fae4926ba9
+
+	column productId
+		dataType: string
+		lineageTag: c7f9499d-9562-5563-b818-bf80af0dc9de
+		summarizeBy: none
+		sourceColumn: productId
+
+	column productName
+		dataType: string
+		lineageTag: cfbc6dcf-c952-5f4a-b3df-72adf0d0862f
+		summarizeBy: none
+		sourceColumn: productName
+
+	column lotId
+		dataType: string
+		lineageTag: 406e3e28-4a1b-5a30-a039-6e6b09c292e7
+		summarizeBy: none
+		sourceColumn: lotId
+
+	column locationId
+		dataType: string
+		lineageTag: c1a8b507-3001-5ecc-8e48-fc931e270e22
+		summarizeBy: none
+		sourceColumn: locationId
+
+	column quantity
+		dataType: double
+		formatString: #,0
+		lineageTag: 3489af37-1ebf-5cfa-8d28-049d084f3858
+		summarizeBy: none
+		sourceColumn: quantity
+
+	column expirationDate
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: 4252ff8f-14e6-52d7-a7c0-574f2888a618
+		summarizeBy: none
+		sourceColumn: expirationDate
+
+	column daysToExpiry
+		dataType: int64
+		formatString: 0
+		lineageTag: a449f944-10ca-5931-8bb0-686de7ff447a
+		summarizeBy: none
+		sourceColumn: daysToExpiry
+
+	column status
+		dataType: string
+		lineageTag: a6562df3-85a2-5382-99af-da4da5248f26
+		summarizeBy: none
+		sourceColumn: status
+
+	partition Lots = m
+		mode: import
+		source =
+			let
+				Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
+				Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
+				Data = Schema{[Name = "BiLots", Kind = "View"]}[Data]
+			in
+				Data

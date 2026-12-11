@@ -436,6 +436,8 @@ ClassMethod AddPastEta(pModel As %DynamicObject, ByRef pSupply, ByRef pPlan, pAc
         set why = "The oldest is "_oldest_" days overdue. "_$select(
             lost > 0: "If none of them ever arrives, revenue at risk rises by $"_$fnumber(lost, ",", 2)_".",
             1: "The plan loses nothing even if none of them arrives.")
+        set lead = supplier.%Get("lead")
+        if lead '= "" set why = why_" "_lead.explanation
         do ..Add(pActions, "LATE_SHIPMENT", supplierId, lost, -oldest,
             count_" shipments from "_supplier.name_" are past their ETA, call them", why, evidence, "Buyer", asOfDay, links)
     }

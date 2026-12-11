@@ -1,0 +1,130 @@
+table Suppliers
+	lineageTag: 358a6cc8-a608-5726-bcf7-612b30c34ebf
+
+	/// Deliveries received from the selected suppliers.
+	measure Deliveries = SUM(Suppliers[delivered])
+		formatString: #,0
+		displayFolder: Delivery
+		lineageTag: cc1bd4d9-8a23-5d6a-b14c-7bf872053769
+
+	/// Deliveries that arrived after the requested date.
+	measure 'Late deliveries' = SUM(Suppliers[deliveredLate])
+		formatString: #,0
+		displayFolder: Delivery
+		lineageTag: d67acffd-a0a1-5f49-9a68-96d44d774e65
+
+	/// Share of deliveries that arrived late.
+	measure 'Late %' = DIVIDE([Late deliveries], [Deliveries])
+		formatString: 0.0%
+		displayFolder: Delivery
+		lineageTag: 6dfe1ade-edaa-5359-989f-db782204f3eb
+
+	/// Share of deliveries that arrived on or before the requested date.
+	measure 'On-time %' = DIVIDE([Deliveries] - [Late deliveries], [Deliveries])
+		formatString: 0.0%
+		displayFolder: Delivery
+		lineageTag: 0f273ab6-5a65-56fa-8bde-6a66c9937938
+
+	/// Revenue lost if the shipments that are overdue never arrive.
+	measure 'Revenue at risk' = SUM(Suppliers[revenueAtRisk])
+		formatString: \$#,0
+		displayFolder: Risk
+		lineageTag: ee19ee70-9d8f-5c13-b223-266bfbf2b4be
+
+	/// Average days late, counting only deliveries that arrived late.
+	measure 'Avg days late' = CALCULATE(AVERAGE(LateShipments[daysLate]), LateShipments[state] = "delivered late")
+		formatString: 0.00
+		displayFolder: Delivery
+		lineageTag: add4f127-0853-5201-b21a-42f3d5dcc1ee
+
+	column supplierId
+		dataType: string
+		lineageTag: 9a5801a3-5ad5-5198-9ab1-7a8c221b6687
+		summarizeBy: none
+		sourceColumn: supplierId
+
+	column supplierName
+		dataType: string
+		lineageTag: b44fa615-05d6-5993-b436-6faea97e6bdc
+		summarizeBy: none
+		sourceColumn: supplierName
+
+	column delivered
+		dataType: int64
+		formatString: #,0
+		lineageTag: 90cb72dd-808f-517f-9072-11a887a919c6
+		summarizeBy: none
+		sourceColumn: delivered
+
+	column deliveredLate
+		dataType: int64
+		formatString: #,0
+		lineageTag: fd707f22-2db1-5a0f-8d63-e423621f01ec
+		summarizeBy: none
+		sourceColumn: deliveredLate
+
+	column lateSharePct
+		dataType: double
+		formatString: 0.0
+		lineageTag: a7bd09da-e99b-56e7-908d-0ca493002686
+		summarizeBy: none
+		sourceColumn: lateSharePct
+
+	column pastEta
+		dataType: int64
+		formatString: #,0
+		lineageTag: 382262c2-501c-5292-be67-e71ce3587e5b
+		summarizeBy: none
+		sourceColumn: pastEta
+
+	column dueLate
+		dataType: int64
+		formatString: #,0
+		lineageTag: 924c333a-7a91-5485-b358-934ea3ac51e4
+		summarizeBy: none
+		sourceColumn: dueLate
+
+	column revenueAtRisk
+		dataType: double
+		formatString: \$#,0.00
+		lineageTag: da605102-5abd-5546-836f-b6c4afba4c6d
+		summarizeBy: none
+		sourceColumn: revenueAtRisk
+
+	column onTimePct
+		dataType: double
+		formatString: 0.0
+		lineageTag: 7d22a417-d629-59e3-be30-d1c21fc9da89
+		summarizeBy: none
+		sourceColumn: onTimePct
+
+	column avgDaysLate
+		dataType: double
+		formatString: 0.00
+		lineageTag: 492cf99b-34a3-531a-8c0c-6b7abea1ed39
+		summarizeBy: none
+		sourceColumn: avgDaysLate
+
+	column medianLeadDays
+		dataType: double
+		formatString: 0.00
+		lineageTag: 71f005a9-e926-5c47-b01c-4295af583c8f
+		summarizeBy: none
+		sourceColumn: medianLeadDays
+
+	column expectedDelayDays
+		dataType: double
+		formatString: 0.00
+		lineageTag: 5af3b716-391a-568e-805c-09f492054b4e
+		summarizeBy: none
+		sourceColumn: expectedDelayDays
+
+	partition Suppliers = m
+		mode: import
+		source =
+			let
+				Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
+				Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
+				Data = Schema{[Name = "BiSupplierSummary", Kind = "View"]}[Data]
+			in
+				Data

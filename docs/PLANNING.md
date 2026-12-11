@@ -33,3 +33,34 @@ five actions; it counts 52 open, the page 49 (three supplier calls with $0 at st
 of 2,306 Chocolate Deluxe can be packed. The top action reorders 11,136 ($121,954 at stake). They
 arrive 16 December at the earliest and 1,186 are needed sooner, so another action asks for 2
 unshipped lines now (up to $8,388.19).
+
+## How late is a supplier: `lead_times`
+
+The statistics about supplier delays are Embedded Python in `python/mondayrush/lead_times.py`
+(standard library only). `MondayRush.PlanData` hands it, for each supplier, the days each delivery
+arrived after the requested date (0 when on time) and gets a summary back as JSON. The Docker image
+puts the module in IRIS's `mgr/python` folder, which is on the Python path; the IPM module copies it
+to the same place. `python -m unittest discover -s python/tests` tests it without IRIS.
+
+Counting only the late deliveries:
+
+| Figure | Meaning |
+|---|---|
+| median days late | the middle value; a half day goes up (4.5 is 5) |
+| p90 | nine in ten late deliveries are no later than this, "in a bad week" |
+| spread | p75 minus p25, how much the delay varies |
+
+Percentiles interpolate between the two nearest values (the same as `statistics.quantiles` with
+`method="inclusive"`).
+
+**Reliability score, 0 to 100.** `penalty = late share * (1 + p90 / 14)`, with p90 capped at 14 days
+and the penalty capped at 1; the score is `100 * (1 - penalty)`, rounded. A supplier that is always on
+time scores 100; one that is late 40% of the time with a p90 of 5 days scores 46; one that is always
+late by two weeks or more scores 0. A supplier with no deliveries has no score.
+
+Where it shows: the Reliability and Bad week columns of the Suppliers table, the closing sentence of
+the "call supplier" action (for example "Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3
+extra days, 6 in a bad week."), `reliability`, `p90DaysLate`, `spreadDaysLate` and `explanation` on the
+suppliers in `GET /readiness`, and the columns `reliabilityScore`, `p90DaysLate`, `spreadDaysLate` and
+`explanation` of the SQL view `BiSupplierSummary`. The median order-to-delivery time that the plan
+uses (`medianOrderToDeliveryDays`) comes from the same module.

@@ -31,16 +31,19 @@ try { Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/monday-rush/" -TimeoutSe
 catch { $status = [int]$_.Exception.Response.StatusCode; $challenge = "$($_.Exception.Response.Headers['WWW-Authenticate'])" }
 Report ($status -eq 401 -and $challenge -match '^Basic') 'GET /monday-rush/ without a login asks for one' '401 and a Basic challenge'
 
-foreach ($file in @(@('', 'text/html', 'Monday Rush'), @('web/app.css', 'text/css', 'prefers-color-scheme'), @('web/app.js', 'javascript', 'kpis/summary'))) {
+foreach ($file in @(@('', 'text/html', 'Monday Rush'), @('web/app.css', 'text/css', 'prefers-color-scheme'), @('web/app.js', 'javascript', 'kpis/summary'), @('web/selfcheck.js', 'javascript', 'selfcheck.json'), @('selfcheck', 'text/html', 'selfcheck.js'), @('api-docs', 'text/html', 'swagger-ui-bundle.js'), @('web/api-docs.js', 'javascript', 'openapi.yaml'), @('web/swagger-ui/swagger-ui-bundle.js', 'javascript', 'SwaggerUIBundle'), @('web/swagger-ui/swagger-ui.css', 'text/css', 'swagger-ui'), @('openapi.yaml', 'yaml', 'openapi: 3.0'))) {
     try {
         $reply = Get-Answer $file[0]
-        Report ($reply.StatusCode -eq 200 -and $reply.Headers['Content-Type'] -match $file[1] -and $reply.Content.Contains($file[2])) "GET /monday-rush/$($file[0])" "$($reply.StatusCode)"
+        # a type PowerShell does not know as text (yaml) comes back as bytes
+        $text = if ($reply.Content -is [byte[]]) { [Text.Encoding]::UTF8.GetString($reply.Content) } else { $reply.Content }
+        Report ($reply.StatusCode -eq 200 -and $reply.Headers['Content-Type'] -match $file[1] -and $text.Contains($file[2])) "GET /monday-rush/$($file[0])" "$($reply.StatusCode)"
     } catch { Report $false "GET /monday-rush/$($file[0])" $_.Exception.Message }
 }
 
 $calls = [ordered]@{
     'settings' = 'asOf minDays mode'
-    'readiness' = 'asOf minDays mode totals.buildablePct totals.buildableBaskets totals.plannedBaskets totals.shortfallBaskets totals.revenueAtRisk supplierLatenessEffect.difference baskets[].name baskets[].planned baskets[].buildable baskets[].buildablePct baskets[].revenueAtRisk baskets[].limitingParts suppliers[].supplierId suppliers[].delayUsedDays suppliers[].overdueShipments suppliers[].revenueLostIfNeverArrive parts[].part parts[].name parts[].humidityRisk'
+    'selfcheck.json' = 'status passed failed seconds limitSeconds checks[].name checks[].result checks[].detail'
+    'readiness' = 'asOf minDays mode totals.buildablePct totals.buildableBaskets totals.plannedBaskets totals.shortfallBaskets totals.revenueAtRisk supplierLatenessEffect.difference baskets[].name baskets[].planned baskets[].buildable baskets[].buildablePct baskets[].revenueAtRisk baskets[].limitingParts suppliers[].supplierId suppliers[].delayUsedDays suppliers[].reliability suppliers[].p90DaysLate suppliers[].explanation suppliers[].overdueShipments suppliers[].revenueLostIfNeverArrive parts[].part parts[].name parts[].humidityRisk'
     'kpis/summary' = 'minDays lateSalesOrders.count lateSalesOrders.pct lateSalesOrders.totalOrders lateSalesOrders.deliveredLate lateSalesOrders.openOverdue expiry.expiring.pct expiry.expired.pct expiry.expired.quantity suppliers.list[].supplierId suppliers.list[].onTimeVsRequested.pct suppliers.list[].lateVsRequested.pct suppliers.list[].lateVsCommitted.pct revenue.byProduct[].name revenue.byProduct[].revenue revenue.byProduct[].pctOfLargest kpiStatus[].label kpiStatus[].pct kpiStatus[].status kpiStatus[].watchingThreshold kpiStatus[].warningThreshold'
     'actions' = 'decisionOrder hidden actions[].id actions[].title actions[].why actions[].severity actions[].suggestedOwner actions[].dueDate actions[].moneyAtStake actions[].decision.state'
     'weather/latest' = 'mode baseMode stormLocation thresholds.warning thresholds.critical readings[].locationId readings[].relativeHumidity readings[].readingTime readings[].source readings[].level readings[].issueOpen'

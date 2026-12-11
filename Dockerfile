@@ -3,6 +3,7 @@
 #
 #   --build-arg SCENARIO=frost-week   adds a folder of data/scenarios on top of the contest data
 #   --build-arg ASOF=2026-12-11       the date the plan counts from
+#   --build-arg IPM_VERSION=0.10.11   the IPM client (zpm) installed into the image
 #
 # Why one image: SCO keeps its database inside the image (/usr/irissys/mgr/sc/data), so IRIS can be
 # started in a RUN step, loaded, and stopped again, and everything lands in the image layers.
@@ -33,6 +34,8 @@ CMD ["python", "-u", "/mock/mock.py"]
 FROM containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3 AS sco
 ARG SCENARIO=""
 ARG ASOF=2026-12-11
+# the package manager client that the image installs, so zpm works in the running container
+ARG IPM_VERSION=0.10.11
 ENV EMBED_FEEDS=0
 
 USER root
@@ -43,6 +46,10 @@ USER irisowner
 COPY --chown=irisowner:irisowner src /external/app/src
 COPY --chown=irisowner:irisowner tests /external/app/tests
 COPY --chown=irisowner:irisowner web /external/app/web
+# the API description is kept in docs/ and served by the app as /monday-rush/openapi.yaml
+COPY --chown=irisowner:irisowner docs/openapi.yaml /external/app/web/openapi.yaml
+# the Embedded Python module: mgr/python is on IRIS's Python path, so "import mondayrush" works
+COPY --chown=irisowner:irisowner python/mondayrush /usr/irissys/mgr/python/mondayrush
 COPY --chown=irisowner:irisowner kpi /opt/monday-rush/kpi
 COPY --chown=irisowner:irisowner scripts/weather-object.json /opt/monday-rush/
 COPY --chown=irisowner:irisowner data/weather-replay.csv /opt/monday-rush/
@@ -56,7 +63,7 @@ COPY --chown=irisowner:irisowner docker/httpd-local.conf /usr/irissys/httpd/conf
 # layer. The CSV files are mounted from stage 1 and not kept in the image.
 RUN --mount=type=bind,from=data,source=/stage,target=/stage \
     sed -i 's/\r$//' /opt/monday-rush/*.sh && \
-    SCENARIO="$SCENARIO" ASOF="$ASOF" bash /opt/monday-rush/build-app.sh
+    SCENARIO="$SCENARIO" ASOF="$ASOF" IPM_VERSION="$IPM_VERSION" bash /opt/monday-rush/build-app.sh
 
 # Every start: tidy the ready flag first, then the short start-up steps once IRIS is up.
 # The flag is what the health check waits for, so "up --wait" returns when the app really answers.

@@ -1,0 +1,83 @@
+table LateShipments
+	lineageTag: ac2d0078-e886-5f08-aae1-a20d34cb29cc
+
+	column supplierId
+		dataType: string
+		lineageTag: 0d12c4df-11e8-5ce3-a285-b45f9b9d542a
+		summarizeBy: none
+		sourceColumn: supplierId
+
+	column supplierName
+		dataType: string
+		lineageTag: e5421add-2144-5639-91b3-0419f8932364
+		summarizeBy: none
+		sourceColumn: supplierName
+
+	column poId
+		dataType: string
+		lineageTag: a37c0f83-9560-514e-bc70-fb1150a0306d
+		summarizeBy: none
+		sourceColumn: poId
+
+	column shipmentId
+		dataType: string
+		lineageTag: 66b0a9e2-052a-554a-ada2-bd79af721f9c
+		summarizeBy: none
+		sourceColumn: shipmentId
+
+	column requestedDate
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: 854e2fea-dc1c-5039-bf25-4e4d453d3085
+		summarizeBy: none
+		sourceColumn: requestedDate
+
+	column committedDate
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: df3079d1-6712-5ea5-aa83-8233c39a42d3
+		summarizeBy: none
+		sourceColumn: committedDate
+
+	column arrivalDate
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: 94d450c1-3be4-5ed4-885c-ef445c80818e
+		summarizeBy: none
+		sourceColumn: arrivalDate
+
+	column arrivalIs
+		dataType: string
+		lineageTag: 24c51c7e-0a38-5cf0-ad23-74ed7a38039f
+		summarizeBy: none
+		sourceColumn: arrivalIs
+
+	column state
+		dataType: string
+		lineageTag: 5273fd40-2fb0-5549-ac0a-b4cb32c98b73
+		summarizeBy: none
+		sourceColumn: state
+
+	column shipmentValue
+		dataType: double
+		formatString: \$#,0.00
+		lineageTag: 54bedad1-84b4-5e61-ba30-e7660cba5c35
+		summarizeBy: none
+		sourceColumn: shipmentValue
+
+	column daysLate
+		dataType: int64
+		formatString: 0
+		lineageTag: 426814bc-5891-5ca9-b946-bf7314821338
+		summarizeBy: none
+		sourceColumn: daysLate
+
+	partition LateShipments = m
+		mode: import
+		source =
+			let
+				Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
+				Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
+				Data = Schema{[Name = "BiLateShipments", Kind = "View"]}[Data]
+			in
+				Data

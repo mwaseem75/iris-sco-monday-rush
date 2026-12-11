@@ -138,12 +138,15 @@ ClassMethod LoadSuppliers(pModel As %DynamicObject, pAsOf As %String) [ Private 
     set rows = ..Query("SELECT supplierId, actualTimeOfArrival AS arrived, requestedTimeOfArrival AS requested "
         _"FROM SC_Data.SupplyShipment WHERE actualTimeOfArrival < ?", nextDay)
     while rows.%Next() {
-        set id = rows.%Get("supplierId"), arrived = rows.%Get("arrived")
+        set id = rows.%Get("supplierId"), arrived = rows.%Get("arrived"), days = 0
         set delivered(id) = $get(delivered(id)) + 1
         if arrived ] rows.%Get("requested") {
             set late(id) = $get(late(id)) + 1
-            set daysLate(id) = $get(daysLate(id)) + (##class(MondayRush.PlanRules).DayOf(arrived) - ##class(MondayRush.PlanRules).DayOf(rows.%Get("requested")))
+            set days = ##class(MondayRush.PlanRules).DayOf(arrived) - ##class(MondayRush.PlanRules).DayOf(rows.%Get("requested"))
+            set daysLate(id) = $get(daysLate(id)) + days
         }
+        // days late of every delivery, 0 when on time, for the lead_times module
+        set history(id) = $get(history(id))_days_","
     }
 
     // one row per delivered shipment and its order, however many lines tie them together
@@ -176,7 +179,8 @@ ClassMethod LoadSuppliers(pModel As %DynamicObject, pAsOf As %String) [ Private 
             quit:days=""
             for i = 1:1:times set spread = spread_days_","
         }
-        set median = ..MedianDays(spread)
+        set median = ..MedianLeadDays(spread)
+        do supplier.%Set("lead", ..LeadSummary(supplier.name, $get(history(id))))
         if median = "" {
             do supplier.%Set("leadDays", "", "null")
         } else {
@@ -195,18 +199,25 @@ ClassMethod LoadSuppliers(pModel As %DynamicObject, pAsOf As %String) [ Private 
     }
 }
 
-/// Median of "3,5,8," in whole days, "" for an empty list. The statistics module
-/// already handles the even count case, so this runs as embedded Python.
-ClassMethod MedianDays(pDays As %String) As %String [ Language = python ]
+/// Median of "3,5,8," in whole days, half a day goes up, "" for an empty list.
+/// The statistics are in python/mondayrush/lead_times.py.
+ClassMethod MedianLeadDays(pDays As %String) As %String [ Language = python ]
 {
-    import math
-    import statistics
+    from mondayrush import bridge
+    return bridge.median_lead_days(pDays)
+}
 
-    days = [int(item) for item in pDays.split(",") if item.strip()]
-    if not days:
-        return ""
-    # not round(): that sends 4.5 to 4, and a half day has to go up here
-    return str(math.floor(statistics.median(days) + 0.5))
+/// How late a supplier is: pDays is "0,0,3,5," (days late of each delivery, 0 when on time).
+/// Gives the lead_times summary: median, p90, spread, reliability score and a sentence.
+ClassMethod LeadSummary(pName As %String, pDays As %String) As %DynamicObject
+{
+    return {}.%FromJSON(..LeadSummaryJson(pName, pDays))
+}
+
+ClassMethod LeadSummaryJson(pName As %String, pDays As %String) As %String [ Language = python ]
+{
+    from mondayrush import bridge
+    return bridge.summary_json(pName, pDays)
 }
 
 ClassMethod Query(pSql As %String, pArgs...) As %SQL.StatementResult [ Private ]

@@ -2,13 +2,16 @@
 Class MondayRush.Api Extends %CSP.REST
 {
 
-Parameter VERSION = "0.6.0";
+Parameter VERSION = "0.7.0";
 
 // the install script copies the web folder here
 Parameter WEBROOT = "/external/app/web/";
 
 // only these are served, so a request can never name another file
-Parameter ASSETS = "app.css,app.js";
+Parameter ASSETS = "app.css,app.js,selfcheck.js,api-docs.js";
+
+// the Swagger UI files under web/swagger-ui, served for the API page only
+Parameter SWAGGERASSETS = "swagger-ui-bundle.js,swagger-ui.css";
 
 Parameter TABLES = "BOM,Carrier,Customer,DemandPlan,InventoryThreshold,Location,ProductInventory,Product,PurchaseOrderLine,PurchaseOrder,SalesOrderLine,SalesOrder,SalesShipmentLine,SalesShipment,Supplier,SupplyShipmentLine,SupplyShipment";
 
@@ -20,6 +23,11 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Routes>
   <Route Url="/" Method="GET" Call="Home"/>
   <Route Url="/web/:file" Method="GET" Call="Asset"/>
+  <Route Url="/web/swagger-ui/:file" Method="GET" Call="SwaggerAsset"/>
+  <Route Url="/api-docs" Method="GET" Call="ApiDocs"/>
+  <Route Url="/openapi.yaml" Method="GET" Call="OpenApi"/>
+  <Route Url="/selfcheck" Method="GET" Call="SelfCheckPage"/>
+  <Route Url="/selfcheck.json" Method="GET" Call="SelfCheckJson"/>
   <Route Url="/settings" Method="GET" Call="Settings"/>
   <Route Url="/settings" Method="POST" Call="SaveSettings"/>
   <Route Url="/health" Method="GET" Call="Health"/>
@@ -57,7 +65,44 @@ ClassMethod Asset(pFile As %String) As %Status
     return ..SendFile(pFile)
 }
 
-ClassMethod SendFile(pName As %String) As %Status [ Private ]
+ClassMethod SwaggerAsset(pFile As %String) As %Status
+{
+    if (pFile [ ",") || '((","_..#SWAGGERASSETS_",") [ (","_pFile_",")) {
+        do ..Send(404, {"error": "No such file."})
+        return $$$OK
+    }
+    return ..SendFile("swagger-ui/"_pFile)
+}
+
+/// the interactive API page. Swagger UI needs inline styles, so its page gets a looser style rule
+ClassMethod ApiDocs() As %Status
+{
+    return ..SendFile("api-docs.html", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'")
+}
+
+/// the OpenAPI file, the same one that is in docs/openapi.yaml
+ClassMethod OpenApi() As %Status
+{
+    return ..SendFile("openapi.yaml")
+}
+
+ClassMethod SelfCheckPage() As %Status
+{
+    return ..SendFile("selfcheck.html")
+}
+
+ClassMethod SelfCheckJson() As %Status
+{
+    try {
+        // an answer even when checks fail: 200 with status "fail", so a browser shows the detail
+        do ..Send(200, ##class(MondayRush.SelfCheck).Run())
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+ClassMethod SendFile(pName As %String, pPolicy As %String = "default-src 'self'; img-src 'self' data:") As %Status [ Private ]
 {
     try {
         set stream = ##class(%Stream.FileCharacter).%New()
@@ -69,11 +114,11 @@ ClassMethod SendFile(pName As %String) As %Status [ Private ]
             return $$$OK
         }
         set kind = $piece(pName, ".", *)
-        set %response.ContentType = $case(kind, "html": "text/html", "css": "text/css", "js": "application/javascript")
+        set %response.ContentType = $case(kind, "html": "text/html", "css": "text/css", "js": "application/javascript", "yaml": "application/yaml")
         set %response.CharSet = "utf-8"
         do %response.SetHeader("Cache-Control", "no-cache")
         // everything the page needs comes from this application
-        do %response.SetHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' data:")
+        do %response.SetHeader("Content-Security-Policy", pPolicy)
         do %response.SetHeader("X-Content-Type-Options", "nosniff")
         while 'stream.AtEnd {
             write stream.Read(32000)

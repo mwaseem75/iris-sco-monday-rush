@@ -170,6 +170,11 @@ function Copy-IpmModule {
     Copy-Item "$Root\src\MondayRush\*.cls" "$target\src\MondayRush\"
     Copy-Item -Recurse "$Root\src\MondayRush\WhatsApp" "$target\src\MondayRush\"
     Copy-Item -Recurse "$Root\web", "$Root\kpi" $target
+    New-Item -ItemType Directory -Force "$target\docs" | Out-Null
+    Copy-Item "$Root\docs\openapi.yaml" "$target\docs\"
+    New-Item -ItemType Directory -Force "$target\python" | Out-Null
+    Copy-Item -Recurse "$Root\python\mondayrush" "$target\python\"
+    Get-ChildItem "$target\python" -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
     Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'rm', '-rf', '/external/ipm')
     Invoke-Compose @('cp', $target, 'sco:/external/ipm')
 }
@@ -180,12 +185,18 @@ function Copy-AppSource {
     $target = "$Root\external\app"
     if (Test-Path $target) { Remove-Item -Recurse -Force $target }
     New-Item -ItemType Directory -Force "$target\src", "$target\tests", "$target\web" | Out-Null
-    Copy-Item "$Root\web\*" "$target\web\"
+    Copy-Item -Recurse "$Root\web\*" "$target\web\"
+    Copy-Item "$Root\docs\openapi.yaml" "$target\web\openapi.yaml"
     Copy-Item "$Root\src\MondayRush\*.cls" "$target\src\"
     Copy-Item -Recurse "$Root\src\MondayRush\WhatsApp" "$target\src\"
     Copy-Item "$Root\tests\*.cls" "$target\tests\"
     Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'rm', '-rf', '/external/app/src', '/external/app/tests', '/external/app/web')
     Invoke-Compose @('cp', "$target\.", 'sco:/external/app')
+    # the Embedded Python module sits in IRIS's Python folder, not with the classes
+    Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'rm', '-rf', '/usr/irissys/mgr/python/mondayrush')
+    Invoke-Compose @('cp', "$Root\python\mondayrush", 'sco:/usr/irissys/mgr/python/')
+    # docker cp makes root the owner; IPM (which runs as the database user) must be able to replace the files
+    Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'chown', '-R', 'irisowner:irisowner', '/usr/irissys/mgr/python/mondayrush', '/external/app')
 }
 
 # fetch the contest files if they are missing and, when the running stack was built with a

@@ -1,28 +1,44 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  IPM manifest. In namespace SC of a running SCO container:
-    zpm "load <folder>"
+  IPM manifest for Monday Rush. In namespace SC of a running Monday Rush container (or any SCO
+  container that has the 17 tables loaded and the WeatherReading custom object):
+
+    zpm "install monday-rush"      once the module is listed in the community registry
+    zpm "load /path/to/this/folder" from a local copy, which is what the CI job tests
+
+  then, in the same namespace, the setup that cannot run inside the IPM transaction (web apps,
+  cubes, KPIs, production items, tasks):
+
     do ##class(MondayRush.Package).Install($system.Util.ManagerDirectory()_"monday-rush/")
-  The second line sets up web apps, cubes, KPIs, production items and tasks. It is not an IPM
-  step because it does not survive running inside the transaction of the load.
-  Needed first: the 17 SCO tables loaded, and the WeatherReading custom object
-  (POST scripts/weather-object.json to /api/SC/scmodel/v1/objects). The classes do not compile
-  without that object. The install scripts do all of this when run with the IPM switch.
-  Replay weather also needs the weather-feed service from docker-compose.yml, or another server
-  with the same URLs; point ^MondayRush("weather","feed") at it as host:port.
+
+  Details and the tested steps are in docs/IPM.md. Replay weather also needs the weather-feed
+  service from docker-compose.yml, or another server with the same URLs; point
+  ^MondayRush("weather","feed") at it as host:port.
 -->
 <Export generator="Cache" version="25">
   <Document name="monday-rush.ZPM">
     <Module>
       <Name>monday-rush</Name>
       <Version>1.0.0</Version>
-      <Description>Monday morning decision list for InterSystems Supply Chain Orchestrator</Description>
+      <Description>Monday morning decision list for InterSystems Supply Chain Orchestrator: supplier on-time KPI, next lot to pack, humidity alerts, basket readiness, a WhatsApp adapter and a dashboard</Description>
+      <Keywords>supply chain, SCO, Supply Chain Orchestrator, KPI, WhatsApp, Embedded Python, Interoperability, REST, Power BI</Keywords>
+      <Author>
+        <Person>Muhammad Waseem</Person>
+        <CopyrightDate>2026</CopyrightDate>
+        <License>MIT</License>
+        <Notes>https://github.com/mwaseem75/iris-sco-monday-rush</Notes>
+      </Author>
       <Packaging>module</Packaging>
+      <SystemRequirements Version="&gt;=2026.1" Interoperability="enabled"/>
       <SourcesRoot>src</SourcesRoot>
       <Resource Name="MondayRush.PKG"/>
       <!-- one folder for everything the setup method and the page read -->
       <FileCopy Name="web/" Target="${mgrdir}monday-rush/web/"/>
       <FileCopy Name="kpi/" Target="${mgrdir}monday-rush/kpi/"/>
+      <FileCopy Name="docs/openapi.yaml" Target="${mgrdir}monday-rush/web/openapi.yaml"/>
+      <!-- Embedded Python: mgr/python is on the Python path of IRIS, so "import mondayrush" works -->
+      <FileCopy Name="python/mondayrush/" Target="${mgrdir}python/mondayrush/"/>
+      <AfterInstallMessage>Monday Rush is loaded. Now run: do ##class(MondayRush.Package).Install($system.Util.ManagerDirectory()_"monday-rush/")</AfterInstallMessage>
     </Module>
   </Document>
 </Export>

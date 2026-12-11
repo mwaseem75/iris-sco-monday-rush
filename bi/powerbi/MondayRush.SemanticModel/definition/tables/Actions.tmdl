@@ -1,0 +1,75 @@
+table Actions
+	lineageTag: 1fc97eb1-9ac7-5842-9478-53bd58050b8e
+
+	column issueId
+		dataType: string
+		lineageTag: 0a920f6a-f71d-50ab-bddd-de6afc78c21c
+		summarizeBy: none
+		sourceColumn: issueId
+
+	column actionType
+		dataType: string
+		lineageTag: 10e73ae8-af91-50ac-8e1a-bd8753991009
+		summarizeBy: none
+		sourceColumn: actionType
+
+	column severity
+		dataType: int64
+		formatString: 0
+		lineageTag: 37434277-c274-5286-ad89-aa918861f588
+		summarizeBy: none
+		sourceColumn: severity
+
+	column action
+		dataType: string
+		lineageTag: 7c78bd14-cd44-534e-a340-040a4bac37ba
+		summarizeBy: none
+		sourceColumn: action
+
+	column status
+		dataType: string
+		lineageTag: bc4ddd4a-1d86-5f21-94db-9ff675d9df3b
+		summarizeBy: none
+		sourceColumn: status
+
+	column objectType
+		dataType: string
+		lineageTag: 1ca89a72-ab91-58d0-b4f2-2995202f0479
+		summarizeBy: none
+		sourceColumn: objectType
+
+	column objectId
+		dataType: string
+		lineageTag: 74e87157-01a5-5ce5-8245-9aac3ca31fb0
+		summarizeBy: none
+		sourceColumn: objectId
+
+	column actionRank
+		dataType: double
+		formatString: 0
+		lineageTag: c1bd783b-d1a1-50f3-baf3-339697b24a98
+		summarizeBy: none
+		sourceColumn: actionRank
+
+	column revenueAtStake
+		dataType: double
+		formatString: \$#,0.00
+		lineageTag: e6548f2d-126f-5ec7-b0bc-db6499bb6420
+		summarizeBy: none
+		sourceColumn: revenueAtStake
+
+	column decision
+		dataType: string
+		lineageTag: dd903734-b83c-589e-9b6c-edb4dc48198b
+		summarizeBy: none
+		sourceColumn: decision
+
+	partition Actions = m
+		mode: import
+		source =
+			let
+				Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
+				Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
+				Data = Schema{[Name = "BiOpenActions", Kind = "View"]}[Data]
+			in
+				Data

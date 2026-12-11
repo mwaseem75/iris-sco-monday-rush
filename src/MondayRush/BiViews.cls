@@ -14,7 +14,7 @@ ClassMethod Create() As %Status
 }
 
 /// one row per supplier (key supplierId), with the figures Sam compares before picking up the phone.
-/// The last four columns come from the same plan the Monday page uses
+/// The columns from revenueAtRisk on, and the reliability ones, come from the same plan the Monday page uses
 
 ClassMethod BiSupplierSummary() As %String [ Private ]
 {
@@ -30,7 +30,11 @@ ClassMethod BiSupplierSummary() As %String [ Private ]
         _"/ NULLIF(COUNT(h.actualTimeOfArrival), 0) AS NUMERIC(5,1)) AS onTimePct, "
         _"MondayRush.BiSupplierNumber(%EXACT(s.uid), 'avgDaysLateWhenLate') AS avgDaysLate, "
         _"MondayRush.BiSupplierNumber(%EXACT(s.uid), 'medianOrderToDeliveryDays') AS medianLeadDays, "
-        _"MondayRush.BiSupplierNumber(%EXACT(s.uid), 'expectedDelayDays') AS expectedDelayDays "
+        _"MondayRush.BiSupplierNumber(%EXACT(s.uid), 'expectedDelayDays') AS expectedDelayDays, "
+        _"MondayRush.BiSupplierNumber(%EXACT(s.uid), 'reliability') AS reliabilityScore, "
+        _"MondayRush.BiSupplierNumber(%EXACT(s.uid), 'p90DaysLate') AS p90DaysLate, "
+        _"MondayRush.BiSupplierNumber(%EXACT(s.uid), 'spreadDaysLate') AS spreadDaysLate, "
+        _"MondayRush.BiSupplierText(%EXACT(s.uid), 'explanation') AS explanation "
         _"FROM SC_Data.Supplier s LEFT JOIN SC_Data.SupplyShipment h ON h.supplierId = s.uid "
         _"GROUP BY %EXACT(s.uid), %EXACT(s.name)"
 }
@@ -138,6 +142,13 @@ ClassMethod SupplierNumber(pSupplier As %String, pField As %String) As %Numeric(
 {
     set row = ..Find(..Plan().suppliers, "supplierId", pSupplier)
     return $select(row = "": 0, 1: row.%Get(pField))
+}
+
+/// a text field of the supplier, for example the one sentence about how late it is
+ClassMethod SupplierText(pSupplier As %String, pField As %String) As %String(MAXLEN=300) [ SqlName = BiSupplierText, SqlProc ]
+{
+    set row = ..Find(..Plan().suppliers, "supplierId", pSupplier)
+    return $select(row = "": "", 1: row.%Get(pField))
 }
 
 /// the most limiting part of a basket, by name

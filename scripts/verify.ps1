@@ -1176,6 +1176,89 @@ try {
 $script:viewChecks | Format-Table Check, Detail, Result -AutoSize -Wrap | Out-String -Width 200 | Write-Host
 
 # ---------------------------------------------------------------------------------------------
+# The API description and the self-check page: the OpenAPI file must match what the app serves
+Write-Host "`n== API description, API page and self-check"
+$script:apiChecks = New-Object System.Collections.Generic.List[object]
+function Add-ApiCheck {
+    param([string]$Check, [string]$Detail, [bool]$Ok)
+    $script:apiChecks.Add([pscustomobject]@{ Check = $Check; Detail = $Detail; Result = Get-Verdict $Ok })
+}
+function Get-Raw {
+    param([string]$Path)
+    try {
+        $reply = Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl$Path" -Headers $AuthHeader -TimeoutSec 60
+        $bytes = $reply.RawContentStream.ToArray()
+        return [pscustomobject]@{ Code = [int]$reply.StatusCode; Bytes = $bytes; Text = [Text.Encoding]::UTF8.GetString($bytes) }
+    } catch {
+        return [pscustomobject]@{ Code = [int]$_.Exception.Response.StatusCode; Bytes = @(); Text = '' }
+    }
+}
+try {
+    $specText = [IO.File]::ReadAllText("$Root\docs\openapi.yaml", [Text.Encoding]::UTF8)
+    $fromFile = New-Object System.Collections.Generic.HashSet[string]
+    $path = $null; $prefix = $null; $inPaths = $false
+    foreach ($line in ($specText -split "`r?`n")) {
+        if ($line -match '^\S') { $inPaths = $line.StartsWith('paths:'); continue }
+        if ($inPaths -and $line -match '^  (/\S*):$') { $path = $Matches[1]; $prefix = '/monday-rush'; continue }
+        if ($inPaths -and $path) {
+            if ($line -match '^    - url: (\S+)$') { $prefix = $Matches[1] }
+            if ($line -match '^    (get|post|put|delete|patch):$') { [void]$fromFile.Add("$($Matches[1].ToUpper()) $prefix$path") }
+        }
+    }
+    $routeValue = (Invoke-Sql 'SELECT MondayRush.ApiRoutes() AS routes')[0].routes
+    # the query service already turns a JSON text into a list
+    if ($routeValue -is [string]) { $routeValue = $routeValue | ConvertFrom-Json }
+    $routes = @($routeValue)
+    $inApp = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($r in $routes) { [void]$inApp.Add(($r -replace ':(\w+)', '{$1}')) }
+    $missing = @($inApp | Where-Object { -not $fromFile.Contains($_) } | Sort-Object)
+    $extra = @($fromFile | Where-Object { -not $inApp.Contains($_) } | Sort-Object)
+    $detail = "$($fromFile.Count) in the file, $($inApp.Count) in the app"
+    if ($missing.Count) { $detail += ", missing $($missing -join ', ')" }
+    if ($extra.Count) { $detail += ", not in the app $($extra -join ', ')" }
+    Add-ApiCheck 'openapi.yaml lists every route of the app, and no other' $detail ($inApp.Count -gt 0 -and -not $missing.Count -and -not $extra.Count)
+
+    $served = Get-Raw '/monday-rush/openapi.yaml'
+    Add-ApiCheck 'the app serves the same openapi.yaml' "HTTP $($served.Code), $($served.Bytes.Count) bytes" (
+        $served.Code -eq 200 -and ($served.Text -replace "`r`n", "`n") -ceq ($specText -replace "`r`n", "`n"))
+
+    $page = Get-Raw '/monday-rush/api-docs'
+    $bundle = Get-Raw '/monday-rush/web/swagger-ui/swagger-ui-bundle.js'
+    $css = Get-Raw '/monday-rush/web/swagger-ui/swagger-ui.css'
+    $init = Get-Raw '/monday-rush/web/api-docs.js'
+    Add-ApiCheck 'API page loads Swagger UI from the app, no outside address' "HTTP $($page.Code); bundle $($bundle.Bytes.Count) bytes" (
+        $page.Code -eq 200 -and $page.Text.Contains('swagger-ui-bundle.js') -and $page.Text -notmatch '(src|href)="https?://' `
+        -and $css.Code -eq 200 -and $init.Code -eq 200 -and $bundle.Code -eq 200 -and $bundle.Bytes.Count -gt 1000000 -and $init.Text.Contains('openapi.yaml'))
+
+    $report = Get-Plan 'selfcheck.json'
+    Add-ApiCheck 'selfcheck.json: 12 checks, all pass, in time' "$(@($report.checks).Count) checks, $($report.seconds) s" (
+        @($report.checks).Count -eq 12 -and $report.status -eq 'pass' -and $report.failed -eq 0 -and $report.seconds -lt 5 `
+        -and @($report.checks | Where-Object { -not $_.detail }).Count -eq 0)
+    $selfPage = Get-Raw '/monday-rush/selfcheck'
+    Add-ApiCheck 'selfcheck page is served and reads selfcheck.json' "HTTP $($selfPage.Code)" ($selfPage.Code -eq 200 -and $selfPage.Text.Contains('selfcheck.js'))
+    $mainPage = Get-Raw '/monday-rush/'
+    Add-ApiCheck 'main page footer links to API docs and self-check' "HTTP $($mainPage.Code)" (
+        $mainPage.Code -eq 200 -and $mainPage.Text.Contains('href="api-docs"') -and $mainPage.Text.Contains('href="selfcheck"') -and $mainPage.Text.Contains('href="openapi.yaml"'))
+
+    $planNow = @((Get-Plan 'readiness').suppliers)
+    $byId = @{}; foreach ($r in (Invoke-Sql 'SELECT supplierId, deliveredLate, reliabilityScore, p90DaysLate, explanation FROM MondayRush.BiSupplierSummary')) { $byId[$r.supplierId] = $r }
+    $good = $planNow.Count -gt 0
+    foreach ($sup in $planNow) {
+        $row = $byId[$sup.supplierId]
+        $good = $good -and $null -ne $row -and $sup.lateDeliveries -eq $row.deliveredLate -and $sup.explanation -ceq $row.explanation `
+            -and ($null -eq $sup.reliability -or ($sup.reliability -ge 0 -and $sup.reliability -le 100)) -and [int]$row.reliabilityScore -eq [int]$sup.reliability
+    }
+    Add-ApiCheck 'lead_times: score 0 to 100 and sentence per supplier, same as the SQL view' "$($planNow.Count) suppliers" $good
+    $calls = @((Get-Plan 'actions').actions | Where-Object { $_.type -eq 'LATE_SHIPMENT' })
+    Add-ApiCheck 'call-supplier actions carry the lead_times sentence' "$($calls.Count) actions" (
+        @($calls | Where-Object { $_.why -notmatch 'plan on|was on time' }).Count -eq 0)
+} catch {
+    $text = "$($_.Exception.Message)"
+    Add-ApiCheck 'API description and self-check' $text.Substring(0, [math]::Min(60, $text.Length)) $false
+}
+$script:apiChecks | Format-Table Check, Detail, Result -AutoSize -Wrap | Out-String -Width 200 | Write-Host
+
+# ---------------------------------------------------------------------------------------------
 # WhatsApp, through the stand-in: Sam types, the webhook answers, the issue changes
 $script:waChecks = New-Object System.Collections.Generic.List[object]
 
@@ -1272,5 +1355,5 @@ if ($script:failures -gt 0) {
     Write-Host "VERIFY FAILED: $($script:failures) check(s)"
     exit 1
 }
-Write-Host "VERIFY PASSED: $($TableMap.Count) tables, health, $($cubeSource.Count) cubes, $(@($parts).Count) parts, $($script:checks.Count) dashboard checks, $($script:planChecks.Count) readiness checks, $($script:biChecks.Count) analytics checks, $($script:viewChecks.Count) Power BI view checks, $($script:waChecks.Count) WhatsApp checks"
+Write-Host "VERIFY PASSED: $($TableMap.Count) tables, health, $($cubeSource.Count) cubes, $(@($parts).Count) parts, $($script:checks.Count) dashboard checks, $($script:planChecks.Count) readiness checks, $($script:biChecks.Count) analytics checks, $($script:viewChecks.Count) Power BI view checks, $($script:apiChecks.Count) API and self-check checks, $($script:waChecks.Count) WhatsApp checks"
 exit 0

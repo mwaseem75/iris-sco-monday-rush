@@ -1,0 +1,2621 @@
+openapi: 3.0.3
+info:
+  title: Monday Rush API
+  version: 0.7.0
+  description: 'REST API of the Monday Rush add-on for InterSystems Supply Chain Orchestrator. Everything is under
+    /monday-rush and needs HTTP basic authentication (superuser / SYS in the local development image). The examples
+    are real answers of the app at asOf 2026-12-11, shortened. POSTs need a JSON object with Content-Type: application/json.'
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+servers:
+- url: /monday-rush
+  description: The application on the same host
+tags:
+- name: Pages
+- name: Settings
+- name: Lots
+- name: Suppliers
+- name: Plan
+- name: Weather
+- name: WhatsApp
+- name: WhatsApp webhook
+- name: Operations
+security:
+- basicAuth: []
+paths:
+  /:
+    get:
+      summary: The Monday page
+      operationId: home
+      tags:
+      - Pages
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The page (HTML)
+          content:
+            text/html:
+              schema:
+                type: string
+              example: <!doctype html><html lang="en">...</html>
+  /web/{file}:
+    get:
+      summary: A file of the page
+      operationId: webFile
+      tags:
+      - Pages
+      security:
+      - basicAuth: []
+      parameters:
+      - name: file
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - app.css
+          - app.js
+          - selfcheck.js
+          - api-docs.js
+      responses:
+        '200':
+          description: The file
+          content:
+            text/css:
+              schema:
+                type: string
+              example: ':root { --bg: #f4f4f1; }'
+            application/javascript:
+              schema:
+                type: string
+              example: (function () { /* ... */ }());
+        '404':
+          description: Not one of the listed files
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: No such file.
+  /web/swagger-ui/{file}:
+    get:
+      summary: A Swagger UI file, for the API page
+      operationId: swaggerFile
+      tags:
+      - Pages
+      security:
+      - basicAuth: []
+      parameters:
+      - name: file
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - swagger-ui-bundle.js
+          - swagger-ui.css
+      responses:
+        '200':
+          description: The file
+          content:
+            application/javascript:
+              schema:
+                type: string
+              example: /*! For license information please see swagger-ui-bundle.js.LICENSE.txt */
+            text/css:
+              schema:
+                type: string
+              example: .swagger-ui { ... }
+        '404':
+          description: Not one of the listed files
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: No such file.
+  /api-docs:
+    get:
+      summary: This API as an interactive page (Swagger UI)
+      operationId: apiDocs
+      tags:
+      - Pages
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The page (HTML). It loads openapi.yaml from this application.
+          content:
+            text/html:
+              schema:
+                type: string
+              example: <!DOCTYPE html><html lang="en">...</html>
+  /openapi.yaml:
+    get:
+      summary: This description of the API
+      operationId: openApiFile
+      tags:
+      - Pages
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The OpenAPI 3.0 file
+          content:
+            application/yaml:
+              schema:
+                type: string
+              example: |
+                openapi: 3.0.3
+                info:
+                  title: Monday Rush API
+  /selfcheck:
+    get:
+      summary: The self-check page
+      operationId: selfCheckPage
+      tags:
+      - Pages
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The page (HTML); it reads selfcheck.json
+          content:
+            text/html:
+              schema:
+                type: string
+              example: <!doctype html><html lang="en">...</html>
+  /selfcheck.json:
+    get:
+      summary: Twelve quick checks of the running app
+      operationId: selfCheck
+      tags:
+      - Operations
+      security:
+      - basicAuth: []
+      description: 'Finishes in under 5 seconds and never fails as a request: a check that fails is reported in
+        the body, with a fix hint.'
+      responses:
+        '200':
+          description: The result of each check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfCheck'
+              example:
+                status: pass
+                passed: 12
+                failed: 0
+                seconds: 1.57
+                limitSeconds: 5
+                checks:
+                - name: SCO version and namespace
+                  result: pass
+                  detail: SCO 1.7.3, namespace SC, Monday Rush 0.7.0
+                  seconds: 0
+                - name: Contest data loaded
+                  result: pass
+                  detail: 17 tables, 30,938 rows
+                  seconds: 0.03
+                - name: SCO production running
+                  result: pass
+                  detail: SC.Core.BP.SCDefaultProduction is running
+                  seconds: 0
+                - name: BI cube built and a KPI answering
+                  result: pass
+                  detail: MrLateOrderCube answers with 3,620 facts; KPI MR_LateSalesOrdersPct is defined
+                  seconds: 0.01
+                - name: KPI MR_HighHumidity present
+                  result: pass
+                  detail: defined
+                  seconds: 0
+                - name: Weather feed reachable
+                  result: pass
+                  detail: mode replay, the feed answers
+                  seconds: 0.02
+                - name: WhatsApp channel configured
+                  result: pass
+                  detail: channel off (switched off after install, which is normal)
+                  seconds: 0
+                - name: Embedded Python (lead_times)
+                  result: pass
+                  detail: Python 3.12.3, lead_times scores a sample 33
+                  seconds: 0.01
+                - name: IPM client
+                  result: pass
+                  detail: IPM client 0.10.11; monday-rush runs from the image, not loaded as a module
+                  seconds: 0
+                - name: Decisions store writable
+                  result: pass
+                  detail: a test entry was written, read and removed
+                  seconds: 0
+                - name: Planning answers in time
+                  result: pass
+                  detail: the plan for 2026-12-11 took 1.47 s (limit 5 s)
+                  seconds: 1.49
+                - name: Plan and readiness totals agree
+                  result: pass
+                  detail: baskets add up to 7,202 of 10,577, $190,716 at risk, the same as the totals
+                  seconds: 0.01
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /settings:
+    get:
+      summary: The saved settings
+      operationId: getSettings
+      tags:
+      - Settings
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+              example:
+                asOf: '2026-12-11'
+                mode: riskAdjusted
+                boundary: usable
+                minDays: 21
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+    post:
+      summary: Change any of the settings
+      operationId: saveSettings
+      tags:
+      - Settings
+      security:
+      - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsUpdate'
+            example:
+              minDays: 21
+      responses:
+        '200':
+          description: The settings after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+              example:
+                asOf: '2026-12-11'
+                mode: riskAdjusted
+                boundary: usable
+                minDays: 21
+        '400':
+          description: A value is not allowed; nothing was saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: minDays must be a whole number from 0 to 36500
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /health:
+    get:
+      summary: Versions, row counts of the 17 tables and facts of the cubes
+      operationId: getHealth
+      tags:
+      - Operations
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: Everything is readable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+                versions:
+                  mondayRush: 0.7.0
+                  supplyChain: 1.7.3
+                  iris: IRIS for UNIX (Ubuntu Server LTS for x86-64 Containers) 2026.1 (Build 234U) Fri Mar 27 2026
+                    14:07:14 EDT
+                asOf: '2026-12-11'
+                minDays: 21
+                rowCounts:
+                  BOM: 39
+                  Carrier: 3
+                  Customer: 10
+                cubeFacts:
+                  ProductInventoryCube: 120
+                  SalesOrderCube: 3620
+                  SalesOrderLineCube: 7161
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /lots/next:
+    get:
+      summary: The in-stock lot that expires next, skipping expired lots and lots expiring too soon
+      operationId: nextLot
+      tags:
+      - Lots
+      security:
+      - basicAuth: []
+      parameters:
+      - name: item
+        in: query
+        required: true
+        schema:
+          type: string
+        description: A part id or a product name, in any letter case
+        example: PART004
+      - name: asOf
+        in: query
+        schema:
+          type: string
+          format: date
+        description: Date to count from; the saved asOf if left out
+      - name: minDays
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 36500
+        description: Days of shelf life needed; the saved value if left out
+      - name: boundary
+        in: query
+        schema:
+          type: string
+          enum:
+          - usable
+          - tooSoon
+        description: Asks the question for this one call only
+      responses:
+        '200':
+          description: A lot, or lot null with the reason (still a 200)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NextLot'
+              example:
+                item: PART004
+                asOf: '2026-12-11'
+                itemName: Gingerbread Cookies (10 ct)
+                matchedBy: id
+                minDays: 21
+                cutoff: '2027-01-01'
+                lot:
+                  uid: d205327a-20e4-4eb7-a7a7-1fb601614e7a
+                  locationId: LOC-WARE-001
+                  quantity: 70
+                  expirationDate: '2027-01-01T11:05:00Z'
+                  daysToExpiry: 21
+                skipped:
+                - uid: dfed08d5-0030-47df-8786-98d6baad9e6b
+                  locationId: LOC-WARE-001
+                  quantity: 320
+                  expirationDate: '2026-11-30T13:01:00Z'
+                  daysToExpiry: -11
+                  reason: expired
+                - uid: 79a7fc07-8c2b-4077-966e-62aa595adb0b
+                  locationId: LOC-WARE-001
+                  quantity: 30
+                  expirationDate: '2026-12-15T12:27:00Z'
+                  daysToExpiry: 4
+                  reason: tooSoon
+                alternatives:
+                - uid: 7c6c1fec-05e8-4c04-864c-c1be8d6d942e
+                  locationId: LOC-WARE-001
+                  quantity: 93
+                  expirationDate: '2027-01-04T16:46:00Z'
+                  daysToExpiry: 24
+                - uid: 258f96f8-0007-4008-9ec4-00623a2778ea
+                  locationId: LOC-WARE-001
+                  quantity: 50
+                  expirationDate: '2027-01-14T13:52:00Z'
+                  daysToExpiry: 34
+                status: ok
+                why: Pack lot d205327a-20e4-4eb7-a7a7-1fb601614e7a from LOC-WARE-001. It expires on 2027-01-01,
+                  in 21 days, and is the oldest stock that still has at least 21 days left (good until 2027-01-01
+                  or later). Skipped 1 expired as of 2026-12-11 and 3 expiring before 2027-01-01.
+        '400':
+          description: The item is blank or a date is not a date
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: item is required
+        '404':
+          description: The item is neither a part id nor a product name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Unknown item 'NOSUCHPART'. It is not a part id or a product name. Try item=PART004.
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /suppliers/performance:
+    get:
+      summary: On-time and lateness by supplier
+      operationId: supplierPerformance
+      tags:
+      - Suppliers
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: One entry per supplier, worst first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPerformance'
+              example:
+                asOf: '2026-12-11'
+                headline: requested
+                definitions:
+                  delivered: Supply shipments with an actual arrival time
+                  onTimeVsRequested: 'Share of delivered shipments that arrived on or before the requested arrival
+                    time: 100 minus lateVsRequested'
+                  lateVsRequested: Share of delivered shipments that arrived after the requested arrival time
+                  lateVsCommitted: Share of delivered shipments that arrived after the supplier's committed arrival
+                    time
+                  avgDaysLate: Average calendar days late, over the late shipments only
+                  expectedLate: Shipments not yet arrived whose estimated arrival is after the requested arrival
+                  headline: headlineLatePct repeats whichever share the headline setting picks; suppliers are listed
+                    worst first
+                note: The requested arrival date on a supply shipment is the same calendar date as the requested
+                  delivery date on its purchase order in 1,777 of 1,777 shipment and purchase order pairs, so lateness
+                  against the shipment date is lateness against the purchase order.
+                suppliers:
+                - supplierId: SUP-0005
+                  name: Prairie Crunch Snacks
+                  delivered: 267
+                  onTimeVsRequested:
+                    onTime: 159
+                    base: 267
+                    pct: 59.550561797752806
+                  lateVsRequested:
+                    late: 108
+                    base: 267
+                    pct: 40.449438202247194
+                    delivered: 267
+                    daysLateTotal: 280
+                    avgDaysLate: 2.5925925925925926
+                  lateVsCommitted:
+                    late: 114
+                    base: 267
+                    pct: 42.69662921348315
+                    delivered: 267
+                    daysLateTotal: 274
+                    avgDaysLate: 2.4035087719298245
+                  headlineLatePct: 40.449438202247194
+                  inTransit: 18
+                  expectedLate: 6
+                  expectedLateShipments:
+                  - uid: ac0411e8-9d61-4453-8329-91a0996624e9
+                    requestedDate: '2026-12-02'
+                    estimatedArrival: '2026-12-07'
+                    daysLate: 5
+                expectedLateTotal: 27
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /kpis/summary:
+    get:
+      summary: Late orders, expiring stock, revenue, suppliers and the KPI status
+      operationId: kpiSummary
+      tags:
+      - Suppliers
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The figures the Monday page shows
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiSummary'
+              example:
+                asOf: '2026-12-11'
+                minDays: 21
+                expiry:
+                  totalQuantity: 122783
+                  expired:
+                    definition: Quantity in lots that expire before 2026-12-11 00:00:00
+                    quantity: 5091
+                    base: 122783
+                    pct: 4.146339476963424
+                  expiring:
+                    definition: Quantity in lots that expire from 2026-12-11 00:00:00 up to, not including, 2027-01-01
+                      00:00:00
+                    quantity: 61189
+                    base: 122783
+                    pct: 49.83507488821743
+                  byProduct:
+                  - productId: PART001
+                    name: Candy Canes (12 ct)
+                    totalQuantity: 70
+                    expiredQuantity: 0
+                    expiringQuantity: 0
+                suppliers:
+                  headline: requested
+                  definitions:
+                    delivered: Supply shipments with an actual arrival time
+                    onTimeVsRequested: 'Share of delivered shipments that arrived on or before the requested arrival
+                      time: 100 minus lateVsRequested'
+                    lateVsRequested: Share of delivered shipments that arrived after the requested arrival time
+                    lateVsCommitted: Share of delivered shipments that arrived after the supplier's committed arrival
+                      time
+                    avgDaysLate: Average calendar days late, over the late shipments only
+                    expectedLate: Shipments not yet arrived whose estimated arrival is after the requested arrival
+                    headline: headlineLatePct repeats whichever share the headline setting picks; suppliers are
+                      listed worst first
+                  note: The requested arrival date on a supply shipment is the same calendar date as the requested
+                    delivery date on its purchase order in 1,777 of 1,777 shipment and purchase order pairs, so
+                    lateness against the shipment date is lateness against the purchase order.
+                  list:
+                  - supplierId: SUP-0005
+                    name: Prairie Crunch Snacks
+                    onTimeVsRequested:
+                      onTime: 159
+                      base: 267
+                      pct: 59.550561797752806
+                    lateVsRequested:
+                      late: 108
+                      base: 267
+                      pct: 40.449438202247194
+                      delivered: 267
+                      daysLateTotal: 280
+                      avgDaysLate: 2.5925925925925926
+                    lateVsCommitted:
+                      late: 114
+                      base: 267
+                      pct: 42.69662921348315
+                      delivered: 267
+                      daysLateTotal: 274
+                      avgDaysLate: 2.4035087719298245
+                lateSalesOrders:
+                  definition: 'As of 2026-12-11: the latest delivery arrived on a later day than the committed delivery
+                    date, or the order is not Closed and its committed delivery date is before 2026-12-11. Percent
+                    is of all sales orders.'
+                  count: 1035
+                  base: 3620
+                  pct: 28.591160220994475
+                  totalOrders: 3620
+                  deliveredLate: 946
+                  openOverdue: 89
+                revenue:
+                  definition: Sum of the value of all sales order lines in the snapshot, open orders included, in
+                    USD (booked revenue)
+                  total: 361968.39
+                  byProduct:
+                  - productId: PROD007
+                    name: Winter Wonderland Grand Basket
+                    revenue: 79641.15
+                    pctOfLargest: 100
+                    units: 885
+                kpiStatus:
+                - name: MR_LateSalesOrdersPct
+                  label: Late sales orders
+                  pct: 28.591160220994475
+                  watchingThreshold: 10
+                  warningThreshold: 25
+                  status: warning
+                inTransitExpectedLate:
+                  definition: Supply shipments not yet arrived whose estimated arrival is after the requested arrival
+                  count: 27
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /readiness:
+    get:
+      summary: 'The basket plan: what can be packed'
+      operationId: readiness
+      tags:
+      - Plan
+      security:
+      - basicAuth: []
+      parameters:
+      - name: asOf
+        in: query
+        schema:
+          type: string
+          format: date
+        description: What-if date (YYYY-MM-DD). The saved setting stays as it is.
+      - name: minDays
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 36500
+        description: What-if minimum days of shelf life
+      - name: mode
+        in: query
+        schema:
+          type: string
+          enum:
+          - riskAdjusted
+          - promised
+        description: What-if planning mode
+      - name: spread
+        in: query
+        schema:
+          type: string
+          enum:
+          - weekly
+          - none
+        description: How demand is split over time
+      - name: includePast
+        in: query
+        schema:
+          type: integer
+          enum:
+          - 0
+          - 1
+        description: 1 plans demand dated before asOf too
+      responses:
+        '200':
+          description: Totals, baskets, suppliers and parts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+              example:
+                asOf: '2026-12-11'
+                mode: riskAdjusted
+                minDays: 21
+                spread: weekly
+                includePast: 0
+                definitions:
+                  rule: 'A simple greedy plan, not an optimizer: demand rows by need date, dearer baskets first
+                    on the same date; each row builds as many baskets as its scarcest part allows.'
+                  needDate: Each demand row is cut into 7 day tranches (spread weekly) and a tranche is needed on
+                    its first day, or on asOf if it is already under way. Days before asOf are elapsed and left
+                    out unless includePast is 1; a tranche under way is split by days. With spread none a row stays
+                    whole.
+                  eligibleLot: A lot with stock, not expired at asOf, that expires no earlier than midnight 21 days
+                    after the need date.
+                  inbound: 'Lines of Open, PartialShip and FullShip purchase orders: unarrived shipments at their
+                    estimated arrival, the unshipped rest at the requested date. riskAdjusted adds the supplier''s
+                    expected delay (late share times average days late, to the nearest day). Past dates move to
+                    the day after asOf and are marked overdue.'
+                  revenueAtRisk: Baskets short times the basket's average selling price per unit.
+                  savedRevenue: 'In the action list: the drop in revenue at risk when the plan is run again with
+                    that change. Because the rule is greedy, earlier goods can leave a total no better or even worse;
+                    such changes are not offered as savings.'
+                  gap: Quantity of a part still missing after all stock and deliveries that arrive in time, looking
+                    at that part alone.
+                  expireUnused: Stock left in lots that every need able to use them has already been served without.
+                totals:
+                  plannedBaskets: 10577
+                  buildableBaskets: 7202
+                  shortfallBaskets: 3375
+                  buildablePct: 68.1
+                  plannedRevenue: 540989.23
+                  revenueAtRisk: 190716.25
+                supplierLatenessEffect:
+                  definition: Revenue at risk with each supplier's usual delay added, minus revenue at risk if deliveries
+                    keep their dates
+                  revenueAtRiskPromised: 187156.92
+                  revenueAtRiskRiskAdjusted: 190716.25
+                  difference: 3559.33
+                elapsed:
+                  note: Demand dated before the snapshot; check whether it already shipped.
+                  includedInPlan: false
+                  tranches: 5
+                  plannedBaskets: 393
+                  plannedRevenue: 21951.07
+                  detail:
+                  - id: 3fd9e145-497d-4f28-9f30-0113db70a3c1
+                    product: PROD008
+                    tranche: 1
+                    trancheStart: '2026-12-08'
+                    trancheEnd: '2026-12-10'
+                    quantity: 133
+                    needDate: '2026-12-08'
+                    includedInPlan: false
+                humidityAlerts: []
+                suppliers:
+                - supplierId: SUP-0001
+                  name: North Pole Confections
+                  delivered: 304
+                  latePct: 5.6
+                  avgDaysLateWhenLate: 2.71
+                  expectedDelayDaysExact: 0.151
+                  expectedDelayDays: 0
+                  medianOrderToDeliveryDays: 5
+                  lateDeliveries: 17
+                  medianDaysLate: 3
+                  p90DaysLate: 4
+                  spreadDaysLate: 2
+                  reliability: 93
+                  explanation: North Pole Confections is late 6% of the time; plan on 3 extra days, 4 in a bad week.
+                  delayUsedDays: 0
+                  overdueShipments: 6
+                  revenueLostIfNeverArrive: 0
+                baskets:
+                - productId: PROD001
+                  name: Classic Holiday Cookie Basket
+                  unitPrice: 39.99
+                  planned: 1781
+                  buildable: 1721
+                  shortfall: 60
+                  buildablePct: 96.6
+                  revenueAtRisk: 2399.4
+                  limitingParts:
+                  - part: PART004
+                    name: Gingerbread Cookies (10 ct)
+                    basketsShort: 60
+                parts:
+                - part: PART001
+                  name: Candy Canes (12 ct)
+                  humidityRisk: false
+                  totalNeed: 5018
+                  elapsedNeed: 112
+                  onHandNotExpired: 70
+                  eligibleOnHandAtAsOf: 70
+                  alreadyExpired: 0
+                  inboundOpenTotal: 9810
+                  inboundPromised: 9810
+                  inboundRiskAdjusted: 9810
+                  consumedByPlan: 4835
+                  gap: 80
+                  gapIfPromised: 0
+                  firstShortDate: '2026-12-11'
+                  expireUnused: 0
+                  openPoLines:
+                  - poId: 01ac1c54-93bf-4164-8cdc-500647159ff0
+                    poLineId: 01ac1c54-93bf-4164-8cdc-500647159ff0-20
+                    supplierId: SUP-0004
+                    supplier: Harvest Hollow Nut Co.
+                    status: inTransit
+                    shipmentId: cbe56f78-404e-4c9c-9dae-1df0fc329629
+                    quantity: 210
+                    dueDate: '2026-12-08'
+                    plannedArrival: '2026-12-12'
+                    overdue: true
+                    duePassed: true
+                timeline:
+                - demandId: 4612e94c-14cd-46f3-ac0f-f3ed64569699
+                  date: '2026-12-11'
+                  productId: PROD007
+                  basket: Winter Wonderland Grand Basket
+                  tranche: 1
+                  trancheStart: '2026-12-11'
+                  trancheEnd: '2026-12-14'
+                  planned: 47
+                  built: 35
+                  shortfall: 12
+                  limitingPart: PART001
+                  parts:
+                  - part: PART001
+                    from:
+                    - type: lot
+                      lotUid: 179458b8-4e8d-4c9a-9d5d-e45fe68c8012
+                      expires: '2028-01-14T14:42:00Z'
+                      quantity: 10
+                    needed: 94
+                    used: 70
+        '400':
+          description: A parameter is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: asOf must be a real date written as YYYY-MM-DD
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /actions:
+    get:
+      summary: The action list, most urgent first
+      operationId: actions
+      tags:
+      - Plan
+      security:
+      - basicAuth: []
+      parameters:
+      - name: asOf
+        in: query
+        schema:
+          type: string
+          format: date
+        description: What-if date (YYYY-MM-DD). The saved setting stays as it is.
+      - name: minDays
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 36500
+        description: What-if minimum days of shelf life
+      - name: mode
+        in: query
+        schema:
+          type: string
+          enum:
+          - riskAdjusted
+          - promised
+        description: What-if planning mode
+      - name: spread
+        in: query
+        schema:
+          type: string
+          enum:
+          - weekly
+          - none
+        description: How demand is split over time
+      - name: includePast
+        in: query
+        schema:
+          type: integer
+          enum:
+          - 0
+          - 1
+        description: 1 plans demand dated before asOf too
+      responses:
+        '200':
+          description: Visible actions, and the hidden ones
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Actions'
+              example:
+                asOf: '2026-12-11'
+                mode: riskAdjusted
+                severityRule: 1 is most critical. Money at stake sets the band (10,000+ is 1, 5,000+ is 2, 1,000+
+                  is 3, 250+ is 4, less is 5); 7 days or fewer until the shortage or due date raises it one step,
+                  more than 28 days lowers it one step; nothing at stake stays 5. WRITE_OFF_OR_SELL never goes above
+                  2 and is never listed above a REORDER or EXPEDITE.
+                minDays: 21
+                count: 52
+                actions:
+                - id: REORDER-PART008
+                  type: REORDER
+                  severity: 1
+                  moneyAtStake: 121954.13
+                  daysUntil: 0
+                  title: Reorder 11,136 Dark Chocolate Santas (PART008)
+                  why: Even if every open order arrives on time, Dark Chocolate Santas is still 11,136 short from
+                    2026-12-11, and 1,186 of that is needed before a new order could arrive.
+                  evidence:
+                    firstShortDate: '2026-12-11'
+                    suppliers:
+                    - supplierId: SUP-0006
+                      name: Ribbon & Box Packaging
+                      medianOrderToDeliveryDays: 5
+                      latePct: 2.6
+                      earliestArrival: '2026-12-16'
+                    leadTimeBasis: Earliest arrival is asOf plus the shortest median time from order placed to delivery
+                      among suppliers that have delivered this part.
+                    orderQuantity: 11136
+                    quantityNeededBeforeEarliestArrival: 1186
+                    revenueAtRiskLimitedByThisPart: 121954.13
+                    earliestRealisticArrival: '2026-12-16'
+                  suggestedOwner: Buyer
+                  dueDate: '2026-12-11'
+                  links:
+                    part: PART008
+                    poIds: []
+                    supplierIds:
+                    - SUP-0006
+                    shipmentIds: []
+                    lotUids: []
+                  rank: 1
+                  decision:
+                    state: undecided
+                hidden: []
+                decisionOrder:
+                - REORDER-PART008
+        '400':
+          description: A parameter is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: asOf must be a real date written as YYYY-MM-DD
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /briefing:
+    get:
+      summary: 'The morning briefing: three headlines and the actions that need a decision'
+      operationId: briefing
+      tags:
+      - Plan
+      security:
+      - basicAuth: []
+      parameters:
+      - name: asOf
+        in: query
+        schema:
+          type: string
+          format: date
+        description: What-if date (YYYY-MM-DD). The saved setting stays as it is.
+      - name: minDays
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 36500
+        description: What-if minimum days of shelf life
+      - name: mode
+        in: query
+        schema:
+          type: string
+          enum:
+          - riskAdjusted
+          - promised
+        description: What-if planning mode
+      - name: spread
+        in: query
+        schema:
+          type: string
+          enum:
+          - weekly
+          - none
+        description: How demand is split over time
+      - name: includePast
+        in: query
+        schema:
+          type: integer
+          enum:
+          - 0
+          - 1
+        description: 1 plans demand dated before asOf too
+      responses:
+        '200':
+          description: The briefing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Briefing'
+              example:
+                asOf: '2026-12-11'
+                mode: riskAdjusted
+                minDays: 21
+                headlines:
+                - We can pack 7,202 of 10,577 planned baskets (68.1%); 3,375 are short.
+                elapsedLine: 'Elapsed demand: 393 baskets ($21,951.07) dated before the snapshot; check whether
+                  they already shipped. They are not in the figures above.'
+                humidityLine: ''
+                needsDecision:
+                - id: REORDER-PART008
+                  type: REORDER
+                  title: Reorder 11,136 Dark Chocolate Santas (PART008)
+                  severity: 1
+                undecidedCount: 52
+                approved: []
+                approvedCount: 0
+                text: |
+                  Monday briefing for 2026-12-11, allowing for each supplier's expected delay.
+
+                  - We can pack 7,202 of 10,577 planned baskets (68.1%); 3,375 are short.
+                  - Revenue at risk is $190,716.25 of $540,989.23 planned. Late suppliers account for $3,559.33 of it.
+                  - Stock worth $552,291.25 at purchase price will expire with no planned basket able to use it.
+
+                  Elapsed demand: 393 baskets ($21,951.07) dated before the snapshot; check whether they already shipped. They are not in the figures above.
+
+                  Needs your decision (52 open):
+                  1. [Severity 1] Reorder 11,136 Dark Chocolate Santas (PART008). Buyer, by 2026-12-11.
+                     Even if every open order arrives on time, Dark Chocolate Santas is still 11,136 short from 2026-12-11, and 1,186 of that is needed before a new order could arrive.
+                  2. [Severity 1] Reorder 5,282 Gingerbread Cookies (10 ct) (PART004). Buyer, by 2026-12-11.
+                     Even if every open order arrives on time, Gingerbread Cookies (10 ct) is still 5,282 short from 2026-12-11, and 335 of that is needed before a new order could arrive.
+                  3. [Severity 2] Expedite Dark Chocolate Santas (PART008). Buyer, by 2026-12-22.
+                     Dark Chocolate Santas is short on 2026-12-22: ask the supplier to ship now (2 unshipped lines) to protect up to $8,388.19 of revenue by 2026-12-12.
+                  4. [Severity 1] 8 shipments from Cocoa Ridge Chocolatiers are past their ETA, call them. Buyer, by 2026-12-11.
+                     The oldest is 7 days overdue. If none of them ever arrives, revenue at risk rises by $7,698.77. Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3 extra days, 6 in a bad week.
+                  5. [Severity 2] 13 shipments from Harvest Hollow Nut Co. are past their ETA, call them. Buyer, by 2026-12-11.
+                     The oldest is 6 days overdue. If none of them ever arrives, revenue at risk rises by $4,898.77. Harvest Hollow Nut Co. is late 7% of the time; plan on 4 extra days, 4 in a bad week.
+
+                  Approved, waiting for delivery (0):
+                  None yet.
+        '400':
+          description: A parameter is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: asOf must be a real date written as YYYY-MM-DD
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /actions/sync:
+    post:
+      summary: Update the SCO issues from the current actions
+      operationId: syncActions
+      tags:
+      - Plan
+      security:
+      - basicAuth: []
+      description: Takes no body. Reports what got an issue and what got none, with the reason.
+      responses:
+        '200':
+          description: What the sync did
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncResult'
+              example:
+                created: 0
+                updated: 0
+                closed: 0
+                unchanged: 26
+                openIssues: 25
+                leftOut:
+                - id: WRITE_OFF_OR_SELL-PART006
+                  reason: only the 5 largest write-offs get an issue
+                  severity: 2
+                - id: WRITE_OFF_OR_SELL-PART002
+                  reason: only the 5 largest write-offs get an issue
+                  severity: 2
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /actions/{id}/decision:
+    post:
+      summary: Approve, dismiss, snooze or reset an action
+      operationId: decide
+      tags:
+      - Plan
+      security:
+      - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+            example:
+              decision: approve
+              note: Ordered by phone
+      responses:
+        '200':
+          description: The decision as stored, and the SCO issue
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionResult'
+              example:
+                id: REORDER-PART008
+                title: Reorder 11,136 Dark Chocolate Santas (PART008)
+                decision:
+                  state: approved
+                  by: Sam
+                  at: '2026-12-11T09:04:28Z'
+                  note: Ordered by phone
+                sync:
+                  created: 0
+                  updated: 1
+                  closed: 0
+                  unchanged: 25
+                  openIssues: 25
+                  leftOut:
+                  - id: WRITE_OFF_OR_SELL-PART006
+                    reason: only the 5 largest write-offs get an issue
+                    severity: 2
+                  - id: WRITE_OFF_OR_SELL-PART002
+                    reason: only the 5 largest write-offs get an issue
+                    severity: 2
+        '400':
+          description: An unknown decision, a bad number of days or no JSON body
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: decision must be approve, dismiss, snooze or reset
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+        '404':
+          description: No such action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: No action with that id
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The id of an action, for example REORDER-PART008
+        example: REORDER-PART008
+  /weather/latest:
+    get:
+      summary: The latest humidity readings and open alerts
+      operationId: weatherLatest
+      tags:
+      - Weather
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The mode, readings and thresholds
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Weather'
+              example:
+                mode: replay
+                baseMode: replay
+                stormLocation: ''
+                readings:
+                - locationId: LOC-WARE-001
+                  readingTime: '2026-12-11 08:00:00'
+                  source: replay-feed
+                  relativeHumidity: 61
+                  temperature: 0.5
+                  level: normal
+                  issueOpen: false
+                thresholds:
+                  warning: 75
+                  critical: 85
+                  note: demo thresholds, not a storage standard
+                replayTime: '2026-12-11 08:00:00'
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /weather/poll:
+    post:
+      summary: Read the weather now
+      operationId: weatherPoll
+      tags:
+      - Weather
+      security:
+      - basicAuth: []
+      description: Takes no body.
+      responses:
+        '200':
+          description: The readings after the poll
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Weather'
+              example:
+                mode: replay
+                baseMode: replay
+                stormLocation: ''
+                readings:
+                - locationId: LOC-WARE-001
+                  readingTime: '2026-12-11 08:00:00'
+                  source: replay-feed
+                  relativeHumidity: 61
+                  temperature: 0.5
+                  level: normal
+                  issueOpen: false
+                thresholds:
+                  warning: 75
+                  critical: 85
+                  note: demo thresholds, not a storage standard
+                replayTime: '2026-12-11 08:00:00'
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /weather/mode:
+    post:
+      summary: Choose where the weather comes from
+      operationId: weatherMode
+      tags:
+      - Weather
+      security:
+      - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WeatherModeRequest'
+            example:
+              mode: replay
+      responses:
+        '200':
+          description: The readings after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Weather'
+              example:
+                mode: replay
+                baseMode: replay
+                stormLocation: ''
+                readings:
+                - locationId: LOC-WARE-001
+                  readingTime: '2026-12-11 08:00:00'
+                  source: replay-feed
+                  relativeHumidity: 61
+                  temperature: 0.5
+                  level: normal
+                  issueOpen: false
+                thresholds:
+                  warning: 75
+                  critical: 85
+                  note: demo thresholds, not a storage standard
+                replayTime: '2026-12-11 08:00:00'
+        '400':
+          description: An unknown mode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: mode must be replay or live
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /weather/storm:
+    post:
+      summary: Start a test storm, or end it with reset
+      operationId: weatherStorm
+      tags:
+      - Weather
+      security:
+      - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StormRequest'
+            example:
+              reset: true
+      responses:
+        '200':
+          description: The readings after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Weather'
+              example:
+                mode: replay
+                baseMode: replay
+                stormLocation: ''
+                readings:
+                - locationId: LOC-WARE-001
+                  readingTime: '2026-12-11 08:00:00'
+                  source: replay-feed
+                  relativeHumidity: 61
+                  temperature: 0.5
+                  level: normal
+                  issueOpen: false
+                thresholds:
+                  warning: 75
+                  critical: 85
+                  note: demo thresholds, not a storage standard
+                replayTime: '2026-12-11 08:00:00'
+        '400':
+          description: An unknown location
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: No such warehouse
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /whatsapp/status:
+    get:
+      summary: Channel mode, masked number and the last five messages
+      operationId: whatsAppStatus
+      tags:
+      - WhatsApp
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The channel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhatsAppStatus'
+              example:
+                mode: 'off'
+                template: ''
+                briefingTime: ''
+                samNumber: ''
+                messages:
+                - at: '2026-12-11T04:13:35Z'
+                  direction: out
+                  state: sent
+                  text: |-
+                    Monday Rush alert, 2026-12-11:
+                    1. Reorder 5,282 Gingerbread Cookies (10 ct) (PART004) ($65,203 at stake)
+                    2. 8 shipments from Cocoa Ridge Chocolatiers are past their ETA, call them ($7,699 at stake)
+                    Reply APPROVE 1, SNOOZE 1 or DISMISS 1. Numbers refer to this list.
+                    List 4
+                - at: '2026-12-11T04:13:33Z'
+                  direction: out
+                  state: sent
+                  text: |-
+                    The list changed, nothing was done. The current one:
+                    1. Reorder 5,282 Gingerbread Cookies (10 ct) (PART004)
+                    2. Expedite Dark Chocolate Santas (PART008)
+                    3. 8 shipments from Cocoa Ridge Chocolatiers are past their ETA, call them
+                    4. 13 shipments from Harvest Hollow Nut Co. are past their ETA, call them
+                    5. 6 shipments from Prairie Crunch Snacks are past their ETA, call them
+                    Reply APPROVE 1, SNOOZE 1 or DISMISS 1. Numbers refer to this list.
+                    List 3
+                received:
+                  accepted: 5
+                  ignored: 3
+                  repeated: 0
+                  statuses: 0
+                  badSignature: 1
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /whatsapp/settings:
+    post:
+      summary: Change the channel mode, Sam's number, the briefing time or the template
+      operationId: whatsAppSettings
+      tags:
+      - WhatsApp
+      security:
+      - basicAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WhatsAppSettings'
+            example:
+              mode: 'off'
+      responses:
+        '200':
+          description: The channel after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhatsAppStatus'
+              example:
+                mode: 'off'
+                template: ''
+                briefingTime: ''
+                samNumber: ''
+                messages:
+                - at: '2026-12-11T04:13:35Z'
+                  direction: out
+                  state: sent
+                  text: |-
+                    Monday Rush alert, 2026-12-11:
+                    1. Reorder 5,282 Gingerbread Cookies (10 ct) (PART004) ($65,203 at stake)
+                    2. 8 shipments from Cocoa Ridge Chocolatiers are past their ETA, call them ($7,699 at stake)
+                    Reply APPROVE 1, SNOOZE 1 or DISMISS 1. Numbers refer to this list.
+                    List 4
+                - at: '2026-12-11T04:13:33Z'
+                  direction: out
+                  state: sent
+                  text: |-
+                    The list changed, nothing was done. The current one:
+                    1. Reorder 5,282 Gingerbread Cookies (10 ct) (PART004)
+                    2. Expedite Dark Chocolate Santas (PART008)
+                    3. 8 shipments from Cocoa Ridge Chocolatiers are past their ETA, call them
+                    4. 13 shipments from Harvest Hollow Nut Co. are past their ETA, call them
+                    5. 6 shipments from Prairie Crunch Snacks are past their ETA, call them
+                    Reply APPROVE 1, SNOOZE 1 or DISMISS 1. Numbers refer to this list.
+                    List 3
+                received:
+                  accepted: 5
+                  ignored: 3
+                  repeated: 0
+                  statuses: 0
+                  badSignature: 1
+        '400':
+          description: A value is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: mode must be off, mock or live
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /whatsapp/briefing:
+    post:
+      summary: Send the briefing now
+      operationId: whatsAppBriefing
+      tags:
+      - WhatsApp
+      security:
+      - basicAuth: []
+      description: Send {}. Fails with 400 while the channel is off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example: {}
+      responses:
+        '200':
+          description: The channel after sending
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhatsAppStatus'
+              example:
+                mode: 'off'
+                template: ''
+                briefingTime: ''
+                samNumber: ''
+                messages:
+                - at: '2026-12-11T04:13:35Z'
+                  direction: out
+                  state: sent
+                  text: |-
+                    Monday Rush alert, 2026-12-11:
+                    1. Reorder 5,282 Gingerbread Cookies (10 ct) (PART004) ($65,203 at stake)
+                    2. 8 shipments from Cocoa Ridge Chocolatiers are past their ETA, call them ($7,699 at stake)
+                    Reply APPROVE 1, SNOOZE 1 or DISMISS 1. Numbers refer to this list.
+                    List 4
+                - at: '2026-12-11T04:13:33Z'
+                  direction: out
+                  state: sent
+                  text: |-
+                    The list changed, nothing was done. The current one:
+                    1. Reorder 5,282 Gingerbread Cookies (10 ct) (PART004)
+                    2. Expedite Dark Chocolate Santas (PART008)
+                    3. 8 shipments from Cocoa Ridge Chocolatiers are past their ETA, call them
+                    4. 13 shipments from Harvest Hollow Nut Co. are past their ETA, call them
+                    5. 6 shipments from Prairie Crunch Snacks are past their ETA, call them
+                    Reply APPROVE 1, SNOOZE 1 or DISMISS 1. Numbers refer to this list.
+                    List 3
+                received:
+                  accepted: 5
+                  ignored: 3
+                  repeated: 0
+                  statuses: 0
+                  badSignature: 1
+        '400':
+          description: The channel is off, or a JSON body is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'ERROR #5001: The WhatsApp channel is off'
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /whatsapp/alerts:
+    post:
+      summary: Run the alert check now
+      operationId: whatsAppAlerts
+      tags:
+      - WhatsApp
+      security:
+      - basicAuth: []
+      description: Send {}.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+            example: {}
+      responses:
+        '200':
+          description: What was sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlertResult'
+              example:
+                sent: 0
+                reason: the channel is off
+        '400':
+          description: Not a JSON object, or a value that is not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Send a JSON object with Content-Type: application/json'
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /webhook:
+    servers:
+    - url: /monday-rush-whatsapp
+      description: The webhook is its own web application, without a login
+    get:
+      summary: WhatsApp subscription handshake
+      operationId: webhookVerify
+      tags:
+      - WhatsApp webhook
+      security: []
+      parameters:
+      - name: hub.mode
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - subscribe
+      - name: hub.verify_token
+        in: query
+        required: true
+        schema:
+          type: string
+        example: mock-verify-token
+      - name: hub.challenge
+        in: query
+        required: true
+        schema:
+          type: string
+        example: '4711'
+      responses:
+        '200':
+          description: The challenge, echoed
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: '4711'
+        '403':
+          description: Wrong verify token
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: forbidden
+    post:
+      summary: Incoming WhatsApp messages from Meta
+      operationId: webhookReceive
+      tags:
+      - WhatsApp webhook
+      security: []
+      description: Needs a valid X-Hub-Signature-256 header (HMAC SHA-256 of the body with the app secret). Only
+        Sam's number is obeyed.
+      parameters:
+      - name: X-Hub-Signature-256
+        in: header
+        required: true
+        schema:
+          type: string
+        example: sha256=<hex digest of the body>
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: A WhatsApp Business Cloud API notification
+            example:
+              object: whatsapp_business_account
+              entry:
+              - id: '0'
+                changes:
+                - field: messages
+                  value:
+                    messaging_product: whatsapp
+                    metadata:
+                      phone_number_id: '000000000000000'
+                    messages:
+                    - from: '000000000002'
+                      id: wamid.EXAMPLE1
+                      timestamp: '1797000000'
+                      type: text
+                      text:
+                        body: ACTIONS
+      responses:
+        '200':
+          description: 'Counted: accepted, ignored (another number), repeated, statuses'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookResult'
+              example:
+                accepted: 0
+                ignored: 1
+                repeated: 0
+                statuses: 0
+        '403':
+          description: Missing or wrong signature
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: forbidden
+components:
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: What was wrong
+      required:
+      - error
+      additionalProperties: true
+    Settings:
+      type: object
+      properties:
+        asOf:
+          type: string
+          description: The snapshot date, YYYY-MM-DD
+          format: date
+        minDays:
+          type: integer
+          description: Days of shelf life a lot must still have
+        mode:
+          type: string
+          description: riskAdjusted adds each supplier's usual delay to its delivery dates, promised does not
+          enum:
+          - riskAdjusted
+          - promised
+        boundary:
+          type: string
+          description: Whether a lot that expires exactly minDays after asOf can be used
+          enum:
+          - usable
+          - tooSoon
+      required:
+      - asOf
+      - minDays
+      - mode
+      - boundary
+      additionalProperties: true
+    SettingsUpdate:
+      type: object
+      properties:
+        asOf:
+          type: string
+          format: date
+        minDays:
+          type: integer
+        mode:
+          type: string
+          enum:
+          - riskAdjusted
+          - promised
+        boundary:
+          type: string
+          enum:
+          - usable
+          - tooSoon
+      description: Any of the settings. All are checked before any is saved. Changing asOf or minDays rebuilds the
+        cubes (up to about 30 seconds).
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+        versions:
+          type: object
+          properties:
+            mondayRush:
+              type: string
+            supplyChain:
+              type: string
+            iris:
+              type: string
+          additionalProperties: true
+        asOf:
+          type: string
+          format: date
+        minDays:
+          type: integer
+        rowCounts:
+          type: object
+          additionalProperties:
+            type: integer
+          description: Rows in each of the 17 SC_Data tables
+        cubeFacts:
+          type: object
+          additionalProperties:
+            type: integer
+            nullable: true
+          description: Facts in each cube; null when a cube cannot be read
+      required:
+      - status
+      additionalProperties: true
+    Lot:
+      type: object
+      properties:
+        uid:
+          type: string
+        locationId:
+          type: string
+        quantity:
+          type: number
+        expirationDate:
+          type: string
+          format: date-time
+        daysToExpiry:
+          type: integer
+        reason:
+          type: string
+          description: 'Why a skipped lot was skipped: expired, tooSoon or empty'
+      additionalProperties: true
+    NextLot:
+      type: object
+      properties:
+        item:
+          type: string
+          description: The stored part id, whatever was typed
+        itemName:
+          type: string
+        matchedBy:
+          type: string
+          enum:
+          - id
+          - name
+        asOf:
+          type: string
+        minDays:
+          type: integer
+        cutoff:
+          type: string
+          description: First day a lot is usable
+        lot:
+          $ref: '#/components/schemas/Lot'
+          nullable: true
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lot'
+        alternatives:
+          type: array
+          items:
+            $ref: '#/components/schemas/Lot'
+        status:
+          type: string
+          description: ok or noUsableLot
+        reason:
+          type: string
+          description: 'When status is noUsableLot: noStock, allExpired, allTooSoon or expiredOrTooSoon'
+          nullable: true
+        why:
+          type: string
+          description: The result as a sentence for a person
+      required:
+      - item
+      - status
+      additionalProperties: true
+    SupplierPerformance:
+      type: object
+      properties:
+        asOf:
+          type: string
+        headline:
+          type: string
+          description: 'requested or committed: which date the headline late share uses'
+        definitions:
+          type: object
+          properties: {}
+          additionalProperties: true
+        note:
+          type: string
+        suppliers:
+          type: array
+          items:
+            type: object
+            properties:
+              supplierId:
+                type: string
+              name:
+                type: string
+              delivered:
+                type: integer
+              onTimeVsRequested:
+                type: object
+                properties:
+                  onTime:
+                    type: integer
+                  base:
+                    type: integer
+                  pct:
+                    type: number
+                additionalProperties: true
+              lateVsRequested:
+                type: object
+                properties:
+                  late:
+                    type: integer
+                  base:
+                    type: integer
+                  pct:
+                    type: number
+                  delivered:
+                    type: integer
+                  daysLateTotal:
+                    type: integer
+                  avgDaysLate:
+                    type: number
+                additionalProperties: true
+              lateVsCommitted:
+                type: object
+                properties:
+                  late:
+                    type: integer
+                  base:
+                    type: integer
+                  pct:
+                    type: number
+                additionalProperties: true
+              headlineLatePct:
+                type: number
+              inTransit:
+                type: integer
+              expectedLate:
+                type: integer
+              expectedLateShipments:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    uid:
+                      type: string
+                    requestedDate:
+                      type: string
+                    estimatedArrival:
+                      type: string
+                    daysLate:
+                      type: integer
+                  additionalProperties: true
+            additionalProperties: true
+        expectedLateTotal:
+          type: integer
+      additionalProperties: true
+    KpiSummary:
+      type: object
+      properties:
+        asOf:
+          type: string
+        minDays:
+          type: integer
+        expiry:
+          type: object
+          properties: {}
+          additionalProperties: true
+        suppliers:
+          type: object
+          properties: {}
+          additionalProperties: true
+        lateSalesOrders:
+          type: object
+          properties:
+            count:
+              type: integer
+            base:
+              type: integer
+            pct:
+              type: number
+          additionalProperties: true
+        revenue:
+          type: object
+          properties:
+            total:
+              type: number
+            byProduct:
+              type: array
+              items:
+                type: object
+                properties:
+                  name:
+                    type: string
+                  revenue:
+                    type: number
+                  pctOfLargest:
+                    type: number
+                additionalProperties: true
+          additionalProperties: true
+        kpiStatus:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              label:
+                type: string
+              pct:
+                type: number
+              watchingThreshold:
+                type: number
+              warningThreshold:
+                type: number
+              status:
+                type: string
+                enum:
+                - ok
+                - watching
+                - warning
+                - unknown
+            additionalProperties: true
+        inTransitExpectedLate:
+          type: object
+          properties:
+            definition:
+              type: string
+            count:
+              type: integer
+          additionalProperties: true
+      additionalProperties: true
+    Basket:
+      type: object
+      properties:
+        productId:
+          type: string
+        name:
+          type: string
+        unitPrice:
+          type: number
+        planned:
+          type: integer
+        buildable:
+          type: integer
+        shortfall:
+          type: integer
+        buildablePct:
+          type: number
+        revenueAtRisk:
+          type: number
+        limitingParts:
+          type: array
+          items:
+            type: object
+            properties:
+              part:
+                type: string
+              name:
+                type: string
+              basketsShort:
+                type: integer
+            additionalProperties: true
+      additionalProperties: true
+    PlanSupplier:
+      type: object
+      properties:
+        supplierId:
+          type: string
+        name:
+          type: string
+        delivered:
+          type: integer
+        latePct:
+          type: number
+        avgDaysLateWhenLate:
+          type: number
+        expectedDelayDaysExact:
+          type: number
+        expectedDelayDays:
+          type: integer
+        medianOrderToDeliveryDays:
+          type: integer
+          nullable: true
+          description: Median days from order to delivery
+        lateDeliveries:
+          type: integer
+          description: Deliveries that came after the requested date
+        medianDaysLate:
+          type: number
+          description: Median days late, over the late deliveries
+          nullable: true
+        p90DaysLate:
+          type: number
+          description: Nine in ten late deliveries are no later than this
+          nullable: true
+        spreadDaysLate:
+          type: number
+          description: Interquartile range of the days late
+          nullable: true
+        reliability:
+          type: integer
+          description: 0 to 100, see docs/PLANNING.md
+          nullable: true
+        explanation:
+          type: string
+          description: One sentence about how late the supplier is
+        delayUsedDays:
+          type: integer
+          description: Days the plan adds to this supplier's dates
+        overdueShipments:
+          type: integer
+        revenueLostIfNeverArrive:
+          type: number
+      additionalProperties: true
+    Readiness:
+      type: object
+      properties:
+        asOf:
+          type: string
+        mode:
+          type: string
+        minDays:
+          type: integer
+        spread:
+          type: string
+          enum:
+          - weekly
+          - none
+        includePast:
+          type: integer
+        definitions:
+          type: object
+          properties: {}
+          additionalProperties: true
+        totals:
+          type: object
+          properties:
+            plannedBaskets:
+              type: integer
+            buildableBaskets:
+              type: integer
+            shortfallBaskets:
+              type: integer
+            buildablePct:
+              type: number
+            plannedRevenue:
+              type: number
+            revenueAtRisk:
+              type: number
+          additionalProperties: true
+        supplierLatenessEffect:
+          type: object
+          properties:
+            definition:
+              type: string
+            revenueAtRiskPromised:
+              type: number
+            revenueAtRiskRiskAdjusted:
+              type: number
+            difference:
+              type: number
+          additionalProperties: true
+        elapsed:
+          type: object
+          properties: {}
+          additionalProperties: true
+        humidityAlerts:
+          type: array
+          items:
+            type: object
+            properties: {}
+            additionalProperties: true
+        suppliers:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlanSupplier'
+        baskets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Basket'
+        parts:
+          type: array
+          items:
+            type: object
+            properties:
+              part:
+                type: string
+              name:
+                type: string
+              humidityRisk:
+                type: boolean
+              totalNeed:
+                type: integer
+              gap:
+                type: integer
+              firstShortDate:
+                type: string
+              expireUnused:
+                type: integer
+              openPoLines:
+                type: array
+                items:
+                  type: object
+                  properties: {}
+                  additionalProperties: true
+            additionalProperties: true
+        timeline:
+          type: array
+          items:
+            type: object
+            properties: {}
+            additionalProperties: true
+      additionalProperties: true
+    Decision:
+      type: object
+      properties:
+        state:
+          type: string
+          enum:
+          - undecided
+          - approved
+          - dismissed
+          - snoozed
+        by:
+          type: string
+        at:
+          type: string
+        note:
+          type: string
+        until:
+          type: string
+      required:
+      - state
+      additionalProperties: true
+    Action:
+      type: object
+      properties:
+        id:
+          type: string
+          description: For example REORDER-PART008
+        type:
+          type: string
+          description: REORDER, EXPEDITE, LATE_SHIPMENT, USE_FIRST or WRITE_OFF_OR_SELL
+        severity:
+          type: integer
+          description: 1 is the most urgent, 5 the least
+        moneyAtStake:
+          type: number
+        daysUntil:
+          type: integer
+        title:
+          type: string
+        why:
+          type: string
+        evidence:
+          type: object
+          properties: {}
+          additionalProperties: true
+        suggestedOwner:
+          type: string
+        dueDate:
+          type: string
+        links:
+          type: object
+          properties:
+            part:
+              type: string
+            poIds:
+              type: array
+              items:
+                type: string
+            supplierIds:
+              type: array
+              items:
+                type: string
+            shipmentIds:
+              type: array
+              items:
+                type: string
+            lotUids:
+              type: array
+              items:
+                type: string
+          additionalProperties: true
+        rank:
+          type: integer
+        decision:
+          $ref: '#/components/schemas/Decision'
+      required:
+      - id
+      - type
+      - severity
+      - title
+      additionalProperties: true
+    Actions:
+      type: object
+      properties:
+        asOf:
+          type: string
+        mode:
+          type: string
+        severityRule:
+          type: string
+        minDays:
+          type: integer
+        count:
+          type: integer
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Action'
+        hidden:
+          type: array
+          items:
+            $ref: '#/components/schemas/Action'
+          description: Dismissed or snoozed actions
+        decisionOrder:
+          type: array
+          items:
+            type: string
+          description: Ids of the actions still waiting, in the order the briefing raises them
+      additionalProperties: true
+    Briefing:
+      type: object
+      properties:
+        asOf:
+          type: string
+        mode:
+          type: string
+        minDays:
+          type: integer
+        headlines:
+          type: array
+          items:
+            type: string
+        elapsedLine:
+          type: string
+        humidityLine:
+          type: string
+        needsDecision:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              type:
+                type: string
+              title:
+                type: string
+              severity:
+                type: integer
+            additionalProperties: true
+        undecidedCount:
+          type: integer
+        approved:
+          type: array
+          items:
+            type: object
+            properties: {}
+            additionalProperties: true
+        approvedCount:
+          type: integer
+        text:
+          type: string
+          description: The whole briefing as text, the way WhatsApp sends it
+      additionalProperties: true
+    SyncResult:
+      type: object
+      properties: {}
+      description: 'What the sync did to SCO issues: created, updated, closed, and the actions that got no issue
+        with the reason'
+      additionalProperties: true
+    DecisionRequest:
+      type: object
+      properties:
+        decision:
+          type: string
+          enum:
+          - approve
+          - dismiss
+          - snooze
+          - reset
+        note:
+          type: string
+          description: Up to 300 characters
+        days:
+          type: integer
+          description: 'For snooze: days from asOf'
+      required:
+      - decision
+    DecisionResult:
+      type: object
+      properties:
+        id:
+          type: string
+        decision:
+          $ref: '#/components/schemas/Decision'
+        issue:
+          type: object
+          properties: {}
+          additionalProperties: true
+      additionalProperties: true
+    Weather:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - replay
+          - live
+          - storm
+        baseMode:
+          type: string
+        stormLocation:
+          type: string
+        replayTime:
+          type: string
+        readings:
+          type: array
+          items:
+            type: object
+            properties:
+              locationId:
+                type: string
+              readingTime:
+                type: string
+              source:
+                type: string
+              relativeHumidity:
+                type: number
+              temperature:
+                type: number
+              level:
+                type: string
+                enum:
+                - normal
+                - warning
+                - critical
+              issueOpen:
+                type: boolean
+            additionalProperties: true
+        thresholds:
+          type: object
+          properties:
+            warning:
+              type: number
+            critical:
+              type: number
+            note:
+              type: string
+          additionalProperties: true
+      additionalProperties: true
+    WeatherModeRequest:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - replay
+          - live
+      required:
+      - mode
+    StormRequest:
+      type: object
+      properties:
+        locationId:
+          type: string
+          description: The location to flood; the first warehouse if left out
+        reset:
+          type: boolean
+          description: true ends the storm
+    WhatsAppStatus:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - 'off'
+          - mock
+          - live
+        template:
+          type: string
+        briefingTime:
+          type: string
+        samNumber:
+          type: string
+          description: 'Masked: only the last four digits'
+        messages:
+          type: array
+          items:
+            type: object
+            properties:
+              at:
+                type: string
+              direction:
+                type: string
+                enum:
+                - in
+                - out
+              state:
+                type: string
+              text:
+                type: string
+            additionalProperties: true
+        received:
+          type: object
+          properties:
+            accepted:
+              type: integer
+            ignored:
+              type: integer
+            repeated:
+              type: integer
+            statuses:
+              type: integer
+            badSignature:
+              type: integer
+          additionalProperties: true
+      additionalProperties: true
+    WhatsAppSettings:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - 'off'
+          - mock
+          - live
+        samNumber:
+          type: string
+          description: Digits only, with the country code
+        briefingTime:
+          type: string
+          description: HH:MM
+        template:
+          type: string
+    AlertResult:
+      type: object
+      properties: {}
+      description: How many alerts were sent now
+      additionalProperties: true
+    WebhookResult:
+      type: object
+      properties:
+        accepted:
+          type: integer
+        ignored:
+          type: integer
+        repeated:
+          type: integer
+        statuses:
+          type: integer
+      additionalProperties: true
+    SelfCheck:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+          - pass
+          - fail
+        passed:
+          type: integer
+        failed:
+          type: integer
+        seconds:
+          type: number
+        limitSeconds:
+          type: number
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              result:
+                type: string
+                enum:
+                - pass
+                - fail
+              detail:
+                type: string
+              seconds:
+                type: number
+              fix:
+                type: string
+                description: Only on a failing check
+            required:
+            - name
+            - result
+            - detail
+            additionalProperties: true
+      required:
+      - status
+      - checks
+      additionalProperties: true

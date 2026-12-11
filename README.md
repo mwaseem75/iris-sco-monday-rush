@@ -1,14 +1,41 @@
 # Monday Rush
 
+<!-- tldr:start -->
 **TL;DR**
-- An add-on for InterSystems Supply Chain Orchestrator (SCO) CE: a Monday morning decision list.
-- Suppliers: on-time KPI `MR_SupplierOnTimePct`, two lateness KPIs, and a supplier table.
+- An add-on for InterSystems Supply Chain Orchestrator (SCO) CE: a Monday morning decision list for Sam, who packs holiday gift baskets.
+- Suppliers: on-time KPI `MR_SupplierOnTimePct`, lateness KPIs, and a supplier table with a reliability score (Embedded Python, `python/mondayrush/lead_times.py`).
 - Expiring stock: the next lot to pack (`GET /monday-rush/lots/next?item=PART004`), expiry KPIs, and "use first" and write-off actions.
 - Humidity: an adapter reads a weather feed and keeps one SCO issue open per location while it is damp.
-- Dashboard: `http://localhost:52773/monday-rush/`, an IRIS Analytics dashboard and an optional Workbench layout.
-- Extras: the `frost-week` dataset and a Superset report.
-- WhatsApp: Sam gets the briefing and alerts and decides by reply ([try it](#whatsapp-for-sam)).
-- Run it with Docker: `docker compose up -d --build --wait`, then open `http://localhost:52773/monday-rush/`
+- Dashboard: `http://localhost:52773/monday-rush/`, an IRIS Analytics dashboard and an optional Workbench layout; the REST API is described in `docs/openapi.yaml` with an interactive page at `/monday-rush/api-docs`, and `/monday-rush/selfcheck` runs 12 quick checks.
+- WhatsApp: Sam gets the briefing and alerts and decides by reply, implementing the idea [DPI-I-882](https://ideas.intersystems.com/ideas/DPI-I-882) ([try it](#whatsapp-for-sam)).
+- Extras: the `frost-week` dataset, a Power BI project in `bi/powerbi`, an IPM module (`monday-rush`) and an optional Superset report.
+- Run it with Docker: `docker compose up -d --build --wait`, then open `http://localhost:52773/monday-rush/` (sign in `superuser` / `SYS`).
+<!-- tldr:end -->
+
+## Bonus table
+
+| Bonus Title | Proof | Added with "+" |
+|---|---|---|
+| Build Your Own Dataset | The `frost-week` scenario in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py); install it with `-Scenario frost-week` / `--scenario frost-week` or `SCENARIO=frost-week docker compose up -d --build --wait` ([try it](#try-the-frost-week-dataset), [data/DATA.md](data/DATA.md)) | + |
+| Business Intelligence Visualization | Power BI only. The report is a Power BI Project in [bi/powerbi](bi/powerbi) over read-only SQL views, with [docs/POWER_BI.md](docs/POWER_BI.md); report built, file being added (`bi/MondayRush.pbix` is not in the repository yet, and there are no Power BI screenshots yet) |  |
+| Embedded Python | The module [python/mondayrush/lead_times.py](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table of the page, in the text of the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary` ([docs/PLANNING.md](docs/PLANNING.md#how-late-is-a-supplier-lead_times)); 24 Python tests and 7 IRIS tests | + |
+| Docker Container Usage | [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml): one command, `docker compose up -d --build --wait`, builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](#install)) | + |
+| IPM Package Deployment | [module.xml](module.xml) and [docs/IPM.md](docs/IPM.md); the image has the IPM client, and the CI job loads the module with `zpm "load"` from a copy inside the container (`scripts/ipm-load.sh`). A registry install, `zpm "install monday-rush"`, works only after the listing is published; it has not been run | + |
+| Online Demo | in progress |  |
+| Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [src/MondayRush/WhatsApp](src/MondayRush/WhatsApp), used by the briefing and the alerts; see [docs/WHATSAPP.md](docs/WHATSAPP.md) | + |
+| Find a Bug in Supply Chain Orchestrator | in progress |  |
+| Complete the Survey | in progress |  |
+| First Article on Developer Community | in progress |  |
+| Second Article on Developer Community | in progress |  |
+| Video | in progress |  |
+
+## Three-minute tour for reviewers
+
+1. Start it with `docker compose up -d --build --wait`, open `http://localhost:52773/monday-rush/` and sign in as `superuser` / `SYS`: the page says 7,202 of 10,577 planned baskets can be packed.
+2. In "What to do first" read the first action, "Reorder 11,136 Dark Chocolate Santas", with the money at stake and the reason.
+3. Press **Approve** on that action.
+4. Open `http://localhost:52773/api/SC/scdata/v1/issues/MR-REORDER-PART008` to see the SCO issue with the status "workflow action triggered".
+5. Open `http://localhost:52773/monday-rush/api-docs` for the interactive API page, or `http://localhost:52773/monday-rush/selfcheck` for the twelve checks of the running app.
 
 ## Sam's Monday
 
@@ -52,7 +79,7 @@ bash scripts/install.sh                                         # Linux or macOS
 | Option (PowerShell / bash) | Adds |
 |---|---|
 | `-Scenario frost-week` / `--scenario frost-week` | [the second dataset](#try-the-frost-week-dataset); or `SCENARIO=frost-week docker compose up -d --build --wait` |
-| `-Bi` / `--bi` | [the Superset report](#bi-report-in-apache-superset) |
+| `-Bi` / `--bi` | [the optional Superset report](#optional-extra-superset-report) |
 | `-Workbench` / `--workbench` | [SCO Workbench](https://github.com/intersystems-community/sco-workbench) at commit `552b3cc` on `http://localhost:3000/workbench?view=dashboard`, with `dashboards/monday-rush.json` |
 | `-Ipm` / `--ipm` | [loading as an IPM module](#ipm) |
 
@@ -160,9 +187,19 @@ next lot (`8ba2e63d`), the top reorder drops to 10,386 Chocolate Santas, Harvest
 first supplier call, and 7,490 baskets can be packed. Before and after:
 [data/DATA.md](data/DATA.md#what-it-changes).
 
-## BI report in Apache Superset
+## BI report in Power BI
 
-Install with `-Bi` or `--bi`, open `http://localhost:8088/superset/dashboard/monday-rush/` (this
+The report for the Business Intelligence Visualization bonus is a Power BI Project in
+[bi/powerbi](bi/powerbi), over the read-only SQL views `MondayRush.Bi*` (ODBC, `localhost:1973`,
+namespace `SC`). Pick a supplier to see its late shipments and decide whom to call; two more pages
+show what expires and whether the plan can be packed. Open `bi/powerbi/MondayRush.pbip` in Power BI
+Desktop (Windows only), refresh, and sign in with the database login. Steps and the table list:
+[docs/POWER_BI.md](docs/POWER_BI.md). The project has been opened in Power BI Desktop; the
+exported `.pbix` file is not in the repository yet.
+
+## Optional extra: Superset report
+
+This is an extra; the Business Intelligence bonus is the Power BI report above. Install with `-Bi` or `--bi`, open `http://localhost:8088/superset/dashboard/monday-rush/` (this
 machine only; port `BI_PORT`) and sign in as `superuser` / `SYS`. Pick a **Supplier** to see its
 lateness share, the revenue its overdue shipments put at risk, and each late shipment. A
 **Product** filter narrows the expiring lots; basket readiness and open actions follow.
@@ -175,9 +212,20 @@ lateness share, the revenue its overdue shipments put at risk, and each late shi
 
 ## IPM
 
-`-Ipm` / `--ipm` installs the IPM client 0.10.11, runs `zpm "load /external/ipm"` (`module.xml`),
-then `MondayRush.Package.Install` and the checks. In `iris session iris -U SC`,
-`zpm "list"` then shows `monday-rush 1.0.0`. Not in a registry.
+The image installs the IPM client (0.10.11), so `zpm` works in the container. `bash scripts/ipm-load.sh`
+(or `scripts\ipm-load.ps1`) copies the module into the container, runs `zpm "load /external/ipm"` on
+`module.xml`, then `MondayRush.Package.Install`, and checks that `zpm "list"` shows `monday-rush 1.0.0`
+and that the page answers; CI runs it before `verify`. Registry install works after the listing is
+published; local load is tested in CI. Details: [docs/IPM.md](docs/IPM.md).
+
+## Supplier reliability (Embedded Python)
+
+`python/mondayrush/lead_times.py` (standard library only) turns each supplier's delivery history into
+median, p90 and spread of the days late, a reliability score from 0 to 100 and one sentence, for
+example "Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3 extra days, 6 in a bad week."
+The Suppliers table shows the score and the bad-week days, the "call supplier" action ends with the
+sentence, and `BiSupplierSummary` has the columns `reliabilityScore`, `p90DaysLate`, `spreadDaysLate`
+and `explanation`. The formula is in the module and in [docs/PLANNING.md](docs/PLANNING.md).
 
 ## WhatsApp for Sam
 
@@ -200,7 +248,7 @@ production. Details: [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed 
 
 ## Endpoints
 
-All under `/monday-rush`, with basic auth; the full list is in [docs/API.md](docs/API.md). POSTs
+All under `/monday-rush`, with basic auth. [docs/openapi.yaml](docs/openapi.yaml) describes every endpoint (OpenAPI 3.0, with examples); the running app serves it as `/monday-rush/openapi.yaml` and as an interactive page at `/monday-rush/api-docs` (Swagger UI, bundled, works offline). `/monday-rush/selfcheck` (page) and `/monday-rush/selfcheck.json` run 12 quick checks of the running app. A short list is in [docs/API.md](docs/API.md). POSTs
 need a JSON object with `Content-Type: application/json`, or they answer 400. Settings are shared
 by all users; changing the date or day limit rebuilds cubes (up to about 30 s).
 
@@ -210,10 +258,10 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 
 | Script | Covers |
 |---|---|
-| `verify` | 17 tables, 7 cubes, lot rule for 16 parts, 77 dashboard, 74 readiness, 6 analytics, 7 WhatsApp checks |
-| `test` | 93 unit tests: lot rule, expiry, late orders, planning, decisions, weather, WhatsApp (a few minutes) |
+| `verify` | 17 tables, 7 cubes, lot rule for 16 parts, 77 dashboard, 74 readiness, 6 analytics, 8 Power BI view, 8 API description and self-check, 7 WhatsApp checks |
+| `test` | 97 unit tests (and 24 Python tests of `lead_times`, run with `python -m unittest discover -s python/tests`): lot rule, lead times, expiry, late orders, planning, decisions, weather, WhatsApp (a few minutes) |
 | `python -m unittest discover -s tests` | 5 tests of the frost-week files and their loader (no containers) |
-| `screen-test` | 17 checks on the page, its files, its API calls and the fields it reads |
+| `screen-test` | 26 checks on the page, its files, its API calls and the fields it reads |
 
 `verify` changes the planning mode and runs a short storm, then restores both. `screen-test` does
 not click; the buttons, the Superset report and the stand-in chat were checked in headless Chromium with scripts kept
@@ -230,16 +278,10 @@ outside this repository. `python -m unittest` in `tools/weather-feed` runs 5 fee
 - In SCO, deleting an issue with a queued analysis stalls later analyses, and creating a custom
   object removes the data API's `package-versions` calls.
 
-## Bonus table
+## Where the pieces are
 
 | Technology or feature | Where |
 |---|---|
-| Implement an InterSystems Community Idea | [DPI-I-882](https://ideas.intersystems.com/ideas/DPI-I-882): `src/MondayRush/WhatsApp`, used by `MondayRush.WhatsApp*` |
-| IPM Package Deployment | `module.xml`; `scripts\install.ps1 -Ipm` or `bash scripts/install.sh --ipm`; `zpm "list"` ([IPM](#ipm)) |
-| Docker Container Usage | `Dockerfile` and `docker-compose.yml`: one SCO image with the app inside, `weather-feed`, `whatsapp-mock`, optional Workbench and Superset |
-| Business Intelligence Visualization | Superset report in `dashboards/bi` over `MondayRush.BiViews` ([screenshot](docs/img/bi-report.png)) |
-| Embedded Python | `MedianDays` in `MondayRush.PlanData`, used by `/readiness` and `/actions` |
-| Build Your Own Dataset | `data/scenarios/frost-week` from `scripts/make-scenario-dataset.py`; also synthetic weather |
 | Inbound adapter, business process | `MondayRush.WeatherAdapter`, `MondayRush.HumidityAnalysis` (BPL) |
 | REST API, custom object | `MondayRush.Api`; `WeatherReading` (`scripts/weather-object.json`) |
 | Analytics cube, business KPI | `MrExpiryCube`, `MrLateOrderCube`, `MrWeatherCube`; 9 definitions in `kpi/` |
