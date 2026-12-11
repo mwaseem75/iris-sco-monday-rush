@@ -5,7 +5,7 @@ Class MondayRush.Tests.SlackHoldsTest Extends MondayRush.Tests.Base
 
 /// a lot the plan really uses: the PART008 lot it takes most from. PART008 is what limits the
 /// first baskets, so holding that lot costs baskets
-ClassMethod UsedLot() As %String [ Private ]
+ClassMethod UsedLot() As %String
 {
     do ##class(MondayRush.Slack).Context(.model, .supply, .info, .base)
     set part = "", best = 0, found = ""

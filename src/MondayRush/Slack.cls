@@ -137,6 +137,7 @@ ClassMethod TotalImpact() As %DynamicObject
     }
     set cached = ..CachedFor("holds")
     if cached '= "" return {}.%FromJSON(cached)
+    set signature = ..Signature()
     set saved = $get(^||MondayRushHold("ignore"))
     set ^||MondayRushHold("ignore") = "*"
     try {
@@ -147,7 +148,7 @@ ClassMethod TotalImpact() As %DynamicObject
     }
     set ^||MondayRushHold("ignore") = saved
     set impact = ..Impact(before, ..PlanDigest())
-    do ..Store("holds", impact.%ToJSON())
+    do ..Store("holds", impact.%ToJSON(), signature)
     return impact
 }
 
@@ -161,6 +162,28 @@ ClassMethod All(Output pFromCache As %Boolean) As %DynamicObject
         set pFromCache = 1
         return {}.%FromJSON(cached)
     }
+    // one run at a time: a caller that arrives while another is working waits and reads its answer
+    lock +^MondayRush("cache", "slackRun"):120
+    try {
+        set cached = ..CachedFor("slack")
+        if cached '= "" {
+            set pFromCache = 1
+            set result = {}.%FromJSON(cached)
+        } else {
+            set result = ..AllFresh()
+        }
+    } catch ex {
+        lock -^MondayRush("cache", "slackRun")
+        throw ex
+    }
+    lock -^MondayRush("cache", "slackRun")
+    return result
+}
+
+ClassMethod AllFresh() As %DynamicObject [ Private ]
+{
+    // what the answer is worked out from, noted before the work starts (see Store)
+    set signature = ..Signature()
     set started = $zhorolog
     do ..Context(.model, .supply, .info, .base)
     set mode = ##class(MondayRush.Config).GetMode()
@@ -218,7 +241,7 @@ ClassMethod All(Output pFromCache As %Boolean) As %DynamicObject
     do result.%Set("suppliers", ..MarkWeakest(list, result))
     do result.%Set("summary", ..Sentence(list))
     do result.%Set("seconds", +$justify($zhorolog - started, 0, 2), "number")
-    do ..Store("slack", result.%ToJSON())
+    do ..Store("slack", result.%ToJSON(), signature)
     return result
 }
 
@@ -361,9 +384,13 @@ ClassMethod CachedFor(pName As %String) As %String
     return json
 }
 
-ClassMethod Store(pName As %String, pJson As %String)
+/// pSignature is what the answer was worked out from, taken before the work began. It is kept only
+/// if nothing has moved since: an answer for a date that was changed meanwhile must never be filed
+/// under the new date
+ClassMethod Store(pName As %String, pJson As %String, pSignature As %String)
 {
-    set ^MondayRush("cache", pName) = $listbuild(..Signature(), ..Now(), pJson)
+    if pSignature '= ..Signature() quit
+    set ^MondayRush("cache", pName) = $listbuild(pSignature, ..Now(), pJson)
 }
 
 ClassMethod ClearCache()

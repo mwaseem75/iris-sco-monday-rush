@@ -16,6 +16,8 @@ ClassMethod Reset() As %Status
         kill ^MondayRush("weather", "storm"), ^MondayRush("weather", "mode"), ^MondayRush("weather", "lastError"), ^MondayRush("weather", "source")
         // quality holds are part of the plan, so a reset takes them off
         do ##class(MondayRush.Holds).Clear()
+        // so are the snapshots of the plan that were marked as reviewed
+        do ##class(MondayRush.Changes).Clear()
         // storm and live readings are what visitors added; replay rows come back from the file
         set gone = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Data.WeatherReading WHERE source IN (?, ?)", "storm", "open-meteo")
         if gone.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(gone.%SQLCODE, gone.%Message)
@@ -35,6 +37,7 @@ ClassMethod Reset() As %Status
         set sc = ##class(MondayRush.Cubes).EnsureCurrent()
         if $$$ISOK(sc) set sc = ##class(MondayRush.Weather).Poll()
         if $$$ISOK(sc) do ##class(MondayRush.ActionSync).Now()
+        if $$$ISOK(sc) do ##class(MondayRush.Refresh).WarmAll()
     } catch ex {
         set sc = ex.AsStatus()
     }

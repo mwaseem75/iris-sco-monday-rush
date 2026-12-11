@@ -8,7 +8,18 @@ Parameter MAXLINES = 3;
 // below this it is normal noise
 Parameter PASTETAMINIMUM = 5;
 
+/// the ranked list for a model. The same model and mode are answered from PlanCache
 ClassMethod Build(pModel As %DynamicObject, pMode As %String) As %DynamicArray
+{
+    set key = ##class(MondayRush.PlanCache).Key(pModel)
+    set cached = ##class(MondayRush.PlanCache).Get("actions", pMode, key)
+    if cached '= "" return cached
+    set actions = ..BuildFresh(pModel, pMode)
+    do ##class(MondayRush.PlanCache).Put("actions", pMode, key, actions.%ToJSON())
+    return actions
+}
+
+ClassMethod BuildFresh(pModel As %DynamicObject, pMode As %String) As %DynamicArray
 {
     do ##class(MondayRush.Engine).Prepare(pModel, pMode, .supply, .info)
     do ##class(MondayRush.Engine).Run(pModel, .supply, , .plan)
@@ -24,6 +35,8 @@ ClassMethod Build(pModel As %DynamicObject, pMode As %String) As %DynamicArray
     do ..AddUseFirst(pModel, .plan, actions)
     do ..AddWriteOff(pModel, .alone, actions)
     do ..AddPastEta(pModel, .supply, .plan, actions)
+    // the same numbers, in words, for the page, the print sheet and WhatsApp
+    do ##class(MondayRush.Explain).Attach(pModel, actions)
     return ..Rank(actions)
 }
 

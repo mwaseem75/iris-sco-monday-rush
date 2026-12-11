@@ -150,8 +150,10 @@ ClassMethod IsDampSensitive(pCategory As %String) As %Boolean
     return (pCategory '= "") && ((","_..#DAMPCATEGORIES_",") [ (","_pCategory_","))
 }
 
-// several settings in one go, with a single rebuild and issue sync
-ClassMethod Save(pSettings As %DynamicObject) As %Status
+// several settings in one go, with a single rebuild and issue sync. pLater saves the values and
+// returns; the rebuild then runs in the background (see MondayRush.Refresh) and the answer to
+// a read waits for it
+ClassMethod Save(pSettings As %DynamicObject, pLater As %Boolean = 0) As %Status
 {
     set asOf = pSettings.%Get("asOf"), minDays = pSettings.%Get("minDays"), mode = pSettings.%Get("mode")
     set boundary = pSettings.%Get("boundary")
@@ -167,6 +169,10 @@ ClassMethod Save(pSettings As %DynamicObject) As %Status
     if minDays '= "" set ^MondayRush("minDays") = +minDays
     if mode '= "" set ^MondayRush("mode") = mode
     if boundary '= "" set ^MondayRush("boundary") = boundary
+    if pLater {
+        do ##class(MondayRush.Refresh).Request(moved)
+        return $$$OK
+    }
     // does nothing when the cubes already match
     set sc = ##class(MondayRush.Cubes).EnsureCurrent()
     return:$$$ISERR(sc) sc

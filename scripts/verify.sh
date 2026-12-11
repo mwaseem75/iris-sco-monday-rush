@@ -9,7 +9,7 @@ status=0
 if [ -n "$ACTIVE_SCENARIO" ]; then echo "Scenario $ACTIVE_SCENARIO: comparing with the merged files in $DATA_DIR"; fi
 
 # relative paths work for both Windows and Unix builds of Python
-MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" MR_PLAN_LIMIT="${MR_PLAN_LIMIT:-5}" MR_OPENAPI="$OPENAPI_FILE" \
+MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" MR_PLAN_LIMIT="${MR_PLAN_LIMIT:-5}" MR_SETTINGS_LIMIT="${MR_SETTINGS_LIMIT:-3}" MR_REFRESH_LIMIT="${MR_REFRESH_LIMIT:-10}" MR_OPENAPI="$OPENAPI_FILE" \
 "$PYTHON" -I - <<'PY' || status=1
 import base64
 import csv
@@ -28,6 +28,11 @@ AS_OF = "2026-12-11"
 MIN_DAYS = 21
 # seconds allowed for the slowest planning call. 5 on a normal machine; a shared CI runner sets MR_PLAN_LIMIT
 PLAN_LIMIT = float(os.environ.get("MR_PLAN_LIMIT") or 5)
+# a settings change must answer within SETTINGS_LIMIT seconds and the new figures must be ready
+# within REFRESH_LIMIT. A first, uncached planning call must stay under 3 seconds. Slow runners raise these
+SETTINGS_LIMIT = float(os.environ.get("MR_SETTINGS_LIMIT") or 3)
+REFRESH_LIMIT = float(os.environ.get("MR_REFRESH_LIMIT") or 10)
+COLD_LIMIT = float(os.environ.get("MR_COLD_LIMIT") or 3)
 BASE = os.environ["MR_BASE_URL"]
 AUTH = "Basic " + base64.b64encode(
     (os.environ["SCO_USER"] + ":" + os.environ["SCO_PASSWORD"]).encode()).decode()
@@ -783,12 +788,22 @@ for mode in ("riskAdjusted", "promised"):
 
 
 # issues, read back through SCO's own API (saved settings)
+def wait_ready():
+    """a settings change is worked in by a background job; the checks that follow need it done"""
+    began = time.time()
+    while call("/monday-rush/settings").get("state") == "recalculating" and time.time() - began < 600:
+        time.sleep(0.25)
+
+
 def post(path, body=None):
     request = urllib.request.Request(BASE + "/monday-rush/" + path, method="POST",
                                      data=json.dumps(body).encode() if body is not None else b"",
                                      headers={"Authorization": AUTH, "Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=60) as answer:
-        return json.loads(answer.read().decode("utf-8"))
+        reply = json.loads(answer.read().decode("utf-8"))
+    if path == "settings":
+        wait_ready()
+    return reply
 
 
 def open_issues():
@@ -1023,12 +1038,23 @@ def recorded_point(location, at):
     return mine[hours % len(mine)]
 
 
+last_change = {}
+
+
 def post_slow(path, body):
-    """a change of date rebuilds cubes, which can take longer than the usual timeout"""
+    """A settings change answers at once and the cubes, issues and plan are redone in the background.
+    This waits for that to finish, the way the page does, and keeps both times in last_change"""
     request = urllib.request.Request(BASE + "/monday-rush/" + path, method="POST", data=json.dumps(body).encode(),
                                      headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    began = time.time()
     with urllib.request.urlopen(request, timeout=600) as answer:
-        return json.loads(answer.read().decode("utf-8"))
+        reply = json.loads(answer.read().decode("utf-8"))
+    last_change["answered"] = time.time() - began
+    if path == "settings":
+        while call("/monday-rush/settings").get("state") != "ready" and time.time() - began < 600:
+            time.sleep(0.25)
+    last_change["ready"] = time.time() - began
+    return reply
 
 
 saved_asof = call("/monday-rush/settings")["asOf"]
@@ -1050,6 +1076,14 @@ try:
 
     # a Tuesday at 08:00 is the recorded spike, through the whole path: adapter, cube, KPI, SCO issue
     post_slow("settings", {"asOf": "2026-12-08"})
+    add_plan_check("a date change answers within %gs" % SETTINGS_LIMIT, "%.2fs" % last_change["answered"], last_change["answered"] < SETTINGS_LIMIT)
+    add_plan_check("and the new figures are ready within %gs" % REFRESH_LIMIT, "%.1fs" % last_change["ready"], last_change["ready"] < REFRESH_LIMIT)
+    # asked at once, with no waiting of our own, every figure is for the new date and equals a what-if for that date
+    straight = call("/monday-rush/readiness")
+    what_if = call("/monday-rush/readiness?asOf=2026-12-08")
+    add_plan_check("a read right after the change is not stale", "%s, packable %s" % (straight["asOf"], straight["totals"]["buildableBaskets"]),
+                   straight["asOf"] == "2026-12-08" and straight["totals"] == what_if["totals"]
+                   and call("/monday-rush/kpis/summary")["asOf"] == "2026-12-08")
     spike = post("weather/poll")
     peak = recorded_point(location, spike["replayTime"])
     reading = spike["readings"][0]
@@ -1067,6 +1101,17 @@ add_plan_check("back on the saved date the recorded morning closes the issue", "
 # leave the source the way it was found
 if was.get("replaySource") and was["replaySource"] != "recorded":
     post("weather/mode", {"source": was["replaySource"]})
+
+# a planning call that is not in any cache (a day limit nobody asked for yet), the way the first call after a start would be
+# the background warm-up that follows a settings change shares the slack lock: reading it waits until that is done,
+# so it does not compete with the call timed below
+call("/monday-rush/slack")
+cold_times = []
+for path in ("readiness?minDays=23", "actions?minDays=23"):
+    began = time.time()
+    call("/monday-rush/" + path)
+    cold_times.append(time.time() - began)
+add_plan_check("a first planning call, in no cache, answers within %gs" % COLD_LIMIT, "readiness %.1fs, actions %.1fs" % tuple(cold_times), max(cold_times) < COLD_LIMIT)
 
 # delivery slack: the plan run again with one supplier's open deliveries pushed back
 def slack_of(supplier, days_late):
@@ -1191,6 +1236,29 @@ finally:
     hold_call("DELETE", "holds")
 left_holds = call("/monday-rush/holds")["count"]
 add_plan_check("every hold is off again", "%d left" % left_holds, left_holds == 0)
+
+# the why of every action, and "what changed". Mark as reviewed keeps one snapshot (the last ten stay)
+actions_now = get_plan("actions")["actions"]
+bad_why = [a["id"] for a in actions_now if not (a.get("explain") and a["explain"]["why"] and 1 <= len(a["explain"]["lines"]) <= 5
+           and Decimal(str(a["explain"]["facts"]["moneyAtStake"])) == Decimal(str(a["moneyAtStake"])) and a["explain"]["facts"]["daysUntil"] == a["daysUntil"])]
+add_plan_check("every action has a why with at most five lines whose numbers equal the action's", "%d actions, %d wrong %s" % (len(actions_now), len(bad_why), bad_why[:2]), actions_now and not bad_why)
+totals_now = get_plan("readiness")["totals"]
+code, marked = hold_call("POST", "reviewed", {})
+add_plan_check("Mark as reviewed keeps the plan as it is", "packable %s, %s actions" % (marked.get("packable"), marked.get("actions")),
+               code == 200 and marked["packable"] == totals_now["buildableBaskets"] and marked["actions"] == len(actions_now))
+quiet = call("/monday-rush/changes")
+add_plan_check("straight after, nothing has changed", "changed %s" % quiet.get("changed"), quiet["hasSnapshot"] and quiet["changed"] is False and quiet["packable"]["change"] == 0)
+try:
+    for uid in stock_008:
+        code, placed = hold_call("POST", "holds", {"lotId": uid, "reason": "verify"})
+    moved = call("/monday-rush/changes")
+    now_plan = get_plan("readiness")["totals"]["buildableBaskets"]
+    add_plan_check("a hold shows in what changed, with the baskets it cost", "%d hold added, packable %+d" % (len(moved["holdsAdded"]), moved["packable"]["change"]),
+                   code == 200 and len(moved["holdsAdded"]) == len(stock_008) and moved["packable"]["change"] == now_plan - marked["packable"] and moved["packable"]["change"] < 0)
+finally:
+    hold_call("DELETE", "holds")
+back = call("/monday-rush/changes")
+add_plan_check("releasing it brings what changed back to nothing", "changed %s" % back.get("changed"), back["changed"] is False)
 
 status = 0
 try:
@@ -1478,8 +1546,8 @@ try:
     # the examples in the file are real answers: the first supplier's sentence must have the app's shape
     report = call("/monday-rush/selfcheck.json")
     self_checks = report["checks"]
-    add_api_check("selfcheck.json: 14 checks, all pass, in time", "%d checks, %s s" % (len(self_checks), report["seconds"]),
-                  len(self_checks) == 14 and report["status"] == "pass" and report["failed"] == 0 and report["seconds"] < 5
+    add_api_check("selfcheck.json: 16 checks, all pass, in time", "%d checks, %s s" % (len(self_checks), report["seconds"]),
+                  len(self_checks) == 16 and report["status"] == "pass" and report["failed"] == 0 and report["seconds"] < 5
                   and all(c["detail"] for c in self_checks))
     code, selfpage = fetch("/monday-rush/selfcheck")
     add_api_check("selfcheck page is served and reads selfcheck.json", "HTTP %d" % code, code == 200 and b"selfcheck.js" in selfpage)

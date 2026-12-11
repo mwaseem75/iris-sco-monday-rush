@@ -38,6 +38,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/holds" Method="POST" Call="HoldPlace"/>
   <Route Url="/holds" Method="DELETE" Call="HoldReleaseAll"/>
   <Route Url="/holds/:lotId" Method="DELETE" Call="HoldRelease"/>
+  <Route Url="/reviewed" Method="POST" Call="Reviewed"/>
+  <Route Url="/changes" Method="GET" Call="ChangesReport"/>
   <Route Url="/suppliers/performance" Method="GET" Call="SupplierPerformance"/>
   <Route Url="/kpis/summary" Method="GET" Call="KpiSummary"/>
   <Route Url="/readiness" Method="GET" Call="Readiness"/>
@@ -54,6 +56,20 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/whatsapp/briefing" Method="POST" Call="WhatsAppBriefing"/>
   <Route Url="/whatsapp/alerts" Method="POST" Call="WhatsAppAlerts"/>
 </Routes>
+}
+
+/// Every answer that depends on the settings waits until a settings change has been worked in.
+/// The page, the settings and the health call are the exceptions, they answer at once
+ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue As %Boolean) As %Status
+{
+    set pContinue = 1
+    set path = $piece(pUrl, "?", 1)
+    if (path = "/") || (path = "/settings") || (path = "/health") || (path = "/selfcheck") || (path = "/api-docs") || (path = "/openapi.yaml") || ($extract(path, 1, 5) = "/web/") quit $$$OK
+    if '##class(MondayRush.Refresh).Wait() {
+        set pContinue = 0
+        do ..Send(503, {"error": "The numbers are being recalculated after a settings change. Try again in a few seconds.", "state": "recalculating"})
+    }
+    quit $$$OK
 }
 
 // not called Page: %CSP.Page already uses that name to run the request
@@ -154,7 +170,8 @@ ClassMethod SaveSettings() As %Status
             do ..NoBody()
             return $$$OK
         }
-        set sc = ##class(MondayRush.Config).Save(body)
+        // the values are saved at once; cubes, issues and the plan are redone in the background
+        set sc = ##class(MondayRush.Config).Save(body, 1)
         if $$$ISERR(sc) {
             do ..Send(400, {"error": ($system.Status.GetOneErrorText(sc))})
             return $$$OK
@@ -170,6 +187,11 @@ ClassMethod CurrentSettings() As %DynamicObject [ Private ]
 {
     set result = {"asOf": (##class(MondayRush.Config).GetAsOf()), "mode": (##class(MondayRush.Config).GetMode()), "boundary": (##class(MondayRush.Config).GetBoundary())}
     do result.%Set("minDays", ##class(MondayRush.Config).GetMinDays(), "number")
+    // ready, recalculating (a change is still being worked in) or failed
+    set refresh = ##class(MondayRush.Refresh).Status()
+    do result.%Set("state", refresh.state)
+    do result.%Set("revision", refresh.revision, "number")
+    if refresh.state = "failed" do result.%Set("error", refresh.error)
     return result
 }
 
@@ -314,6 +336,41 @@ ClassMethod HoldReleaseAll() As %Status
         do result.%Set("count", count, "number")
         do result.%Set("impact", impact)
         do ..Send(200, result)
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+/// "Mark as reviewed": keeps the plan as it is now, the last ten are kept. Send {}
+ClassMethod Reviewed() As %Status
+{
+    try {
+        if ..Body() = "" {
+            do ..NoBody()
+            return $$$OK
+        }
+        set snapshot = ##class(MondayRush.Changes).Mark()
+        set result = {"savedAt": (snapshot.savedAt), "asOf": (snapshot.asOf)}
+        do result.%Set("number", snapshot.number, "number")
+        do result.%Set("packable", snapshot.packable, "number")
+        do result.%Set("revenueAtRisk", snapshot.revenueAtRisk, "number")
+        do result.%Set("actions", snapshot.actions.%Size(), "number")
+        do result.%Set("holds", snapshot.holds.%Size(), "number")
+        do result.%Set("humidityAlerts", snapshot.humidity.%Size(), "number")
+        do result.%Set("kept", ##class(MondayRush.Changes).Count(), "number")
+        do ..Send(200, result)
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+/// the plan now against the newest snapshot, or how to make one
+ClassMethod ChangesReport() As %Status
+{
+    try {
+        do ..Send(200, ##class(MondayRush.Changes).Report())
     } catch ex {
         do ..SendError(ex)
     }
@@ -621,7 +678,7 @@ ClassMethod ScoVersion() As %String [ Private ]
 
 ClassMethod Send(pCode As %Integer, pBody As %DynamicObject) [ Private ]
 {
-    set %response.Status = pCode_" "_$case(pCode, 200: "OK", 400: "Bad Request", 404: "Not Found", : "Internal Server Error")
+    set %response.Status = pCode_" "_$case(pCode, 200: "OK", 400: "Bad Request", 404: "Not Found", 503: "Service Unavailable", : "Internal Server Error")
     set %response.ContentType = "application/json"
     set %response.CharSet = "utf-8"
     do pBody.%ToJSON()

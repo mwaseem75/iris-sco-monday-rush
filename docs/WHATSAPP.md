@@ -39,7 +39,7 @@ after the API accepted a message, the retry sends it twice.
 | `template` | name of an approved template with one body value; pushed messages then use it |
 
 **Commands:** `BRIEF`, `ACTIONS`, `APPROVE 1`, `DISMISS 2`, `SNOOZE 3` (3 days) or `SNOOZE 3 7`,
-`HELP`. A number means a line of the list last sent to that chat, and every list ends with a tag
+`CHANGES` and `HELP`. A number means a line of the list last sent to that chat, and every list ends with a tag
 such as `List 7`. Add it to be safe: `APPROVE 2 L7` does nothing if another list has arrived since,
 and the current one is sent instead. Without a tag the number is taken from the current list, and
 the answer names the action.
@@ -52,6 +52,12 @@ with those characters (at least 6) on quality hold and `RELEASE 7af6f84a` lifts 
 lines: what happened to the lot, and what it did to the plan. Holding a held lot or releasing a lot that
 is not held says so and changes nothing. They are in `HELP`, and they change the plan for everyone, just
 as the Hold button on the page does.
+
+**What changed:** `CHANGES` compares the plan with the one saved by "Mark as reviewed" on the page
+(or `POST /monday-rush/reviewed`) and answers in two or three lines: packable baskets and revenue at risk
+now against then, new or gone actions, holds, humidity. With nothing saved it says how to save one.
+The `ACTIONS` list adds a "Why:" line under an action when the whole message still fits the 1,000
+characters; otherwise the line is left out.
 
 **Alerts:** the 10 minute sync sends one message for severity 1 actions and humidity alerts that
 were not sent before, five actions at a time. The same thing is sent again only after its level

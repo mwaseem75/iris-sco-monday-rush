@@ -16,6 +16,7 @@ tags:
 - name: Settings
 - name: Lots
 - name: Holds
+- name: Review
 - name: Suppliers
 - name: Plan
 - name: Slack
@@ -171,7 +172,7 @@ paths:
               example: <!doctype html><html lang="en">...</html>
   /selfcheck.json:
     get:
-      summary: Fourteen quick checks of the running app
+      summary: Sixteen quick checks of the running app
       operationId: selfCheck
       tags:
       - Operations
@@ -188,7 +189,7 @@ paths:
                 $ref: '#/components/schemas/SelfCheck'
               example:
                 status: pass
-                passed: 14
+                passed: 16
                 failed: 0
                 seconds: 0.27
                 limitSeconds: 5
@@ -249,6 +250,14 @@ paths:
                   result: pass
                   detail: 0 lots on hold, 0 with stock, the plan leaves out 0
                   seconds: 0
+                - name: Plan and slack caches warm
+                  result: pass
+                  detail: readiness, actions and slack answers were already kept
+                  seconds: 0
+                - name: Reviewed-plan snapshots writable
+                  result: pass
+                  detail: 0 snapshots kept; a test entry was written, read and removed
+                  seconds: 0
         '500':
           description: The request failed. The detail is in the application error log of namespace SC.
           content:
@@ -277,6 +286,8 @@ paths:
                 mode: riskAdjusted
                 boundary: usable
                 minDays: 21
+                state: ready
+                revision: 23
         '500':
           description: The request failed. The detail is in the application error log of namespace SC.
           content:
@@ -287,6 +298,11 @@ paths:
                 error: The request failed. See the application error log in namespace SC.
     post:
       summary: Change any of the settings
+      description: The values are saved and the answer comes back at once, in well under a second. The figures are then
+        recalculated in the background, which takes a few seconds after a date change. state says recalculating until
+        that is done; any request for the plan, the actions or the slack waits for it (up to 40 seconds, then 503), so a
+        read after a change never returns old figures. Poll GET /settings until state is ready to know when the page can
+        be redrawn.
       operationId: saveSettings
       tags:
       - Settings
@@ -312,6 +328,8 @@ paths:
                 mode: riskAdjusted
                 boundary: usable
                 minDays: 21
+                state: ready
+                revision: 23
         '400':
           description: A value is not allowed; nothing was saved
           content:
@@ -936,6 +954,21 @@ paths:
                   title: Reorder 11,136 Dark Chocolate Santas (PART008)
                   why: Even if every open order arrives on time, Dark Chocolate Santas is still 11,136 short from
                     2026-12-11, and 1,186 of that is needed before a new order could arrive.
+                  explain:
+                    why: 'Open orders alone leave Dark Chocolate Santas 11,136 units short from 2026-12-11: order more.'
+                    lines:
+                    - Even if every open order arrives on time, Dark Chocolate Santas (PART008) is 11,136 units short
+                      from 2026-12-11.
+                    - Baskets held back by this part put $121,954.13 of revenue at risk.
+                    - 'The quickest supplier is Ribbon & Box Packaging: 5 days from order to delivery, so a new order
+                      arrives 2026-12-16. 1,186 units are needed before that, so a new order cannot cover them.'
+                    - 'Listed because open orders alone leave a gap. Priority 1: $121,954.13 at stake, due today.'
+                    facts:
+                      moneyAtStake: 121954.13
+                      daysUntil: 0
+                      shortfall: 11136
+                      neededBeforeArrival: 1186
+                      revenueAtRiskLimitedByThisPart: 121954.13
                   evidence:
                     firstShortDate: '2026-12-11'
                     suppliers:
@@ -1874,6 +1907,99 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: The request failed. See the application error log in namespace SC.
+  /reviewed:
+    post:
+      summary: Mark the plan as reviewed
+      operationId: markReviewed
+      tags:
+      - Review
+      security:
+      - basicAuth: []
+      description: Keeps a snapshot of the plan as it is now (time, date, packable baskets, revenue at risk, the action ids with
+        severity and decision, the lots on hold, the open humidity alerts) in ^MondayRush. The last ten are kept.
+        Nothing in SCO is touched. Needs a JSON object, an empty one is fine.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+            example: {}
+      responses:
+        '200':
+          description: The snapshot that was kept
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Reviewed'
+              example:
+                savedAt: '2026-12-11T18:35:48Z'
+                asOf: '2026-12-11'
+                number: 1
+                packable: 7202
+                revenueAtRisk: 190716.25
+                actions: 52
+                holds: 0
+                humidityAlerts: 0
+                kept: 1
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /changes:
+    get:
+      summary: What changed since the plan was last marked as reviewed
+      operationId: changes
+      tags:
+      - Review
+      security:
+      - basicAuth: []
+      description: Compares the plan as it is now with the last snapshot. Reads only.
+      responses:
+        '200':
+          description: The differences, or a message when nothing was marked as reviewed yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Changes'
+              example:
+                hasSnapshot: true
+                since:
+                  savedAt: '2026-12-11T18:35:48Z'
+                  asOf: '2026-12-11'
+                asOf: '2026-12-11'
+                dateChanged: false
+                packable:
+                  then: 7202
+                  now: 7182
+                  change: -20
+                revenueAtRisk:
+                  then: 190716.25
+                  now: 191916.25
+                  change: 1200
+                newActions: []
+                goneActions: []
+                decisionsMade: []
+                holdsAdded:
+                - df50ef52-95c6-4b01-bcd0-c7b986a7708b
+                holdsReleased: []
+                humidityOpened: []
+                humidityClosed: []
+                changed: true
+                summary: "Since you marked the plan as reviewed (2026-12-11 18:35 UTC, as of 2026-12-11):\npackable baskets 7,202 to 7,182 (-20), revenue at risk +$1,200,\n1 hold added."
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
   /holds:
     get:
       summary: The lots on quality hold, and what they change
@@ -2194,6 +2320,20 @@ components:
           enum:
           - usable
           - tooSoon
+        state:
+          type: string
+          description: ready when the figures for these settings are calculated, recalculating while a change is
+            still being worked in the background (reads of the plan wait for it), failed if that did not work
+          enum:
+          - ready
+          - recalculating
+          - failed
+        revision:
+          type: integer
+          description: Goes up by one with every settings change, so a client can tell whether it saw the latest
+        error:
+          type: string
+          description: Only when state is failed
       required:
       - asOf
       - minDays
@@ -2708,6 +2848,8 @@ components:
           type: object
           properties: {}
           additionalProperties: true
+        explain:
+          $ref: '#/components/schemas/Explain'
         suggestedOwner:
           type: string
         dueDate:
@@ -2744,6 +2886,128 @@ components:
       - severity
       - title
       additionalProperties: true
+    Explain:
+      type: object
+      description: Why this action is on the list, worked out from the same figures as the action itself
+      properties:
+        why:
+          type: string
+          description: One line
+        lines:
+          type: array
+          maxItems: 5
+          items:
+            type: string
+          description: The evidence, at most five lines. The last line is the rule that put the action on the list
+        facts:
+          type: object
+          description: The numbers behind the lines. moneyAtStake and daysUntil always equal the action's own fields; the
+            others depend on the type (shortfall, neededBeforeArrival, lotQuantity, shipmentsPastEta, ...)
+          properties:
+            moneyAtStake:
+              type: number
+            daysUntil:
+              type: integer
+          additionalProperties: true
+      required:
+      - why
+      - lines
+      - facts
+      additionalProperties: true
+    Reviewed:
+      type: object
+      properties:
+        savedAt:
+          type: string
+        asOf:
+          type: string
+        number:
+          type: integer
+          description: Counts up for ever; the last ten snapshots are kept
+        packable:
+          type: integer
+        revenueAtRisk:
+          type: number
+        actions:
+          type: integer
+        holds:
+          type: integer
+        humidityAlerts:
+          type: integer
+        kept:
+          type: integer
+      additionalProperties: true
+    Changes:
+      type: object
+      properties:
+        hasSnapshot:
+          type: boolean
+        message:
+          type: string
+          description: Only when hasSnapshot is false
+        since:
+          type: object
+          properties:
+            savedAt:
+              type: string
+            asOf:
+              type: string
+        asOf:
+          type: string
+        dateChanged:
+          type: boolean
+        packable:
+          $ref: '#/components/schemas/Movement'
+        revenueAtRisk:
+          $ref: '#/components/schemas/Movement'
+        newActions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        goneActions:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        decisionsMade:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        holdsAdded:
+          type: array
+          items:
+            type: string
+        holdsReleased:
+          type: array
+          items:
+            type: string
+        humidityOpened:
+          type: array
+          items:
+            type: string
+        humidityClosed:
+          type: array
+          items:
+            type: string
+        changed:
+          type: boolean
+        summary:
+          type: string
+          description: The same two or three lines WhatsApp sends for CHANGES
+      required:
+      - hasSnapshot
+      additionalProperties: true
+    Movement:
+      type: object
+      properties:
+        then:
+          type: number
+        now:
+          type: number
+        change:
+          type: number
     Actions:
       type: object
       properties:

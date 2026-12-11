@@ -1,4 +1,4 @@
-/// Task Manager job, keeps issues current
+/// Task Manager job, keeps issues current and the plan answers warm
 Class MondayRush.SyncTask Extends %SYS.Task.Definition
 {
 
@@ -12,6 +12,12 @@ Method OnTask() As %Status
         do ##class(MondayRush.ActionSync).Now()
     } catch ex {
         return ex.AsStatus()
+    }
+    // the slack answers are kept for 15 minutes: keep them there, so a request after a quiet spell is a lookup
+    try {
+        do ##class(MondayRush.Refresh).WarmAll()
+    } catch ex {
+        do ex.Log()
     }
     // a message that cannot go out must not make the sync look broken
     try {

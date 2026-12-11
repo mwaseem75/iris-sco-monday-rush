@@ -36,6 +36,8 @@
     </form>
 
     <div class="refresh">
+      <button type="button" id="tour-start" title="A short walk through this page, about three minutes">Tour</button>
+      <button type="button" id="print-sheet-button" title="A one-page sheet of what matters today, for the printer">Print Monday sheet</button>
       <button type="button" id="refresh">Refresh</button>
       <span id="refreshed">not loaded yet</span>
     </div>
@@ -55,6 +57,13 @@
       <article id="card-risk"><h2>Revenue at risk</h2><p class="big">&hellip;</p><p class="sub"></p></article>
       <article id="card-late"><h2>Late sales orders</h2><p class="big">&hellip;</p><p class="sub"></p></article>
       <article id="card-expiry"><h2>Stock expiring</h2><p class="big">&hellip;</p><p class="sub"></p></article>
+    </section>
+
+    <section id="changes" class="panel" aria-label="What changed since the plan was last marked as reviewed">
+      <h2>What changed since I last looked
+        <button type="button" id="mark-reviewed" title="Keep the plan as it is now, so tomorrow it can be compared with it">Mark as reviewed</button>
+      </h2>
+      <div id="changes-body" aria-live="polite"><p class="empty">Loading&hellip;</p></div>
     </section>
 
     <section id="decisions" class="panel">
@@ -164,6 +173,8 @@
       <ul id="wa-log" class="done"></ul>
     </section>
   </main>
+
+  <section id="print-sheet" aria-label="Monday sheet for printing"></section>
 
   <footer>
     <a href="/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayRush/Monday%20Rush.dashboard" target="_blank" rel="noopener">IRIS Analytics dashboard</a>

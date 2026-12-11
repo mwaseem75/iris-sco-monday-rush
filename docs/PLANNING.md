@@ -117,3 +117,22 @@ lot alone on `POST /holds` and for all holds together on `GET /holds`.
 What a hold does not do: it does not change SCO's stock tables or its issues, so the SCO cubes and
 the KPIs built on them (`MR_ExpiringInventoryPct`, `MR_ExpiredInventoryPct` and the other cube figures) still count the lot. The
 page and the REST answers are the source of truth for "what can be packed".
+
+## Caches, "why" and "what changed"
+
+**Speed.** A settings change is saved and answered at once, and the cubes, the weather poll, the
+issue sync and the plan answers are then rebuilt by one background job (`MondayRush.Refresh`).
+Readiness and the action list are kept in `^MondayRush("cache","plan")`, keyed by a hash of the
+whole input of the plan (settings, held lots, stock, orders) and by the time the planning classes were
+compiled, so an old answer cannot be given for a new situation. Requests that need the plan wait for
+a pending change (up to 40 s, then 503). The late-order cube used to cost about 8 SQL statements
+per order; it now reads three prepared lists, and builds in about 3 s instead of 73 s with the same content.
+
+**Why this action.** `MondayRush.Explain` writes the `explain` of each action from the same numbers the
+action was built from: `why` (one line), at most five `lines` and the `facts` they quote. The
+last line is always the rule that put the action on the list. The facts `moneyAtStake` and `daysUntil` always equal the action's own fields; a test
+checks that for every action type.
+
+**What changed.** "Mark as reviewed" keeps the last ten snapshots in `^MondayRush("snapshot")`: time,
+`asOf`, packable baskets, revenue at risk, action ids with severity and decision, held lots and open
+humidity alerts. `GET /changes` compares the plan now with the last snapshot. Nothing in SCO is written.

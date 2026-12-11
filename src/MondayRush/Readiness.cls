@@ -1,7 +1,18 @@
 Class MondayRush.Readiness
 {
 
+/// the readiness report for a model. The same model and mode are answered from PlanCache
 ClassMethod Report(pModel As %DynamicObject, pMode As %String) As %DynamicObject
+{
+    set key = ##class(MondayRush.PlanCache).Key(pModel)
+    set cached = ##class(MondayRush.PlanCache).Get("readiness", pMode, key)
+    if cached '= "" return cached
+    set result = ..ReportFresh(pModel, pMode)
+    do ##class(MondayRush.PlanCache).Put("readiness", pMode, key, result.%ToJSON())
+    return result
+}
+
+ClassMethod ReportFresh(pModel As %DynamicObject, pMode As %String) As %DynamicObject
 {
     do ##class(MondayRush.Engine).Prepare(pModel, "promised", .promisedSupply, .promisedInfo)
     do ##class(MondayRush.Engine).Prepare(pModel, "riskAdjusted", .riskSupply, .riskInfo)

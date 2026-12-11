@@ -2,10 +2,12 @@
 Class MondayRush.Tests.Runner
 {
 
-ClassMethod Run() As %Status
+/// every suite, or only pOnly (for example "RefreshTest") while working on one
+ClassMethod Run(pOnly As %String = "") As %Status
 {
-    set total = 0, failed = 0
-    for suite = "LotRuleTest", "ExpiryBucketTest", "LateOrderTest", "PlanRulesTest", "LeadTimesTest", "SlackHoldsTest", "PlanEngineTest", "PlanActionsTest", "WorkflowTest", "WeatherTest", "WhatsAppTest" {
+    set total = 0, failed = 0, sc = $$$OK
+    for suite = "LotRuleTest", "ExpiryBucketTest", "LateOrderTest", "PlanRulesTest", "LeadTimesTest", "SlackHoldsTest", "RefreshTest", "ExplainTest", "ChangesTest", "PlanEngineTest", "PlanActionsTest", "WorkflowTest", "WeatherTest", "WhatsAppTest" {
+        continue:((pOnly '= "") && (pOnly '= suite))
         set sc = ..RunOne("MondayRush.Tests."_suite, .total, .failed)
         quit:$$$ISERR(sc)
     }

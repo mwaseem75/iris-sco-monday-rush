@@ -420,6 +420,12 @@ $script:slowest = 0.0
 # seconds allowed for the slowest planning call. 5 on a normal machine; a shared CI runner sets MR_PLAN_LIMIT
 $planLimit = 5.0
 if ($env:MR_PLAN_LIMIT) { $planLimit = [double]::Parse($env:MR_PLAN_LIMIT, [Globalization.CultureInfo]::InvariantCulture) }
+# a settings change must answer within $settingsLimit seconds and the new figures be ready within $refreshLimit.
+# A first planning call that is in no cache must stay under $coldLimit. Slow runners raise these
+$settingsLimit = 3.0; $refreshLimit = 10.0; $coldLimit = 3.0
+if ($env:MR_SETTINGS_LIMIT) { $settingsLimit = [double]::Parse($env:MR_SETTINGS_LIMIT, [Globalization.CultureInfo]::InvariantCulture) }
+if ($env:MR_REFRESH_LIMIT) { $refreshLimit = [double]::Parse($env:MR_REFRESH_LIMIT, [Globalization.CultureInfo]::InvariantCulture) }
+if ($env:MR_COLD_LIMIT) { $coldLimit = [double]::Parse($env:MR_COLD_LIMIT, [Globalization.CultureInfo]::InvariantCulture) }
 function Get-Plan {
     param([string]$Path)
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -779,7 +785,13 @@ foreach ($mode in 'riskAdjusted', 'promised') {
 function Invoke-Post {
     param([string]$Path, $Body)
     $json = if ($Body) { $Body | ConvertTo-Json -Compress } else { '' }
-    return Invoke-RestMethod -Method Post -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -ContentType 'application/json' -Body $json -TimeoutSec 60
+    $reply = Invoke-RestMethod -Method Post -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -ContentType 'application/json' -Body $json -TimeoutSec 60
+    if ($Path -eq 'settings') {
+        # a settings change is worked in by a background job; the checks that follow need it done
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while ((Invoke-RestMethod -Uri "$BaseUrl/monday-rush/settings" -Headers $AuthHeader -TimeoutSec 60).state -eq 'recalculating' -and $clock.Elapsed.TotalSeconds -lt 600) { Start-Sleep -Milliseconds 250 }
+    }
+    return $reply
 }
 
 function Get-OpenIssues {
@@ -999,10 +1011,19 @@ function Get-RecordedPoint {
     $hours = [int][math]::Floor(($moment - $recordedAnchor).TotalHours)
     return $mine[(($hours % $mine.Count) + $mine.Count) % $mine.Count]
 }
+$script:lastChange = @{ answered = 0.0; ready = 0.0 }
 function Send-Slow {
-    # a change of date rebuilds cubes, which can take longer than the usual timeout
+    # A settings change answers at once and the cubes, issues and plan are redone in the background.
+    # This waits for that to finish, the way the page does, and keeps both times in $script:lastChange
     param([string]$Path, $Body)
-    return Invoke-RestMethod -Method Post -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -ContentType 'application/json' -Body ($Body | ConvertTo-Json -Compress) -TimeoutSec 600
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $reply = Invoke-RestMethod -Method Post -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -ContentType 'application/json' -Body ($Body | ConvertTo-Json -Compress) -TimeoutSec 600
+    $script:lastChange.answered = $clock.Elapsed.TotalSeconds
+    if ($Path -eq 'settings') {
+        while ((Invoke-RestMethod -Uri "$BaseUrl/monday-rush/settings" -Headers $AuthHeader -TimeoutSec 60).state -ne 'ready' -and $clock.Elapsed.TotalSeconds -lt 600) { Start-Sleep -Milliseconds 250 }
+    }
+    $script:lastChange.ready = $clock.Elapsed.TotalSeconds
+    return $reply
 }
 
 $savedAsOf = (Invoke-RestMethod -Uri "$BaseUrl/monday-rush/settings" -Headers $AuthHeader -TimeoutSec 60).asOf
@@ -1024,6 +1045,14 @@ try {
 
     # a Tuesday at 08:00 is the recorded spike, through the whole path: adapter, cube, KPI, SCO issue
     Send-Slow 'settings' @{ asOf = '2026-12-08' } | Out-Null
+    Add-PlanCheck ('a date change answers within {0:N0}s' -f $settingsLimit) ('{0:N2}s' -f $script:lastChange.answered) ($script:lastChange.answered -lt $settingsLimit)
+    Add-PlanCheck ('and the new figures are ready within {0:N0}s' -f $refreshLimit) ('{0:N1}s' -f $script:lastChange.ready) ($script:lastChange.ready -lt $refreshLimit)
+    # asked at once, with no waiting of our own, every figure is for the new date and equals a what-if for that date
+    $straight = Invoke-RestMethod -Uri "$BaseUrl/monday-rush/readiness" -Headers $AuthHeader -TimeoutSec 120
+    $whatIf = Invoke-RestMethod -Uri "$BaseUrl/monday-rush/readiness?asOf=2026-12-08" -Headers $AuthHeader -TimeoutSec 120
+    Add-PlanCheck 'a read right after the change is not stale' "$($straight.asOf), packable $($straight.totals.buildableBaskets)" (
+        $straight.asOf -eq '2026-12-08' -and ($straight.totals | ConvertTo-Json -Compress) -eq ($whatIf.totals | ConvertTo-Json -Compress) -and
+        (Invoke-RestMethod -Uri "$BaseUrl/monday-rush/kpis/summary" -Headers $AuthHeader -TimeoutSec 120).asOf -eq '2026-12-08')
     $spike = Send-Weather 'poll' $null
     $peak = Get-RecordedPoint $location (Format-Stamp $spike.replayTime)
     $reading = $spike.readings[0]
@@ -1041,6 +1070,18 @@ try {
 Add-PlanCheck 'back on the saved date the recorded morning closes the issue' "$left open" ($left -eq 0)
 # leave the source the way it was found
 if ($was.replaySource -and $was.replaySource -ne 'recorded') { Send-Weather 'mode' @{ source = $was.replaySource } | Out-Null }
+
+# a planning call that is not in any cache (a day limit nobody asked for yet), the way the first call after a start would be
+# the background warm-up that follows a settings change shares the slack lock: reading it waits until that is done,
+# so it does not compete with the call timed below
+Invoke-RestMethod -Uri "$BaseUrl/monday-rush/slack" -Headers $AuthHeader -TimeoutSec 120 | Out-Null
+$coldTimes = foreach ($path in 'readiness?minDays=23', 'actions?minDays=23') {
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    # the raw request: reading the JSON into objects is slow in Windows PowerShell and is not what is timed
+    Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/monday-rush/$path" -Headers $AuthHeader -TimeoutSec 120 | Out-Null
+    $clock.Elapsed.TotalSeconds
+}
+Add-PlanCheck ('a first planning call, in no cache, answers within {0:N0}s' -f $coldLimit) ('readiness {0:N1}s, actions {1:N1}s' -f $coldTimes[0], $coldTimes[1]) (($coldTimes | Measure-Object -Maximum).Maximum -lt $coldLimit)
 
 # delivery slack: the plan run again with one supplier's open deliveries pushed back
 function Get-App { param([string]$Path) Invoke-RestMethod -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -TimeoutSec 120 }
@@ -1157,6 +1198,27 @@ try {
 }
 $leftHolds = (Get-App 'holds').count
 Add-PlanCheck 'every hold is off again' "$leftHolds left" ($leftHolds -eq 0)
+
+# the why of every action, and "what changed". Mark as reviewed keeps one snapshot (the last ten stay)
+$actionsNow = @((Get-Plan 'actions').actions)
+$badWhy = @($actionsNow | Where-Object { -not ($_.explain -and $_.explain.why -and @($_.explain.lines).Count -ge 1 -and @($_.explain.lines).Count -le 5 -and [decimal]$_.explain.facts.moneyAtStake -eq [decimal]$_.moneyAtStake -and $_.explain.facts.daysUntil -eq $_.daysUntil) })
+Add-PlanCheck "every action has a why with at most five lines whose numbers equal the action's" "$($actionsNow.Count) actions, $($badWhy.Count) wrong" ($actionsNow.Count -gt 0 -and $badWhy.Count -eq 0)
+$totalsNow = (Get-Plan 'readiness').totals
+$marked = Invoke-RestMethod -Method Post -Uri "$BaseUrl/monday-rush/reviewed" -Headers $AuthHeader -ContentType 'application/json' -Body '{}' -TimeoutSec 60
+Add-PlanCheck 'Mark as reviewed keeps the plan as it is' "packable $($marked.packable), $($marked.actions) actions" ($marked.packable -eq $totalsNow.buildableBaskets -and $marked.actions -eq $actionsNow.Count)
+$quiet = Get-App 'changes'
+Add-PlanCheck 'straight after, nothing has changed' "changed $($quiet.changed)" ($quiet.hasSnapshot -and -not $quiet.changed -and $quiet.packable.change -eq 0)
+try {
+    foreach ($uid in $stock008) { Get-Status 'POST' 'holds' @{ lotId = $uid; reason = 'verify' } | Out-Null }
+    $moved = Get-App 'changes'
+    $nowPlan = (Get-Plan 'readiness').totals.buildableBaskets
+    Add-PlanCheck 'a hold shows in what changed, with the baskets it cost' "$(@($moved.holdsAdded).Count) hold added, packable $($moved.packable.change)" (
+        @($moved.holdsAdded).Count -eq $stock008.Count -and $moved.packable.change -eq ($nowPlan - $marked.packable) -and $moved.packable.change -lt 0)
+} finally {
+    Get-Status 'DELETE' 'holds' | Out-Null
+}
+$backChanges = Get-App 'changes'
+Add-PlanCheck 'releasing it brings what changed back to nothing' "changed $($backChanges.changed)" (-not $backChanges.changed)
 
 $badMode = 0
 try { Invoke-RestMethod -Uri "$BaseUrl/monday-rush/readiness?mode=guess" -Headers $AuthHeader -TimeoutSec 60 | Out-Null }
@@ -1404,8 +1466,8 @@ try {
         -and $css.Code -eq 200 -and $init.Code -eq 200 -and $bundle.Code -eq 200 -and $bundle.Bytes.Count -gt 1000000 -and $init.Text.Contains('openapi.yaml'))
 
     $report = Get-Plan 'selfcheck.json'
-    Add-ApiCheck 'selfcheck.json: 14 checks, all pass, in time' "$(@($report.checks).Count) checks, $($report.seconds) s" (
-        @($report.checks).Count -eq 14 -and $report.status -eq 'pass' -and $report.failed -eq 0 -and $report.seconds -lt 5 `
+    Add-ApiCheck 'selfcheck.json: 16 checks, all pass, in time' "$(@($report.checks).Count) checks, $($report.seconds) s" (
+        @($report.checks).Count -eq 16 -and $report.status -eq 'pass' -and $report.failed -eq 0 -and $report.seconds -lt 5 `
         -and @($report.checks | Where-Object { -not $_.detail }).Count -eq 0)
     $selfPage = Get-Raw '/monday-rush/selfcheck'
     Add-ApiCheck 'selfcheck page is served and reads selfcheck.json' "HTTP $($selfPage.Code)" ($selfPage.Code -eq 200 -and $selfPage.Text.Contains('selfcheck.js'))

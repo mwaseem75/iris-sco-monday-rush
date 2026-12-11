@@ -1,4 +1,4 @@
-/// Fourteen quick checks of the running app, for the page /monday-rush/selfcheck and the JSON at
+/// Sixteen quick checks of the running app, for the page /monday-rush/selfcheck and the JSON at
 /// /monday-rush/selfcheck.json. Each check says pass or fail in one line and, when it fails, what
 /// to do. Run() never throws: a check that breaks is reported as a failure with the error text.
 Class MondayRush.SelfCheck
@@ -10,7 +10,7 @@ Parameter LIMIT = 5;
 /// the plan has to answer within this many seconds (the same limit verify uses)
 Parameter PLANLIMIT = 5;
 
-Parameter CHECKS = "Version,Data,Production,Cube,HighHumidityKpi,Weather,WeatherSource,WhatsApp,Python,Ipm,Decisions,PlanTime,Totals,Holds";
+Parameter CHECKS = "Version,Data,Production,Cube,HighHumidityKpi,Weather,WeatherSource,WhatsApp,Python,Ipm,Decisions,PlanTime,Totals,Holds,Caches,Snapshots";
 
 ClassMethod Run() As %DynamicObject
 {
@@ -52,6 +52,8 @@ ClassMethod Info(pName As %String) As %List [ Private ]
         "Weather": $listbuild("Weather feed reachable", "Start the weather-feed service (docker compose up -d weather-feed), or choose live on the page to read Open-Meteo."),
         "WeatherSource": $listbuild("Weather source in use", "Rebuild the weather-feed image (docker compose up -d --build weather-feed): it must carry data/weather. Or pick the made-up series with POST /monday-rush/weather/mode {""source"":""synthetic""}."),
         "Holds": $listbuild("Quality holds agree with the plan", "A held lot may have been removed from stock. Release all holds with DELETE /monday-rush/holds, then check again."),
+        "Caches": $listbuild("Plan and slack caches warm", "Not an error, only slow: the first request fills a cold cache. Call GET /monday-rush/readiness, /actions and /slack once, or wait a few seconds after a settings change."),
+        "Snapshots": $listbuild("Reviewed-plan snapshots writable", "The database of namespace SC is read only or full. Check the free space and the mount of the container."),
         "WhatsApp": $listbuild("WhatsApp channel configured", "Run do ##class(MondayRush.Setup).WhatsApp() in namespace SC to restore the channel items."),
         "Python": $listbuild("Embedded Python (lead_times)", "The module must be in the mgr/python folder of IRIS: copy python/mondayrush there, or rebuild the image."),
         "Ipm": $listbuild("IPM client", "Optional. The image installs it at build time; if it says missing, the build could not reach pm.community.intersystems.com."),
@@ -191,7 +193,11 @@ ClassMethod CheckPlanTime(Output pDetail As %String) As %Boolean
     set began = $zhorolog
     set asOf = ##class(MondayRush.Config).GetAsOf()
     set model = ##class(MondayRush.PlanData).Load(asOf, +##class(MondayRush.Config).GetMinDays(), ##class(MondayRush.Config).GetSpread(), ##class(MondayRush.Config).GetIncludePast())
-    set report = ##class(MondayRush.Readiness).Report(model, ##class(MondayRush.Config).GetMode())
+    // was the answer already kept? asked before it is worked out, for the cache check below
+    set mode = ##class(MondayRush.Config).GetMode(), key = ##class(MondayRush.PlanCache).Key(model)
+    set ^||MondayRushSelf("warmReport") = ##class(MondayRush.PlanCache).Has("readiness", mode, key)
+    set ^||MondayRushSelf("warmActions") = ##class(MondayRush.PlanCache).Has("actions", mode, key)
+    set report = ##class(MondayRush.Readiness).Report(model, mode)
     set seconds = $zhorolog - began
     set ^||MondayRushSelf("report") = report.%ToJSON()
     set ^||MondayRushSelf("held") = model.held.%Size()
@@ -230,6 +236,42 @@ ClassMethod CheckHolds(Output pDetail As %String) As %Boolean
     set inStock = rows.%Get("n"), leftOut = $get(^||MondayRushSelf("held"), -1)
     set pDetail = count_" lot"_$select(count = 1: "", 1: "s")_" on hold, "_inStock_" with stock, the plan leaves out "_leftOut
     return (leftOut = inStock) && (inStock '> count)
+}
+
+
+/// the answers a request would look up are already kept: the readiness report and the action list for
+/// the saved settings (read from the plan check above) and the delivery slack
+ClassMethod CheckCaches(Output pDetail As %String) As %Boolean
+{
+    if '$data(^||MondayRushSelf("warmReport")) {
+        set pDetail = "no plan check ran before this one"
+        return 0
+    }
+    set cold = ""
+    if '^||MondayRushSelf("warmReport") set cold = cold_"readiness, "
+    if '^||MondayRushSelf("warmActions") set cold = cold_"actions, "
+    if ##class(MondayRush.Slack).CachedFor("slack") = "" set cold = cold_"slack, "
+    if cold '= "" {
+        // a cold answer is slow, not wrong, and the sync task fills them every ten minutes anyway. Start filling
+        // them now in the background, so this run stays fast. It fails only when that job cannot be started
+        job ##class(MondayRush.Refresh).WarmAll()
+        set started = $test
+        set pDetail = "not yet kept: "_$extract(cold, 1, *-2)_"; "_$select(started: "a background job is working them out now, the next request may still be slow", 1: "the background job could not be started")
+        return started
+    }
+    set pDetail = "readiness, actions and slack answers were already kept"
+    return 1
+}
+
+/// a review snapshot can be written, read back and removed. Uses its own test entry, never a real snapshot
+ClassMethod CheckSnapshots(Output pDetail As %String) As %Boolean
+{
+    set stamp = $ztimestamp
+    set ^MondayRush("snapshot", "selfcheck") = stamp
+    set back = $get(^MondayRush("snapshot", "selfcheck"))
+    kill ^MondayRush("snapshot", "selfcheck")
+    set pDetail = $select(back = stamp: ##class(MondayRush.Changes).Count()_" snapshot"_$select(##class(MondayRush.Changes).Count() = 1: "", 1: "s")_" kept; a test entry was written, read and removed", 1: "the value read back was different")
+    return (back = stamp)
 }
 
 }

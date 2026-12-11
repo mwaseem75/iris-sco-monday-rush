@@ -12,6 +12,10 @@ jobs:
     env:
       # verify times the planning calls (5 s normally); a shared runner is slower and noisier
       MR_PLAN_LIMIT: 15
+      # a settings change answers in 3 s and its figures are ready in 10 s; a first planning call takes under 3 s
+      MR_SETTINGS_LIMIT: 10
+      MR_REFRESH_LIMIT: 40
+      MR_COLD_LIMIT: 10
     steps:
       - uses: actions/checkout@v4
 

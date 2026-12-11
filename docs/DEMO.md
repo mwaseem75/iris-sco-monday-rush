@@ -32,6 +32,11 @@ started like this run the reset call directly:
 halt
 ' | docker exec -i monday-rush iris session IRIS -U SC`.
 
+## Guided tour for visitors
+
+Send visitors to `/monday-rush/?tour=1`, or tell them to press **Tour** in the header: eight steps, about
+three minutes, over the real page. It only looks; it presses nothing and saves nothing.
+
 ## WhatsApp on a shared demo
 
 Leave the channel `off`, and do not forward `/monday-rush-whatsapp` through the proxy: the stand-in
@@ -118,11 +123,11 @@ the proxy rule, and rely on the nightly reset.
 1. restore `asOf` 2026-12-11, 21 days, `riskAdjusted` and the other planning defaults;
 2. remove all decisions;
 3. end any storm, go back to replay weather (the recorded week) and delete storm and live readings;
-4. release every quality hold;
+4. release every quality hold and delete the "reviewed" snapshots;
 5. delete this app's action and humidity issues, including the notes visitors typed, and create
    them again from the clean state;
 6. read settings, actions, holds and weather back over REST, and exit 1 if they are not the defaults
-   (no decisions, no holds, the recorded weather source).
+   (no decisions, no holds, no snapshots, the recorded weather source).
 
 In a local test both scripts took about 30 s. Linux, `crontab -e`, 03:30 every night:
 
@@ -147,9 +152,10 @@ schtasks /Create /SC DAILY /ST 03:30 /TN MondayRushReset /TR "powershell -Execut
 
 | A visitor with a writing login can | Others see | Reset repairs it |
 |---|---|---|
-| change `asOf` or the day limit | different numbers, and cubes rebuild (a date change took 26 to 28 s) | yes |
+| change `asOf` or the day limit | different numbers, and cubes rebuild (a date change is answered at once and the new figures are ready in about 4 s) | yes |
 | switch the planning mode | different plan and actions | yes |
 | start a storm, or switch to live weather | humidity alerts, or today's real weather | yes |
+| press Mark as reviewed (the last ten snapshots are kept) | a different "What changed" panel | yes, snapshots are deleted |
 | put lots on quality hold | fewer packable baskets, and the next lot skips them | yes, all holds are released |
 | approve, dismiss or snooze actions | actions move or disappear | yes |
 | type a note on a decision (API only, up to 300 characters) | their text inside an SCO issue | yes, the issue is deleted and made again |

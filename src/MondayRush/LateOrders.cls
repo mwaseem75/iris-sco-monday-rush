@@ -24,6 +24,73 @@ ClassMethod CubeReason(pOrderUid As %String, pStatus As %String, pCommitted As %
     return ..Classify(pStatus, pCommitted, ..LastDelivery(pOrderUid, asOf), asOf)
 }
 
+/* Building the cube asks the same three questions about every order (last delivery, baskets,
+   parts). Asked one order at a time that is thousands of small queries and over a minute, so
+   Prepare asks each once for all orders and parks the answers in a scratch global. The
+   methods below use it only while it matches the date they are asked about. */
+
+/// the answers for every order at pAsOf, in ^IRIS.Temp (scratch space, not SCO data)
+ClassMethod Prepare(pAsOf As %String)
+{
+    do ..Forget()
+    set nextDay = $zdate($zdateh(pAsOf, 3) + 1, 3)_" 00:00:00"
+    set rows = ##class(%SQL.Statement).%ExecDirect(,
+        "SELECT l.salesOrderId AS orderUid, MAX(s.actualTimeOfArrival) AS lastArrival FROM SC_Data.SalesShipmentLine l "
+        _"JOIN SC_Data.SalesShipment s ON s.uid = l.salesShipmentId WHERE s.actualTimeOfArrival < ? GROUP BY l.salesOrderId", nextDay)
+    if rows.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rows.%SQLCODE, rows.%Message)
+    while rows.%Next() {
+        set ^IRIS.Temp.MondayRushLate("last", ..Key(rows.%Get("orderUid"))) = rows.%Get("lastArrival")
+    }
+    set rows = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, name FROM SC_Data.Product")
+    if rows.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rows.%SQLCODE, rows.%Message)
+    while rows.%Next() {
+        set names(rows.%Get("uid")) = rows.%Get("name")
+    }
+    // alternates are left out, same as in the plan
+    set rows = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT l.salesOrderId AS orderUid, %EXACT(l.productId) AS id, %EXACT(b.itemId) AS part "
+        _"FROM SC_Data.SalesOrderLine l LEFT JOIN SC_Data.BOM b ON b.productId = l.productId AND (b.isAlternate = 0 OR b.isAlternate IS NULL)")
+    if rows.%SQLCODE < 0 throw ##class(%Exception.SQL).CreateFromSQLCODE(rows.%SQLCODE, rows.%Message)
+    while rows.%Next() {
+        set order = ..Key(rows.%Get("orderUid")), id = rows.%Get("id"), part = rows.%Get("part")
+        set basket = $get(names(id)), basket = $select(basket '= "": basket, 1: id)
+        set ^IRIS.Temp.MondayRushLate("basket", order, basket) = ""
+        set ^IRIS.Temp.MondayRushLate("item", order, basket) = ""
+        if part '= "" {
+            set item = $get(names(part)), item = $select(item '= "": item, 1: part)
+            set ^IRIS.Temp.MondayRushLate("item", order, item) = ""
+        }
+    }
+    set ^IRIS.Temp.MondayRushLate = pAsOf
+}
+
+ClassMethod Forget()
+{
+    kill ^IRIS.Temp.MondayRushLate
+}
+
+/// true while Prepare's answers are for this date
+ClassMethod IsPrepared(pAsOf As %String) As %Boolean [ Private ]
+{
+    return $get(^IRIS.Temp.MondayRushLate) = pAsOf
+}
+
+/// order ids are compared without regard to case in SQL, so the scratch keys are upper case
+ClassMethod Key(pOrderUid As %String) As %String [ Private ]
+{
+    return $zconvert(pOrderUid, "U")
+}
+
+ClassMethod PreparedNames(pKind As %String, pOrderUid As %String) As %List [ Private ]
+{
+    set names = "", name = ""
+    for {
+        set name = $order(^IRIS.Temp.MondayRushLate(pKind, ..Key(pOrderUid), name))
+        quit:name=""
+        set names = names_$listbuild(name)
+    }
+    return names
+}
+
 ClassMethod CubeFlag(pOrderUid As %String, pStatus As %String, pCommitted As %String) As %String
 {
     return $select(..CubeReason(pOrderUid, pStatus, pCommitted) = "NotLate": "NotLate", 1: "Late")
@@ -31,11 +98,13 @@ ClassMethod CubeFlag(pOrderUid As %String, pStatus As %String, pCommitted As %St
 
 ClassMethod CubeBaskets(pOrderUid As %String) As %List
 {
+    if ..IsPrepared(##class(MondayRush.Config).GetAsOf()) return ..PreparedNames("basket", pOrderUid)
     return ..Names(pOrderUid, 0)
 }
 
 ClassMethod CubeItems(pOrderUid As %String) As %List
 {
+    if ..IsPrepared(##class(MondayRush.Config).GetAsOf()) return ..PreparedNames("item", pOrderUid)
     return ..Names(pOrderUid, 1)
 }
 
@@ -66,6 +135,7 @@ ClassMethod Names(pOrderUid As %String, pWithParts As %Boolean) As %List [ Priva
 // ignore arrivals after asOf
 ClassMethod LastDelivery(pOrderUid As %String, pAsOf As %String) As %String
 {
+    if ..IsPrepared(pAsOf) return $get(^IRIS.Temp.MondayRushLate("last", ..Key(pOrderUid)))
     set nextDay = $zdate($zdateh(pAsOf, 3) + 1, 3)_" 00:00:00"
     set rows = ##class(%SQL.Statement).%ExecDirect(,
         "SELECT MAX(s.actualTimeOfArrival) AS lastArrival FROM SC_Data.SalesShipmentLine l "

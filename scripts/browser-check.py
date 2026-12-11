@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""Walks the real Monday page in a headless Edge or Chrome and checks what a person would see:
+the evidence under an action, the guided tour (every step, keys, the ?tour=1 address), the
+"What changed" panel with a hold, holds and slack, and the one-page print sheet.
+
+No pip packages: the browser is driven over the DevTools protocol with a small WebSocket client
+written here. Needs a running stack (docker compose up -d --wait) and Edge, Chrome or Chromium.
+
+    python scripts/browser-check.py
+
+MR_BASE_URL (default http://localhost:52773), SCO_USER and SCO_PASSWORD (superuser / SYS, the
+local development login) and MR_BROWSER (path of the browser) can be set. Exit code 0 = all passed.
+The check leaves holds and snapshots as it found them: it releases its holds and clears nothing it
+did not make, except that "Mark as reviewed" adds one snapshot (the last ten are kept).
+"""
+import base64
+import json
+import os
+import re
+import shutil
+import socket
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from urllib.parse import urlparse
+
+BASE = os.environ.get("MR_BASE_URL", "http://localhost:52773").rstrip("/")
+USER = os.environ.get("SCO_USER", "superuser")
+PASSWORD = os.environ.get("SCO_PASSWORD", "SYS")
+AUTH = "Basic " + base64.b64encode((USER + ":" + PASSWORD).encode()).decode()
+
+CANDIDATES = [
+    os.environ.get("MR_BROWSER", ""),
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+]
+NAMES = ["microsoft-edge", "microsoft-edge-stable", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"]
+
+
+def find_browser():
+    for path in CANDIDATES:
+        if path and os.path.exists(path):
+            return path
+    for name in NAMES:
+        found = shutil.which(name)
+        if found:
+            return found
+    sys.exit("No Edge, Chrome or Chromium found. Set MR_BROWSER to the browser's path.")
+
+
+class Socket:
+    """A WebSocket client with only what the DevTools protocol needs: text frames, no TLS."""
+
+    def __init__(self, url):
+        parts = urlparse(url)
+        self.sock = socket.create_connection((parts.hostname, parts.port), timeout=120)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.sock.sendall(("GET %s HTTP/1.1\r\nHost: %s:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                           "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n" % (parts.path, parts.hostname, parts.port, key)).encode())
+        head = b""
+        while b"\r\n\r\n" not in head:
+            chunk = self.sock.recv(4096)
+            if not chunk:
+                raise RuntimeError("the browser closed the connection")
+            head += chunk
+        if b" 101 " not in head.split(b"\r\n", 1)[0]:
+            raise RuntimeError("the browser refused the WebSocket: " + head.decode(errors="replace")[:200])
+        self.buffer = head.split(b"\r\n\r\n", 1)[1]
+
+    def _read(self, count):
+        while len(self.buffer) < count:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise RuntimeError("the browser closed the connection")
+            self.buffer += chunk
+        data, self.buffer = self.buffer[:count], self.buffer[count:]
+        return data
+
+    def send(self, text):
+        payload = text.encode()
+        header = bytearray([0x81])
+        if len(payload) < 126:
+            header.append(0x80 | len(payload))
+        elif len(payload) < 65536:
+            header.append(0x80 | 126)
+            header += struct.pack(">H", len(payload))
+        else:
+            header.append(0x80 | 127)
+            header += struct.pack(">Q", len(payload))
+        mask = os.urandom(4)
+        header += mask
+        self.sock.sendall(bytes(header) + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    def receive(self):
+        message = b""
+        while True:
+            first, second = self._read(2)
+            length = second & 0x7F
+            if length == 126:
+                length = struct.unpack(">H", self._read(2))[0]
+            elif length == 127:
+                length = struct.unpack(">Q", self._read(8))[0]
+            data = self._read(length)
+            opcode = first & 0x0F
+            if opcode == 8:
+                raise RuntimeError("the browser closed the page")
+            if opcode == 9:
+                continue
+            message += data
+            if first & 0x80:
+                return message.decode()
+
+
+class Browser:
+    def __init__(self):
+        self.profile = tempfile.mkdtemp(prefix="mr-browser-")
+        self.process = subprocess.Popen(
+            [find_browser(), "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--remote-debugging-port=0",
+             "--user-data-dir=" + self.profile, "--window-size=1366,900", "about:blank"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        port_file = os.path.join(self.profile, "DevToolsActivePort")
+        for _ in range(120):
+            if os.path.exists(port_file):
+                break
+            time.sleep(0.25)
+        else:
+            raise RuntimeError("the browser did not start")
+        port = int(open(port_file).read().split()[0])
+        tabs = []
+        for _ in range(60):
+            try:
+                tabs = json.load(urllib.request.urlopen("http://127.0.0.1:%d/json" % port))
+                if any(tab["type"] == "page" for tab in tabs):
+                    break
+            except OSError:
+                pass
+            time.sleep(0.25)
+        self.ws = Socket([tab for tab in tabs if tab["type"] == "page"][0]["webSocketDebuggerUrl"])
+        self.counter = 0
+        self.send("Runtime.enable")
+        self.send("Page.enable")
+        self.send("Network.enable")
+        # the page's own requests carry the login, so no proxy is needed
+        self.send("Network.setExtraHTTPHeaders", headers={"Authorization": AUTH})
+
+    def send(self, method, **params):
+        self.counter += 1
+        self.ws.send(json.dumps({"id": self.counter, "method": method, "params": params}))
+        while True:
+            message = json.loads(self.ws.receive())
+            if message.get("id") == self.counter:
+                if "error" in message:
+                    raise RuntimeError("%s: %s" % (method, message["error"]))
+                return message.get("result", {})
+
+    def js(self, expression):
+        result = self.send("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
+        if "exceptionDetails" in result:
+            raise RuntimeError("page script failed: " + json.dumps(result["exceptionDetails"])[:300])
+        return result.get("result", {}).get("value")
+
+    def wait(self, expression, seconds=60):
+        end = time.time() + seconds
+        while time.time() < end:
+            if self.js("!!(%s)" % expression):
+                return True
+            time.sleep(0.3)
+        return False
+
+    def open(self, path):
+        self.send("Page.navigate", url=BASE + path)
+        self.wait("document.readyState === 'complete'", 30)
+
+    def key(self, name, code=None):
+        codes = {"ArrowRight": 39, "ArrowLeft": 37, "ArrowDown": 40, "ArrowUp": 38, "Escape": 27}
+        for kind in ("keyDown", "keyUp"):
+            self.send("Input.dispatchKeyEvent", type=kind, key=name, code=name, windowsVirtualKeyCode=codes[name])
+
+    def close(self):
+        try:
+            self.process.terminate()
+            self.process.wait(timeout=10)
+        except Exception:
+            self.process.kill()
+        shutil.rmtree(self.profile, ignore_errors=True)
+
+
+def api(path, body=None, method=None):
+    request = urllib.request.Request(BASE + "/monday-rush/" + path, method=method or ("POST" if body is not None else "GET"),
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=300) as reply:
+        return json.loads(reply.read().decode())
+
+
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append(bool(ok))
+    print(("ok    " if ok else "FAIL  ") + name + ("  (%s)" % detail if detail != "" else ""))
+
+
+def settled():
+    """no settings change pending, so what the page shows is the plan"""
+    for _ in range(240):
+        if api("settings").get("state") != "recalculating":
+            return
+        time.sleep(0.5)
+
+
+def main():
+    settled()
+    held_before = api("holds")["count"]
+    browser = Browser()
+    try:
+        browser.open("/monday-rush/")
+        loaded = browser.wait("/[0-9]/.test((document.querySelector('#card-baskets .big') || {}).textContent || '') && /refreshed/.test(document.querySelector('#refreshed').textContent)", 120)
+        check("the page loads its figures", loaded, browser.js("document.querySelector('#card-baskets .big').textContent"))
+        base_numbers = browser.js("[...document.querySelectorAll('#headlines .big')].map(n => n.textContent).join(' | ')")
+        base_sub = browser.js("document.querySelector('#card-baskets .sub').textContent")
+
+        # ---- the evidence under an action
+        evidence = browser.js("document.querySelectorAll('#todo details.evidence').length")
+        check("every action in the list has a Why with evidence", evidence == browser.js("document.querySelectorAll('#todo > li:not(.empty)').length") and evidence > 0, evidence)
+        top = api("actions")
+        first_id = top["decisionOrder"][0]
+        first = [a for a in top["actions"] if a["id"] == first_id][0]
+        shown_why = browser.js("document.querySelector('#todo li .why').textContent")
+        check("the top action shows its one-line reason from the API", first["explain"]["why"][:25] in shown_why, shown_why[:80])
+        browser.js("document.querySelector('#todo details.evidence summary').click()")
+        lines = browser.js("document.querySelectorAll('#todo details.evidence[open] li').length")
+        check("opening it lists the evidence, at most five lines", 1 <= lines <= 5 and lines == len(first["explain"]["lines"]), lines)
+        text = browser.js("document.querySelector('#todo details.evidence[open]').textContent")
+        check("the lines carry the numbers of the action", ("{:,.0f}".format(first["moneyAtStake"]) in text) or ("{:,}".format(int(first["moneyAtStake"])) in text), "money at stake %s" % first["moneyAtStake"])
+        browser.js("document.querySelector('#todo details.evidence summary').click()")
+
+        # ---- what changed
+        browser.js("document.querySelector('#mark-reviewed').click()")
+        marked = browser.wait("/Nothing else has changed/.test(document.querySelector('#changes-body').textContent)", 60)
+        check("Mark as reviewed, then the panel says nothing else has changed", marked, (browser.js("document.querySelector('#changes-body').textContent") or "")[:120])
+        browser.js("(function(){var f=document.querySelector('#lot-form');f.querySelector('input').value='PART008';f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));})()")
+        browser.wait("[...document.querySelectorAll('#lot button')].some(b => /^Hold/.test(b.textContent))", 60)
+        browser.js("[...document.querySelectorAll('#lot button')].filter(b => /^Hold/.test(b.textContent))[0].click()")
+        held = browser.wait("/1 lot on hold/.test(document.querySelector('#hold-text').textContent)", 120)
+        check("a hold from the page shows the banner", held, browser.js("document.querySelector('#hold-text').textContent"))
+        changed = browser.wait("/1 hold added/.test(document.querySelector('#changes-body').textContent)", 60)
+        body = browser.js("document.querySelector('#changes-body').textContent")
+        check("What changed lists the hold and the baskets lost", changed and re.search(r"Packable baskets: [\d,]+ \(-\d+\)", body), body[:160])
+        browser.js("document.querySelector('#hold-list li button').click()")
+        browser.wait("document.querySelector('#hold-banner').hidden", 120)
+        back = browser.wait("/Nothing else has changed/.test(document.querySelector('#changes-body').textContent)", 60)
+        check("releasing it brings the panel and the numbers back", back and browser.js("document.querySelector('#card-baskets .sub').textContent") == base_sub)
+
+        # ---- slack
+        check("the slack panel lists the suppliers", browser.wait("document.querySelectorAll('#slack tbody tr').length >= 6", 60))
+
+        # ---- the tour: every step, the keys, closing, and no data changed
+        decisions_before = json.dumps([(a["id"], a["decision"]["state"]) for a in api("actions")["actions"]])
+        check("the header has a Tour button", browser.js("!!document.querySelector('header #tour-start')"))
+        browser.js("document.querySelector('#tour-start').click()")
+        opened = browser.wait("document.querySelector('#tour-card')", 10)
+        check("Tour opens a card on step 1", opened and "Step 1 of" in browser.js("document.querySelector('#tour-card .step').textContent"))
+        steps = int(re.search(r"of (\d+)", browser.js("document.querySelector('#tour-card .step').textContent")).group(1))
+        check("the tour has seven or eight steps", steps in (7, 8), steps)
+        seen, problems = [], []
+        for number in range(1, steps + 1):
+            info = browser.js("""(function(){
+                var card = document.querySelector('#tour-card'), target = document.querySelector('.tour-target');
+                if (!card || !target) return null;
+                var c = card.getBoundingClientRect(), t = target.getBoundingClientRect();
+                return {title: card.querySelector('h2').textContent, text: card.querySelector('.text').textContent,
+                        inView: t.bottom > 0 && t.top < window.innerHeight, cardInside: c.left >= 0 && c.right <= window.innerWidth && c.top >= 0 && c.bottom <= window.innerHeight,
+                        overlap: !(c.bottom <= t.top || c.top >= t.bottom || c.right <= t.left || c.left >= t.right), id: target.id || target.tagName};
+            })()""")
+            if not info:
+                problems.append("step %d has no highlighted panel" % number)
+            else:
+                seen.append(info["title"])
+                if not info["inView"]:
+                    problems.append("step %d: panel not on screen" % number)
+                if not info["cardInside"]:
+                    problems.append("step %d: card outside the window" % number)
+                if info["overlap"]:
+                    problems.append("step %d: the card covers the panel" % number)
+                if len(info["text"]) < 40:
+                    problems.append("step %d: no caption" % number)
+            if number < steps:
+                browser.js("document.querySelector('#tour-card .next').click()")
+                browser.wait("/Step %d of/.test(document.querySelector('#tour-card .step').textContent)" % (number + 1), 10)
+        check("every step highlights a panel on screen with a caption and the card clear of it", not problems and len(seen) == steps, "; ".join(problems) or ", ".join(seen))
+        check("the last step says Finish", browser.js("document.querySelector('#tour-card .next').textContent") == "Finish")
+        browser.js("document.querySelector('#tour-card .back').click()")
+        check("Back goes to the step before", "Step %d of" % (steps - 1) in browser.js("document.querySelector('#tour-card .step').textContent"))
+        browser.key("ArrowRight")
+        check("the right arrow key goes on", "Step %d of" % steps in browser.js("document.querySelector('#tour-card .step').textContent"))
+        browser.key("ArrowLeft")
+        check("the left arrow key goes back", "Step %d of" % (steps - 1) in browser.js("document.querySelector('#tour-card .step').textContent"))
+        browser.key("Escape")
+        check("Escape closes the tour and clears the highlight", browser.js("!document.querySelector('#tour-card') && !document.querySelector('.tour-target')"))
+        check("the tour left every figure as it was", browser.js("[...document.querySelectorAll('#headlines .big')].map(n => n.textContent).join(' | ')") == base_numbers)
+        check("and decided nothing, held nothing", json.dumps([(a["id"], a["decision"]["state"]) for a in api("actions")["actions"]]) == decisions_before and api("holds")["count"] == held_before)
+        check("the page does not scroll sideways", browser.js("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1"), browser.js("document.documentElement.scrollWidth + ' of ' + document.documentElement.clientWidth"))
+        browser.js("document.querySelector('#tour-start').click()")
+        browser.wait("document.querySelector('#tour-card')", 10)
+        for _ in range(steps):
+            browser.js("document.querySelector('#tour-card .next').click()")
+        check("Finish on the last step closes it", browser.js("!document.querySelector('#tour-card')"))
+
+        browser.open("/monday-rush/?tour=1")
+        auto = browser.wait("document.querySelector('#tour-card') && /Step 1 of/.test(document.querySelector('#tour-card .step').textContent)", 120)
+        check("?tour=1 starts the tour by itself", auto)
+        browser.key("Escape")
+        check("and a plain address is left behind, so a reload does not start it again", "tour=1" not in browser.js("location.search"))
+
+        # ---- the print sheet
+        browser.open("/monday-rush/")
+        browser.wait("/refreshed/.test(document.querySelector('#refreshed').textContent)", 120)
+        browser.js("window.__printed = 0; window.print = function () { window.__printed++; }")
+        browser.js("document.querySelector('#print-sheet-button').click()")
+        check("Print Monday sheet writes the sheet and asks the browser to print", browser.js("window.__printed") == 1 and browser.js("document.querySelectorAll('#print-sheet li.action').length") > 0)
+        browser.send("Emulation.setEmulatedMedia", media="print")
+        view = browser.js("""(function(){
+            var sheet = document.querySelector('#print-sheet'), style = getComputedStyle(sheet);
+            var hidden = ['header', 'main', 'footer'].every(function (s) { return getComputedStyle(document.querySelector(s)).display === 'none'; });
+            return {shown: style.display !== 'none', hidden: hidden, ink: style.color, paper: getComputedStyle(document.body).backgroundColor,
+                    actions: sheet.querySelectorAll('li.action').length, withWhy: sheet.querySelectorAll('li.action .why').length, text: sheet.textContent};
+        })()""")
+        check("in print the page shows only the sheet", view["shown"] and view["hidden"])
+        check("black on white", view["ink"] == "rgb(0, 0, 0)" and view["paper"] in ("rgb(255, 255, 255)", "rgba(0, 0, 0, 0)"), "%s on %s" % (view["ink"], view["paper"]))
+        sheet_text = view["text"]
+        wanted = ["Monday sheet,", "Can we pack the plan?", "Revenue at risk", "Top 10 actions", "Suppliers to call", "Lots expiring first", "Lots on hold", "Humidity"]
+        missing = [w for w in wanted if w not in sheet_text]
+        check("the sheet has the title, the question, the actions, suppliers, lots, holds and humidity", not missing, "missing: %s" % missing if missing else "")
+        check("ten actions, each with its Why line", view["actions"] == 10 and view["withWhy"] == 10, "%d actions, %d reasons" % (view["actions"], view["withWhy"]))
+        for name, width, height in (("A4", 8.27, 11.69), ("Letter", 8.5, 11)):
+            pdf = base64.b64decode(browser.send("Page.printToPDF", paperWidth=width, paperHeight=height, printBackground=True)["data"])
+            pages = len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", pdf))
+            check("the sheet fits one %s page" % name, pages == 1, "%d page(s)" % pages)
+        browser.send("Emulation.setEmulatedMedia", media="")
+    finally:
+        browser.close()
+        # leave the stack as it was found
+        for hold in api("holds")["holds"][held_before:]:
+            api("holds/" + hold["lotId"], method="DELETE")
+    ok = all(results)
+    print("BROWSER CHECK %s: %d of %d" % ("PASSED" if ok else "FAILED", sum(results), len(results)))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

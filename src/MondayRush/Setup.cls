@@ -50,6 +50,14 @@ ClassMethod Start(pFeed As %String = "", pMock As %String = "") As %Status
     } catch ex {
         write !, "weather poll: ", $system.Status.GetErrorText(ex.AsStatus()), !
     }
+    // a refresh the restart cut short, then the first answers into the caches, so the first
+    // request after a start is a lookup. Nothing here is a reason to refuse to start
+    try {
+        if '##class(MondayRush.Refresh).IsReady() do ##class(MondayRush.Refresh).Run()
+        do ##class(MondayRush.Refresh).WarmAll()
+    } catch ex {
+        write !, "warm caches: ", $system.Status.GetErrorText(ex.AsStatus()), !
+    }
     return $$$OK
 }
 

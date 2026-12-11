@@ -80,7 +80,7 @@ Method TestAnotherNumberIsRefused()
 
 Method TestCommands()
 {
-    for pair = "brief:BRIEF:::", " Actions :ACTIONS:::", "HELP:HELP:::", "approve 2:APPROVE:2::", "Dismiss   3:DISMISS:3::",
+    for pair = "brief:BRIEF:::", " Actions :ACTIONS:::", "HELP:HELP:::", "changes:CHANGES:::", "approve 2:APPROVE:2::", "Dismiss   3:DISMISS:3::",
         "snooze 1:SNOOZE:1:3:", "SNOOZE 4 10:SNOOZE:4:10:", "approve 2 L7:APPROVE:2::7", "dismiss 1 l12:DISMISS:1::12",
         "snooze 3 L7:SNOOZE:3:3:7", "snooze 3 5 L7:SNOOZE:3:5:7", "approve:::::", "approve two::::", "approve 0::::", "approve 1 2::::",
         "approve L7::::", "approve 1 L::::", "approve 1 7 L7::::", "snooze 1 400::::", "brief L7::::", "hello::::", "::::" {

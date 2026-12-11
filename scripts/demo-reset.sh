@@ -24,6 +24,7 @@ def get(path):
 
 
 settings, actions, weather, holds = get("settings"), get("actions"), get("weather/latest"), get("holds")
+changes = get("changes")
 decided = sum(1 for a in actions["actions"] if a["decision"]["state"] != "undecided") + len(actions["hidden"])
 problems = []
 if (settings["asOf"], settings["minDays"], settings["mode"]) != ("2026-12-11", 21, "riskAdjusted"):
@@ -34,10 +35,12 @@ if weather["mode"] != "replay" or weather["stormLocation"]:
     problems.append("weather mode is " + weather["mode"])
 if holds["count"]:
     problems.append("%d lots are still on hold" % holds["count"])
+if changes["hasSnapshot"]:
+    problems.append("a reviewed snapshot is left")
 if weather.get("replaySource") != "recorded":
     problems.append("replay plays the %s weather, not the recorded week" % weather.get("replaySource"))
 if problems:
     sys.exit("DEMO RESET FAILED: " + "; ".join(problems))
-print("Demo reset done: asOf %s, minDays %s, %s, recorded replay weather, %d actions, no decisions, no holds"
+print("Demo reset done: asOf %s, minDays %s, %s, recorded replay weather, %d actions, no decisions, no holds, no snapshots"
       % (settings["asOf"], settings["minDays"], settings["mode"], len(actions["actions"])))
 PY

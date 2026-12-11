@@ -19,7 +19,7 @@ ClassMethod Command(pText As %String, Output pNumber As %Integer, Output pDays A
     set pNumber = "", pDays = "", pTag = "", pArgument = ""
     set text = $zconvert($zstrip($translate(pText, $char(9, 10, 13), "   "), "<=>W"), "U")
     set word = $piece(text, " ", 1), count = $length(text, " ")
-    if (word = "BRIEF") || (word = "ACTIONS") || (word = "HELP") return $select(count = 1: word, 1: "")
+    if (word = "BRIEF") || (word = "ACTIONS") || (word = "HELP") || (word = "CHANGES") return $select(count = 1: word, 1: "")
     // what-if and holds take free text, so a missing or odd argument gets its own friendly answer
     if (word = "WHATIF") || (word = "HOLD") || (word = "RELEASE") {
         set pArgument = $zstrip($extract(text, $length(word) + 2, *), "<>W")
@@ -49,6 +49,7 @@ ClassMethod Help() As %String
     return "Monday Rush commands:"_$char(10)
         _"BRIEF: the Monday briefing"_$char(10)
         _"ACTIONS: the top "_..#TOP_" actions, numbered"_$char(10)
+        _"CHANGES: what is different since the plan was last marked as reviewed"_$char(10)
         _"APPROVE 1, DISMISS 2, SNOOZE 3 (or SNOOZE 3 7 for 7 days)"_$char(10)
         _"APPROVE 1 L7: only if List 7 is still the current list"_$char(10)
         _"WHATIF Ribbon 3: what happens to the plan if that supplier runs 3 days late"_$char(10)
@@ -73,15 +74,26 @@ ClassMethod NewTag() As %Integer
 ClassMethod Handle(pChat As %String, pText As %String, Output pList As %DynamicArray, Output pTag As %Integer) As %String
 {
     set pList = "", pTag = ""
+    // a settings change is still being worked in: answer from the new figures, not the old
+    do ##class(MondayRush.Refresh).Wait()
     set command = ..Command(pText, .number, .days, .tag, .argument)
     if command = "HELP" return ..Help()
+    if command = "CHANGES" return ..Changes()
     if command = "WHATIF" return ..WhatIf(argument)
     if command = "HOLD" return ..Hold(argument)
     if command = "RELEASE" return ..Release(argument)
     if command = "BRIEF" return ..Briefing(.pList, .pTag)
     if command = "ACTIONS" return ..Actions(.pList, .pTag)
-    if command = "" return "Not understood. Reply BRIEF, ACTIONS, APPROVE 1, SNOOZE 1, DISMISS 1, WHATIF, HOLD or HELP."
+    if command = "" return "Not understood. Reply BRIEF, ACTIONS, CHANGES, APPROVE 1, SNOOZE 1, DISMISS 1, WHATIF, HOLD or HELP."
     return ..Decide(pChat, command, number, days, tag)
+}
+
+/// two or three lines: what is different since the plan was last marked as reviewed
+ClassMethod Changes() As %String
+{
+    set report = ##class(MondayRush.Changes).Report()
+    if 'report.hasSnapshot return "No review has been saved yet. Press Mark as reviewed on the Monday page, then ask again."
+    return report.summary
 }
 
 /// "WHATIF Ribbon 3": the supplier is everything before the last word, the days that word
@@ -231,14 +243,26 @@ ClassMethod Actions(Output pList As %DynamicArray, Output pTag As %Integer) As %
     }
     set ordered = ##class(MondayRush.Briefing).DecisionOrder(undecided)
     set pList = [], text = "Top actions at "_$zdate(asOfDay, 3)_":"
-    for i = 0:1:$select(ordered.%Size() < ..#TOP: ordered.%Size(), 1: ..#TOP) - 1 {
-        set action = ordered.%Get(i)
-        set text = text_$char(10)_(i + 1)_". "_action.title_" (severity "_action.severity_", $"_$fnumber(action.moneyAtStake, ",", 0)_" at stake)"
-        do pList.%Push(action.id)
-    }
-    if pList.%Size() = 0 return "Nothing is waiting on you."
+    set count = $select(ordered.%Size() < ..#TOP: ordered.%Size(), 1: ..#TOP)
+    if count = 0 return "Nothing is waiting on you."
     set pTag = ..NewTag()
-    return text_$char(10)_..Footer(pTag)
+    set footer = $char(10)_..Footer(pTag)
+    // the plain list first, then a one-line reason under each action for as long as the whole message stays under the limit
+    for i = 0:1:count - 1 {
+        set action = ordered.%Get(i)
+        set line(i) = (i + 1)_". "_action.title_" (severity "_action.severity_", $"_$fnumber(action.moneyAtStake, ",", 0)_" at stake)"
+        set why(i) = $select(action.%IsDefined("explain"): $char(10)_"Why: "_action.explain.why, 1: "")
+        do pList.%Push(action.id)
+        set length = $get(length) + 1 + $length(line(i))
+    }
+    set length = length + $length(text) + $length(footer)
+    for i = 0:1:count - 1 {
+        if (why(i) '= "") && ((length + $length(why(i))) '> ..#TEMPLATELIMIT) {
+            set line(i) = line(i)_why(i), length = length + $length(why(i))
+        }
+        set text = text_$char(10)_line(i)
+    }
+    return text_footer
 }
 
 ClassMethod Decide(pChat As %String, pCommand As %String, pNumber As %Integer, pDays As %Integer, pTag As %Integer = "") As %String

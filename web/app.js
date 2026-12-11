@@ -7,6 +7,8 @@
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   var saved = {};
+  // the figures last shown, so the print sheet can be written from them without asking again
+  var last = {};
   var showAll = false;
   var lastActions = null;
   var loadNumber = 0;
@@ -116,6 +118,7 @@
   }
 
   function showPlanCards(plan) {
+    last.plan = plan;
     var totals = plan.totals;
     card('#card-baskets', percent(totals.buildablePct),
       count(totals.buildableBaskets) + ' of ' + count(totals.plannedBaskets) + ' planned, ' + count(totals.shortfallBaskets) + ' short');
@@ -156,13 +159,23 @@
     return node;
   }
 
+  // the evidence behind an action, from the same numbers the plan used: a short reason, then up to five lines
+  function evidenceNode(action) {
+    var explain = action.explain;
+    if (!explain) return null;
+    var list = el('ul', { class: 'evidence-lines' }, ...explain.lines.map(function (line) { return el('li', {}, readable(line)); }));
+    var box = el('details', { class: 'evidence', 'data-action': action.id }, el('summary', {}, 'Why this action? Show the evidence'), list);
+    return box;
+  }
+
   function actionItem(action) {
     var tone = action.severity === 1 ? 'risk' : action.severity === 2 ? 'watch' : 'count';
-    var reason = readable(action.why);
+    var reason = readable(action.explain ? action.explain.why : action.why);
     var why = el('p', { class: 'why', title: reason, tabindex: '0' }, reason);
     var item = el('li', {},
       el('p', { class: 'name' }, el('span', { class: 'tag ' + tone }, 'Priority ' + action.severity), action.title),
       why,
+      evidenceNode(action),
       el('div', { class: 'row' },
         el('span', { class: 'meta' }, action.suggestedOwner + ', due ' + day(action.dueDate) + ', ' + money(action.moneyAtStake) + ' at stake'),
         button('Approve', action, 'approve', 'Approve'),
@@ -184,6 +197,7 @@
 
   function showActions(data) {
     lastActions = data;
+    last.actions = data;
     var byId = {};
     data.actions.forEach(function (action) { byId[action.id] = action; });
     var waiting = data.decisionOrder.map(function (id) { return byId[id]; });
@@ -215,6 +229,7 @@
   }
 
   function showHolds(data) {
+    last.holds = data;
     var banner = $('#hold-banner');
     banner.hidden = data.count === 0;
     if (data.count === 0) return;
@@ -271,6 +286,7 @@
   }
 
   function showExpiring(data) {
+    last.expiring = data;
     fill($('#expiring tbody'), data.lots.map(function (lot) {
       return el('tr', { class: lot.held ? 'held' : '' },
         el('td', { title: lot.uid }, lot.uid.slice(0, 8)),
@@ -280,6 +296,49 @@
         el('td', {}, holdButton(lot)));
     }));
   }
+
+  /* what changed since the plan was last marked as reviewed */
+
+  function timeOf(stamp) { return day(stamp) + ' ' + String(stamp).slice(11, 16) + ' UTC'; }
+
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+  function showChanges(data) {
+    last.changes = data;
+    var box = $('#changes-body');
+    if (!data.hasSnapshot) {
+      fill(box, [el('p', { class: 'empty' }, data.message)]);
+      return;
+    }
+    var items = [];
+    var packable = data.packable;
+    items.push(el('li', { class: packable.change < 0 ? 'worse' : packable.change > 0 ? 'better' : '' },
+      'Packable baskets: ', el('strong', {}, count(packable.now)), ' (' + (packable.change === 0 ? 'no change' : signed(packable.change)) + ')'));
+    var risk = data.revenueAtRisk;
+    items.push(el('li', { class: risk.change > 0 ? 'worse' : risk.change < 0 ? 'better' : '' },
+      'Revenue at risk: ', el('strong', {}, money(risk.now)), ' (' + (risk.change === 0 ? 'no change' : (risk.change > 0 ? '+' : '-') + money(Math.abs(risk.change))) + ')'));
+    if (data.dateChanged) items.push(el('li', {}, 'Date moved from ' + day(data.since.asOf) + ' to ' + day(data.asOf)));
+    if (data.newActions.length) items.push(el('li', { title: data.newActions.map(function (a) { return a.title; }).join('\n') }, plural(data.newActions.length, 'new action', 'new actions') + ': ' + data.newActions.slice(0, 2).map(function (a) { return a.title; }).join('; ') + (data.newActions.length > 2 ? ' ...' : '')));
+    if (data.goneActions.length) items.push(el('li', { title: data.goneActions.map(function (a) { return a.title; }).join('\n') }, plural(data.goneActions.length, 'action', 'actions') + ' gone: ' + data.goneActions.slice(0, 2).map(function (a) { return a.title; }).join('; ') + (data.goneActions.length > 2 ? ' ...' : '')));
+    if (data.decisionsMade.length) items.push(el('li', { title: data.decisionsMade.map(function (d) { return d.title + ': ' + d.was + ' to ' + d.now; }).join('\n') }, plural(data.decisionsMade.length, 'decision', 'decisions') + ' made since: ' + data.decisionsMade.slice(0, 2).map(function (d) { return d.id + ' ' + d.now; }).join('; ')));
+    if (data.holdsAdded.length) items.push(el('li', {}, plural(data.holdsAdded.length, 'hold', 'holds') + ' added: ' + data.holdsAdded.map(function (id) { return id.slice(0, 8); }).join(', ')));
+    if (data.holdsReleased.length) items.push(el('li', {}, plural(data.holdsReleased.length, 'hold', 'holds') + ' released: ' + data.holdsReleased.map(function (id) { return id.slice(0, 8); }).join(', ')));
+    if (data.humidityOpened.length) items.push(el('li', { class: 'worse' }, el('strong', {}, 'Humidity alert opened'), ' at ' + data.humidityOpened.join(', ')));
+    if (data.humidityClosed.length) items.push(el('li', {}, 'Humidity alert closed at ' + data.humidityClosed.join(', ')));
+    if (!data.changed) items.push(el('li', {}, 'Nothing else has changed.'));
+    fill(box, [el('p', { class: 'since' }, 'Compared with ' + timeOf(data.since.savedAt) + ' (plan as of ' + day(data.since.asOf) + ')'), el('ul', {}, ...items)]);
+  }
+
+  $('#mark-reviewed').addEventListener('click', function (event) {
+    var node = event.target;
+    node.disabled = true;
+    notice('Saving the plan as reviewed...');
+    call('reviewed', {})
+      .then(function () { return call('changes'); })
+      .then(function (data) { showChanges(data); notice('Marked as reviewed. Tomorrow this panel shows what is different from now.'); })
+      .catch(function (error) { notice('Not saved. ' + error.message, true); })
+      .then(function () { node.disabled = false; });
+  });
 
   /* delivery slack */
 
@@ -404,6 +463,7 @@
   /* humidity */
 
   function showWeather(weather) {
+    last.weather = weather;
     var limits = weather.thresholds;
     var nodes = weather.readings.map(function (reading) {
       var tone = reading.level === 'critical' ? 'risk' : reading.level === 'warning' ? 'watch' : '';
@@ -540,11 +600,37 @@
     var whatsapp = call('whatsapp/status').then(current(showWhatsApp),
       failed(function (error) { sectionError($('#wa-log'), 'the WhatsApp status', error); }));
 
-    return Promise.all([plan, summary, suppliers, actions, weather, holds, expiring, slack, whatsapp]).then(function () {
-      if (mine === loadNumber) $('#refreshed').textContent = 'refreshed ' + new Date().toLocaleTimeString();
+    var changes = call('changes').then(current(showChanges),
+      failed(function (error) { sectionError($('#changes-body'), 'what changed', error); }));
+
+    return Promise.all([plan, summary, suppliers, actions, weather, holds, expiring, slack, whatsapp, changes]).then(function () {
+      if (mine === loadNumber) {
+        $('#refreshed').textContent = 'refreshed ' + new Date().toLocaleTimeString();
+        writeSheet();
+      }
     }, function () {
       if (mine === loadNumber) $('#refreshed').textContent = 'some parts did not load';
     });
+  }
+
+  // The settings call answers at once and the server redoes the cubes, issues and plan in the
+  // background. Until that is done the page keeps showing the old figures, all of them, dimmed,
+  // then loads every panel again, so old and new numbers are never on screen together
+  function waitUntilReady() {
+    var started = Date.now();
+    document.body.classList.add('recalculating');
+    function finish() { document.body.classList.remove('recalculating'); }
+    function poll() {
+      return call('settings').then(function (current) {
+        if (current.state === 'recalculating') {
+          if (Date.now() - started > 120000) throw new Error('Still recalculating after two minutes. Press Refresh in a moment.');
+          return new Promise(function (resolve) { setTimeout(resolve, 500); }).then(poll);
+        }
+        if (current.state === 'failed') throw new Error('Recalculating failed. ' + current.error);
+        return current;
+      });
+    }
+    return poll().then(function (current) { finish(); return current; }, function (error) { finish(); throw error; });
   }
 
   function change(message, work) {
@@ -574,11 +660,11 @@
       notice('Nothing to save.');
       return;
     }
-    change('Saving. A new date or day limit rebuilds the cubes, which can take a minute.', function () {
+    change('Saving. The plan is being recalculated, which takes a few seconds. The figures below are from before the change.', function () {
       // weather first, so a new date is polled in the mode just chosen
       var first = weather === saved.weather ? Promise.resolve() : call('weather/mode', { mode: weather });
       return first.then(function () {
-        return Object.keys(changed).length ? call('settings', changed) : null;
+        return Object.keys(changed).length ? call('settings', changed).then(waitUntilReady) : null;
       });
     });
   });
@@ -631,5 +717,212 @@
     });
   });
 
-  load();
+  /* the Monday sheet: one page for the printer. It is written from the figures already on the page */
+
+  var SHEET_ACTIONS = 10;
+
+  function writeSheet() {
+    var sheet = $('#print-sheet');
+    if (!last.plan || !last.actions) return;
+    var totals = last.plan.totals;
+    var nodes = [];
+    nodes.push(el('h1', {}, 'Monday sheet, ' + day(last.plan.asOf)));
+    nodes.push(el('p', {}, 'Minimum ' + last.plan.minDays + ' days left on a lot. Plan: ' +
+      (last.plan.mode === 'promised' ? 'suppliers keep their dates' : 'allowing for late suppliers') + '.'));
+    nodes.push(el('p', { class: 'question' }, 'Can we pack the plan? ' + count(totals.buildableBaskets) + ' of ' + count(totals.plannedBaskets) +
+      ' planned baskets can be packed (' + percent(totals.buildablePct) + '). Revenue at risk: ' + money(totals.revenueAtRisk) + '.'));
+
+    // the actions still waiting, in the order the page shows them
+    var byId = {};
+    last.actions.actions.forEach(function (action) { byId[action.id] = action; });
+    var waiting = last.actions.decisionOrder.map(function (id) { return byId[id]; }).slice(0, SHEET_ACTIONS);
+    nodes.push(el('h2', {}, 'Top ' + waiting.length + ' actions'));
+    nodes.push(el('ol', {}, ...waiting.map(function (action, index) {
+      return el('li', { class: 'action' },
+        el('p', { class: 'name' }, (index + 1) + '. ' + action.title + ' (priority ' + action.severity + ', ' + money(action.moneyAtStake) + ' at stake, ' + action.suggestedOwner + ', due ' + day(action.dueDate) + ')'),
+        el('p', { class: 'why' }, readable(action.explain ? action.explain.why : action.why)));
+    })));
+
+    var calls = last.plan.suppliers.filter(function (supplier) { return supplier.overdueShipments > 0; })
+      .sort(function (a, b) { return b.revenueLostIfNeverArrive - a.revenueLostIfNeverArrive || b.overdueShipments - a.overdueShipments; }).slice(0, 5);
+    nodes.push(el('h2', {}, 'Suppliers to call'));
+    if (calls.length) {
+      nodes.push(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Supplier'), el('th', {}, 'Reliability (0 to 100)'), el('th', {}, 'Shipments past ETA'), el('th', {}, 'Revenue lost if they never arrive'))),
+        el('tbody', {}, ...calls.map(function (supplier) {
+          return el('tr', {}, el('td', {}, supplier.name), el('td', {}, supplier.reliability == null ? 'n/a' : String(supplier.reliability)),
+            el('td', {}, count(supplier.overdueShipments)), el('td', {}, money(supplier.revenueLostIfNeverArrive)));
+        }))));
+    } else {
+      nodes.push(el('p', {}, 'No supplier has shipments past their estimated arrival.'));
+    }
+
+    nodes.push(el('h2', {}, 'Lots expiring first'));
+    if (last.expiring && last.expiring.lots.length) {
+      nodes.push(el('ul', {}, ...last.expiring.lots.slice(0, 5).map(function (lot) {
+        return el('li', {}, 'Lot ' + lot.uid.slice(0, 8) + ', ' + lot.partName + ', ' + count(lot.quantity) + ' units, expires ' + day(lot.expirationDate) + (lot.held ? ' (on hold)' : ''));
+      })));
+    } else {
+      nodes.push(el('p', {}, 'No lots to show.'));
+    }
+
+    nodes.push(el('h2', {}, 'Lots on hold'));
+    if (last.holds && last.holds.count) {
+      nodes.push(el('p', {}, last.holds.count + (last.holds.count === 1 ? ' lot' : ' lots') + ' on hold, plan changed by ' + signed(last.holds.impact.basketsChange) + ' baskets.'));
+      nodes.push(el('ul', {}, ...last.holds.holds.map(function (hold) {
+        return el('li', {}, 'Lot ' + hold.lotId.slice(0, 8) + ', ' + hold.partName + ', ' + count(hold.quantity) + ' units: ' + hold.reason);
+      })));
+    } else {
+      nodes.push(el('p', {}, 'No lot is on hold.'));
+    }
+
+    nodes.push(el('h2', {}, 'Humidity'));
+    if (last.weather && last.weather.readings.length) {
+      nodes.push(el('ul', {}, ...last.weather.readings.map(function (reading) {
+        return el('li', {}, reading.locationId + ': ' + reading.relativeHumidity + '% (' + reading.level + '), ' + (reading.issueOpen ? 'alert open' : 'no alert open') + ', read ' + timeOf(reading.readingTime));
+      })));
+    } else {
+      nodes.push(el('p', {}, 'No humidity reading for this date.'));
+    }
+    nodes.push(el('p', { class: 'small' }, 'Business data and the warehouse are synthetic. Figures are the plan as it stood when this sheet was made.'));
+    fill(sheet, nodes);
+  }
+
+  $('#print-sheet-button').addEventListener('click', function () {
+    writeSheet();
+    window.print();
+  });
+
+  /* the guided tour: eight steps over the real page. It only looks, nothing here changes data */
+
+  var TOUR_STEPS = [
+    { target: '#headlines', title: 'The Monday question',
+      text: function () {
+        return 'Can we pack the plan? Right now ' + $('#card-baskets .big').textContent + ' of the planned baskets can be packed (' + $('#card-baskets .sub').textContent + '), and ' +
+          $('#card-risk .big').textContent + ' of revenue is at risk. The other two cards count late sales orders and expiring stock.';
+      } },
+    { target: '#decisions', title: 'The top action, and why',
+      text: function () {
+        return 'Actions are ranked by the money at stake. Each has a one-line reason, and "Why this action?" opens the evidence: the lots, suppliers, dates and quantities the plan used. Approve, snooze or dismiss is Sam\'s call; the tour will not press them.';
+      },
+      before: function () { var first = $('#todo .evidence'); if (first) first.open = true; },
+      after: function () { var first = $('#todo .evidence'); if (first) first.open = false; } },
+    { target: '#suppliers', title: 'The supplier to call',
+      text: function () {
+        return 'Reliability is a score from 0 to 100 built from how often and how badly a supplier is late. "Overdue" counts shipments past their estimated arrival and "Lost if never" is the revenue that would be at risk if they never come. The most overdue supplier is the call to make first.';
+      } },
+    { target: '#expiring', title: 'Expiring lots, and a hold',
+      text: function () {
+        return 'These lots go off first. A quality problem? Hold the lot: the plan stops using it at once, the banner above shows what that costs in baskets, and Release puts it back. Holds are kept with the plan, and a reset clears them.';
+      } },
+    { target: '#slack', title: 'Delivery slack',
+      text: function () {
+        return 'How many days late can a supplier run before baskets stop being packable? The slider tries any delay from 0 to 14 days for one supplier. Nothing is saved: it is a what-if.';
+      } },
+    { target: '#humidity', title: 'The humidity alert',
+      text: function () {
+        return 'Warehouse humidity above 75% raises a warning and 90% a critical alert, opens an issue in Supply Chain Orchestrator and flags the damp-sensitive parts stored there. The readings replay one recorded week of real weather, shifted to the date of the page.';
+      } },
+    { target: '#whatsapp', title: 'WhatsApp for Sam',
+      text: function () {
+        return 'Sam gets the briefing on WhatsApp and can answer with APPROVE 1, WHATIF Ribbon 3, HOLD, RELEASE or CHANGES. The test phone opens from here, so the whole conversation can be tried without a real number.';
+      } },
+    { target: 'footer', title: 'The API page and the self-check',
+      text: function () {
+        return 'Every call is described on the API page, where it can be tried. The self-check page runs about sixteen checks in under a second and says what each one found. That is the end of the tour. Close it, or go back to any step.';
+      } }
+  ];
+
+  var tour = { index: -1, card: null, target: null, opener: null };
+
+  function tourPlace() {
+    var rect = tour.target ? tour.target.getBoundingClientRect() : null;
+    // the card goes to the side of the screen the panel is not on
+    tour.card.setAttribute('data-place', rect && rect.top + rect.height / 2 > window.innerHeight / 2 ? 'top' : 'bottom');
+  }
+
+  function tourShow(index) {
+    var previous = TOUR_STEPS[tour.index];
+    if (tour.target) tour.target.classList.remove('tour-target');
+    if (previous && previous.after) previous.after();
+    tour.index = index;
+    var step = TOUR_STEPS[index];
+    if (step.before) step.before();
+    tour.target = document.querySelector(step.target);
+    if (tour.target) {
+      tour.target.classList.add('tour-target');
+      tour.target.scrollIntoView({ block: 'center', behavior: 'auto' });
+    }
+    var card = tour.card;
+    card.querySelector('.step').textContent = 'Step ' + (index + 1) + ' of ' + TOUR_STEPS.length;
+    card.querySelector('h2').textContent = step.title;
+    card.querySelector('.text').textContent = step.text();
+    card.querySelector('.back').disabled = index === 0;
+    card.querySelector('.next').textContent = index === TOUR_STEPS.length - 1 ? 'Finish' : 'Next';
+    tourPlace();
+    card.querySelector('.next').focus();
+  }
+
+  function tourKeys(event) {
+    if (event.key === 'Escape') { event.preventDefault(); tourClose(); }
+    else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') { event.preventDefault(); tourNext(); }
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') { event.preventDefault(); tourBack(); }
+    else if (event.key === 'Tab') {
+      // keep the keyboard inside the card while it is open
+      var buttons = Array.prototype.filter.call(tour.card.querySelectorAll('button'), function (node) { return !node.disabled; });
+      var at = buttons.indexOf(document.activeElement);
+      if (event.shiftKey && at <= 0) { event.preventDefault(); buttons[buttons.length - 1].focus(); }
+      else if (!event.shiftKey && at === buttons.length - 1) { event.preventDefault(); buttons[0].focus(); }
+    }
+  }
+
+  function tourNext() {
+    if (tour.index >= TOUR_STEPS.length - 1) tourClose(); else tourShow(tour.index + 1);
+  }
+
+  function tourBack() {
+    if (tour.index > 0) tourShow(tour.index - 1);
+  }
+
+  function tourClose() {
+    if (!tour.card) return;
+    if (tour.target) tour.target.classList.remove('tour-target');
+    var step = TOUR_STEPS[tour.index];
+    if (step && step.after) step.after();
+    document.removeEventListener('keydown', tourKeys, true);
+    window.removeEventListener('resize', tourPlace);
+    tour.card.remove();
+    tour.card = null; tour.target = null; tour.index = -1;
+    if (tour.opener) tour.opener.focus();
+    // the tour was asked for in the address: leave a plain address behind, so a reload does not start it again
+    if (/[?&]tour=1/.test(location.search) && window.history && history.replaceState) {
+      history.replaceState(null, '', location.pathname + location.search.replace(/([?&])tour=1&?/, '$1').replace(/[?&]$/, '') + location.hash);
+    }
+  }
+
+  function startTour() {
+    if (tour.card) return;
+    tour.opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : $('#tour-start');
+    var card = el('div', { id: 'tour-card', role: 'dialog', 'aria-modal': 'false', 'aria-label': 'Guided tour', 'aria-live': 'polite' },
+      el('p', { class: 'step' }), el('h2'), el('p', { class: 'text' }),
+      el('div', { class: 'nav' },
+        el('button', { type: 'button', class: 'back' }, 'Back'),
+        el('button', { type: 'button', class: 'next primary' }, 'Next'),
+        el('span', { class: 'spacer' }, 'Arrow keys move, Esc closes'),
+        el('button', { type: 'button', class: 'close' }, 'Close')));
+    card.querySelector('.back').addEventListener('click', tourBack);
+    card.querySelector('.next').addEventListener('click', tourNext);
+    card.querySelector('.close').addEventListener('click', tourClose);
+    document.body.appendChild(card);
+    tour.card = card;
+    document.addEventListener('keydown', tourKeys, true);
+    window.addEventListener('resize', tourPlace);
+    tourShow(0);
+  }
+
+  $('#tour-start').addEventListener('click', startTour);
+
+  // ?tour=1 starts the tour once the page has its figures, for the README and the video to link to
+  load().then(function () {
+    if (/[?&]tour=1(&|$)/.test(location.search)) startTour();
+  });
 }());
