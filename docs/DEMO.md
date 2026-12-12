@@ -152,7 +152,7 @@ schtasks /Create /SC DAILY /ST 03:30 /TN MondayRushReset /TR "powershell -Execut
 
 | A visitor with a writing login can | Others see | Reset repairs it |
 |---|---|---|
-| change `asOf` or the day limit | different numbers, and cubes rebuild (a date change is answered at once and the new figures are ready in about 4 s) | yes |
+| change `asOf` or the day limit | different numbers, and cubes rebuild (a date change is answered at once and the new figures are ready in 3 to 5 s) | yes |
 | switch the planning mode | different plan and actions | yes |
 | start a storm, or switch to live weather | humidity alerts, or today's real weather | yes |
 | press Mark as reviewed (the last ten snapshots are kept) | a different "What changed" panel | yes, snapshots are deleted |

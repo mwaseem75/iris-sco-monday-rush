@@ -2,6 +2,11 @@
 . "$PSScriptRoot\common.ps1"
 Initialize-DataDir
 
+# the 10 minute sync task sends its own alert and warms the plan, so it sleeps while the checks run
+$syncBefore = Get-SyncState
+Suspend-SyncTask
+try {
+
 $AsOf = '2026-12-11'
 $MinDays = 21
 # 1 when the saved boundary makes a lot on day 21 too soon, so the cutoff is a day later
@@ -1739,7 +1744,25 @@ $script:waChecks | Format-Table Check, Detail, Result -AutoSize -Wrap | Out-Stri
 
 if ($script:failures -gt 0) {
     Write-Host "VERIFY FAILED: $($script:failures) check(s)"
-    exit 1
+    $exitCode = 1
+} else {
+    Write-Host "VERIFY PASSED: $($TableMap.Count) tables, health, $($cubeSource.Count) cubes, $(@($parts).Count) parts, $($script:checks.Count) dashboard checks, $($script:planChecks.Count) readiness checks, $($script:biChecks.Count) analytics checks, $($script:viewChecks.Count) Power BI view checks, $($script:apiChecks.Count) API and self-check checks, $($script:orderChecks.Count) store order checks, $($script:waChecks.Count) WhatsApp checks"
+    $exitCode = 0
 }
-Write-Host "VERIFY PASSED: $($TableMap.Count) tables, health, $($cubeSource.Count) cubes, $(@($parts).Count) parts, $($script:checks.Count) dashboard checks, $($script:planChecks.Count) readiness checks, $($script:biChecks.Count) analytics checks, $($script:viewChecks.Count) Power BI view checks, $($script:apiChecks.Count) API and self-check checks, $($script:orderChecks.Count) store order checks, $($script:waChecks.Count) WhatsApp checks"
-exit 0
+} finally {
+    Resume-SyncTask
+}
+
+# the task must be back as it was found: active, with a next run time
+$syncAfter = Get-SyncState
+Write-Host "`n== Sync task after the checks"
+Write-Host "before: $syncBefore"
+Write-Host "after:  $syncAfter"
+if ($syncAfter -match '^found=1 suspended=0 paused=0 next=\d' -or ($syncBefore -match 'suspended=1' -and $syncAfter -match '^found=1 suspended=1 paused=0')) {
+    Write-Host 'The sync task is active again and has a next run time: PASS'
+} else {
+    Write-Host 'The sync task is not back as it was found: FAIL'
+    Write-Host 'VERIFY FAILED: the sync task'
+    $exitCode = 1
+}
+exit $exitCode

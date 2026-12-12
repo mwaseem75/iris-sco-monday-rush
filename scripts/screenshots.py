@@ -1,0 +1,320 @@
+#!/usr/bin/env python3
+"""Rebuilds the screenshots in docs/img from the running app, in a headless Edge or Chrome.
+
+    python scripts/screenshots.py            # all of them
+    python scripts/screenshots.py orders tour # only these
+
+It needs a running stack on the default data, the same browser as scripts/browser-check.py and
+nothing else. Pillow is optional: with it the PNG files are reduced to a palette so each one stays
+under 300 KB; without it the files are written as the browser made them and a long list is printed
+if some are too big.
+
+The script starts with scripts/demo-reset (default date, no holds, no decisions, no snapshots),
+pauses the 10 minute sync task while it works, and ends with another demo-reset, so the stack is
+left on the default data. Do not run it on a stack someone is using: it changes settings, holds
+and the WhatsApp mode for a few minutes.
+
+MR_BASE_URL, SCO_USER, SCO_PASSWORD, MR_BROWSER and WHATSAPP_MOCK_PORT work as in the other scripts.
+"""
+import base64
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+OUT = os.path.join(ROOT, "docs", "img")
+MOCK = "http://localhost:%s" % (os.environ.get("WHATSAPP_MOCK_PORT") or "8089")
+MAX_BYTES = 300 * 1024
+
+# the browser driver is the one scripts/browser-check.py uses
+spec = importlib.util.spec_from_file_location("browser_check", os.path.join(HERE, "browser-check.py"))
+bc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bc)
+api = bc.api
+
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
+
+
+def demo_reset():
+    script = os.path.join(HERE, "demo-reset")
+    if shutil.which("bash"):
+        command = ["bash", script + ".sh"]
+    else:
+        command = ["powershell", "-ExecutionPolicy", "Bypass", "-File", script + ".ps1"]
+    done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise SystemExit("demo-reset failed:\n" + done.stdout + done.stderr)
+
+
+def mock(path, body=None):
+    import json
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(MOCK + path, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return json.loads(reply.read().decode())
+
+
+class Shooter:
+    def __init__(self):
+        self.b = bc.Browser()
+        self.size(1440, 900)
+
+    def size(self, width, height, mobile=False):
+        self.b.send("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=mobile)
+
+    def scheme(self, name):
+        self.b.send("Emulation.setEmulatedMedia", media="", features=[{"name": "prefers-color-scheme", "value": name}])
+
+    def open_ready(self, path="/monday-rush/"):
+        self.b.open(path)
+        self.b.wait("/refreshed/.test((document.querySelector('#refreshed') || {textContent: ''}).textContent)", 120)
+        # the tables fill after the headline numbers
+        self.b.wait("document.querySelectorAll('#orders tbody .order-row').length > 0", 60)
+        self.b.wait("document.querySelectorAll('#todo > li').length > 0", 60)
+        time.sleep(0.6)
+
+    def save(self, name, clip=None):
+        args = {"format": "png", "fromSurface": True}
+        if clip:
+            args["clip"] = dict(clip, scale=1)
+            args["captureBeyondViewport"] = True
+        data = base64.b64decode(self.b.send("Page.captureScreenshot", **args)["data"])
+        path = os.path.join(OUT, name + ".png")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        shrink(path)
+        print("wrote docs/img/%s.png (%d KB)" % (name, os.path.getsize(path) // 1024))
+
+    def region(self, name, selector, pad=10, height=None, top=0):
+        """the box of one element, from its top edge, at most `height` pixels tall"""
+        box = self.b.js("""(function (selector) {
+            var el = document.querySelector(selector);
+            if (!el) return null;
+            el.scrollIntoView({block: 'start'});
+            var r = el.getBoundingClientRect();
+            return {x: Math.max(0, r.left + scrollX), y: r.top + scrollY, width: r.width, height: r.height};
+        })(%s)""" % bc.json.dumps(selector))
+        if not box:
+            raise RuntimeError("no element for " + selector)
+        time.sleep(0.3)
+        x = max(0, box["x"] - pad)
+        y = max(0, box["y"] - pad + top)
+        h = min(box["height"] + 2 * pad - top, height) if height else box["height"] + 2 * pad - top
+        self.save(name, {"x": x, "y": y, "width": min(1440 - x, box["width"] + 2 * pad), "height": h})
+
+    def close(self):
+        self.b.close()
+
+
+def shrink(path):
+    """a palette PNG is a third of the size and looks the same for a flat interface"""
+    if Image is None or os.path.getsize(path) <= MAX_BYTES:
+        return
+    picture = Image.open(path).convert("RGB")
+    picture.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(path, optimize=True)
+
+
+# ---- one function per picture ------------------------------------------------------------------
+
+def top(s):
+    s.open_ready()
+    s.b.js("window.scrollTo(0, 0)")
+    time.sleep(0.3)
+    s.save("monday-top", {"x": 0, "y": 0, "width": 1440, "height": 900})
+
+
+def dark(s):
+    s.scheme("dark")
+    s.open_ready()
+    s.b.js("window.scrollTo(0, 0)")
+    time.sleep(0.3)
+    s.save("monday-dark", {"x": 0, "y": 0, "width": 1440, "height": 900})
+    s.scheme("light")
+
+
+def phone(s):
+    s.size(390, 844, mobile=True)
+    s.open_ready()
+    s.b.js("window.scrollTo(0, 0)")
+    time.sleep(0.3)
+    s.save("monday-phone", {"x": 0, "y": 0, "width": 390, "height": 844})
+    s.size(1440, 900)
+
+
+def actions(s):
+    s.open_ready()
+    s.b.js("document.querySelector('#todo details.evidence summary').click()")
+    s.region("actions-why", "#decisions", height=860)
+
+
+def suppliers(s):
+    s.open_ready()
+    s.region("suppliers", "#suppliers", height=860)
+
+
+def slack(s):
+    s.open_ready()
+    s.b.wait("document.querySelectorAll('#slack tbody tr').length > 0", 90)
+    s.region("delivery-slack", "#slack", height=860)
+
+
+def orders(s):
+    s.open_ready()
+    s.region("store-orders", "#orders", height=860)
+
+
+def holds(s):
+    """a hold in the lots table, with the banner and the plan change. Released again at the end."""
+    api("holds", {"lotId": hold_lot(), "reason": "Failed inspection"})
+    s.open_ready()
+    s.b.wait("!document.querySelector('#hold-banner').hidden", 30)
+    s.b.js("window.scrollTo(0, 0)")
+    top_of_banner = s.b.js("document.querySelector('#hold-banner').getBoundingClientRect().top + scrollY")
+    bottom_of_lots = s.b.js("document.querySelector('#expiring').getBoundingClientRect().bottom + scrollY")
+    s.save("lots-hold", {"x": 0, "y": max(0, top_of_banner - 10), "width": 1440, "height": min(bottom_of_lots - top_of_banner + 20, 900)})
+    api("holds", method="DELETE")
+
+
+def hold_lot():
+    return api("lots/expiring?limit=8")["lots"][0]["uid"]
+
+
+def changes(s):
+    api("reviewed", {})
+    api("holds", {"lotId": hold_lot(), "reason": "Failed inspection"})
+    s.open_ready()
+    s.b.wait("document.querySelector('#changes') && document.querySelector('#changes').textContent.length > 40", 30)
+    s.region("what-changed", "#changes", height=700)
+    api("holds", method="DELETE")
+
+
+def tour(s):
+    s.open_ready()
+    s.b.js("document.querySelector('#tour-start').click()")
+    s.b.wait("document.querySelector('.tour-card')", 20)
+    for _ in range(3):
+        s.b.key("ArrowRight")
+        time.sleep(0.5)
+    time.sleep(0.8)
+    s.save("tour-step", {"x": 0, "y": 0, "width": 1440, "height": 900})
+    s.b.key("Escape")
+
+
+def sheet(s):
+    s.size(794, 1123)
+    s.open_ready()
+    s.b.js("window.print = function () {}")
+    s.b.js("document.querySelector('#print-sheet-button').click()")
+    s.b.send("Emulation.setEmulatedMedia", media="print")
+    time.sleep(0.8)
+    s.save("print-sheet", {"x": 0, "y": 0, "width": 794, "height": 1123})
+    s.b.send("Emulation.setEmulatedMedia", media="")
+    s.size(1440, 900)
+
+
+def selfcheck(s):
+    s.b.open("/monday-rush/selfcheck")
+    s.b.wait("document.querySelectorAll('table tr, li').length > 10 && /passed/i.test(document.body.textContent)", 60)
+    time.sleep(0.6)
+    s.save("selfcheck", {"x": 0, "y": 0, "width": 1440, "height": 900})
+
+
+def swagger(s):
+    s.b.open("/monday-rush/api-docs")
+    s.b.wait("document.querySelectorAll('.opblock').length > 5", 60)
+    s.b.js("""(function () {
+        var ops = [...document.querySelectorAll('.opblock-summary-path')];
+        var one = ops.find(function (n) { return n.textContent.trim().indexOf('/orders') === 0 && n.textContent.indexOf('{') < 0; });
+        if (one) { one.closest('.opblock-summary').click(); one.scrollIntoView({block: 'start'}); }
+    })()""")
+    time.sleep(1.0)
+    s.save("api-docs", {"x": 0, "y": 0, "width": 1440, "height": 900})
+
+
+def chat(s):
+    """the stand-in phone: the briefing, then APPROVE 1 and its answer"""
+    api("whatsapp/settings", {"mode": "mock"})
+    mock("/api/clear", {})
+    api("whatsapp/briefing", {})
+    time.sleep(1.5)
+    mock("/api/reply", {"text": "APPROVE 1"})
+    time.sleep(3)
+    s.size(640, 900)
+    s.b.send("Page.navigate", url=MOCK + "/")
+    s.b.wait("document.readyState === 'complete'", 30)
+    time.sleep(1.5)
+    s.save("whatsapp-chat", {"x": 0, "y": 0, "width": 640, "height": 900})
+    api("whatsapp/settings", {"mode": "off"})
+    s.size(1440, 900)
+
+
+def humidity(s):
+    """the recorded wet day: the page on 8 December, with the alert and its SCO issue open"""
+    api("settings", {"asOf": "2026-12-08"})
+    for _ in range(240):
+        if api("settings").get("state") != "recalculating":
+            break
+        time.sleep(0.5)
+    api("weather/poll", {})
+    time.sleep(8)
+    s.open_ready()
+    s.region("humidity-alert", "#humidity", height=700)
+
+
+def storm(s):
+    api("weather/storm", {})
+    time.sleep(6)
+    s.open_ready()
+    s.b.js("window.scrollTo(0, 0)")
+    s.save("monday-storm", {"x": 0, "y": 0, "width": 1440, "height": 900})
+    api("weather/storm", {"reset": True})
+
+
+ALL = [("top", top), ("dark", dark), ("phone", phone), ("actions", actions), ("suppliers", suppliers),
+       ("slack", slack), ("orders", orders), ("holds", holds), ("changes", changes), ("tour", tour),
+       ("sheet", sheet), ("selfcheck", selfcheck), ("swagger", swagger), ("chat", chat),
+       ("storm", storm), ("humidity", humidity)]
+
+
+def main():
+    wanted = sys.argv[1:]
+    known = [name for name, _ in ALL]
+    for name in wanted:
+        if name not in known:
+            sys.exit("unknown picture %s; choose from: %s" % (name, " ".join(known)))
+    os.makedirs(OUT, exist_ok=True)
+    own = not os.environ.get("MR_SYNC_PAUSED")
+    if own and not bc.sync_task("Pause"):
+        print("note: could not pause the sync task")
+        own = False
+    shooter = None
+    try:
+        demo_reset()
+        shooter = Shooter()
+        for name, function in ALL:
+            if wanted and name not in wanted:
+                continue
+            function(shooter)
+    finally:
+        if shooter:
+            shooter.close()
+        demo_reset()
+        if own and not bc.sync_task("Resume"):
+            print("The sync task could not be resumed. Run scripts/sync-task.sh resume.")
+    big = [n for n in sorted(os.listdir(OUT)) if n.endswith(".png") and os.path.getsize(os.path.join(OUT, n)) > MAX_BYTES]
+    if big:
+        print("over 300 KB: " + ", ".join(big))
+    print("done")
+    return 1 if big else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

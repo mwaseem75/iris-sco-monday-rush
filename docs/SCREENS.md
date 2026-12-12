@@ -1,0 +1,74 @@
+# Screenshots
+
+All pictures are of the default data (11 December 2026, 21 days, `riskAdjusted`) in a 1440 by 900
+browser, made by `python scripts/screenshots.py`. Run it again after a change to the page.
+
+## The Monday page
+
+![The top of the Monday page](img/monday-top.png)
+
+The first action with its **Why** open: the reason, the money and the evidence lines.
+
+![An action with its evidence](img/actions-why.png)
+
+Suppliers, with on-time share, reliability score and the days to plan for in a bad week.
+
+![The Suppliers table](img/suppliers.png)
+
+Delivery slack: how many days each supplier can be late before a basket fails.
+
+![Delivery slack](img/delivery-slack.png)
+
+Store orders: a verdict for every open order.
+
+![Store orders](img/store-orders.png)
+
+A lot on hold, the banner with the plan change, and **Release**.
+
+![A lot on hold](img/lots-hold.png)
+
+"What changed since I last looked", after **Mark as reviewed** and a hold.
+
+![What changed](img/what-changed.png)
+
+The guided tour, one of nine steps.
+
+![A tour step](img/tour-step.png)
+
+The one-page print sheet.
+
+![The print sheet](img/print-sheet.png)
+
+The humidity alert on 8 December, with its SCO issue open.
+
+![The humidity alert](img/humidity-alert.png)
+
+A test storm.
+
+![The test storm](img/monday-storm.png)
+
+Dark colours and a phone width.
+
+![Dark mode](img/monday-dark.png)
+![Phone width](img/monday-phone.png)
+
+## Other pages
+
+The self-check, 17 checks of the running app.
+
+![The self-check page](img/selfcheck.png)
+
+The API page (Swagger UI, bundled).
+
+![The API page](img/api-docs.png)
+
+WhatsApp for Sam in the local stand-in: the briefing, `APPROVE 1` and the answer.
+
+![The stand-in chat](img/whatsapp-chat.png)
+
+## Not made by the script
+
+The Workbench layout and the optional Superset report need their own containers, so these two are older pictures.
+
+![The Workbench dashboard](img/workbench-dashboard.png)
+![The Superset report](img/bi-report.png)

@@ -44,6 +44,9 @@ jobs:
           python -m unittest discover -s python/tests
           python -m unittest discover -s tests
 
+      - name: Link check
+        run: python scripts/check-links.py
+
       - name: Verify
         run: bash scripts/verify.sh
 

@@ -218,7 +218,38 @@ def settled():
         time.sleep(0.5)
 
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def sync_task(action):
+    """Pauses or resumes the 10 minute sync task through the container. It sends its own alert and
+    rebuilds the issues, which must not happen between a hold and the line that checks it.
+    Returns False when the container cannot be reached, so the check can say so."""
+    lines = ["set sc=##class(MondayRush.SyncTask).%s()" % action,
+             'write !,$select($system.Status.IsOK(sc):"MR-OK",1:"MR-FAIL"),!', "halt"]
+    command = "\n".join(lines) + "\n"
+    try:
+        done = subprocess.run(["docker", "compose", "exec", "-T", "sco", "sh", "-c", "tr -d '\\r' | iris session iris -U SC"],
+                              input=command.encode(), capture_output=True, cwd=ROOT, timeout=300)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return b"MR-OK" in done.stdout
+
+
 def main():
+    # a script that runs this one (verify, install) has paused the task already
+    own = not os.environ.get("MR_SYNC_PAUSED")
+    if own and not sync_task("Pause"):
+        print("note: could not pause the sync task (no docker here?), a run of it in the middle can disturb the check")
+        own = False
+    try:
+        return run_checks()
+    finally:
+        if own and not sync_task("Resume"):
+            print("The sync task could not be resumed. Run scripts/sync-task.sh resume.")
+
+
+def run_checks():
     settled()
     held_before = api("holds")["count"]
     browser = Browser()

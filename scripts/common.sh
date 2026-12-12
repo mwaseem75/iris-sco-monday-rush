@@ -236,3 +236,29 @@ copy_app_source() {
     # docker cp makes root the owner; IPM (which runs as the database user) must be able to replace the files
     MSYS_NO_PATHCONV=1 compose exec -T -u root sco chown -R irisowner:irisowner /usr/irissys/mgr/python/mondayrush /external/app
 }
+
+# The sync task runs every ten minutes. It sends its own WhatsApp alert and warms the plan, which
+# can land in the middle of a check that counts alerts or times a call. The scripts that do that
+# pause the task while they run and put it back as they found it, also when they fail or are
+# stopped. A script that runs inside another one leaves it to the outer one.
+sync_pause() {
+    if [ -n "${MR_SYNC_PAUSED:-}" ]; then return 0; fi
+    iris_step "Pause the sync task" SC 'set sc=##class(MondayRush.SyncTask).Pause()' >/dev/null || return 1
+    export MR_SYNC_PAUSED=1
+    SYNC_OWNER=$$
+    trap 'sync_resume' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+}
+
+sync_resume() {
+    if [ "${SYNC_OWNER:-}" != "$$" ]; then return 0; fi
+    SYNC_OWNER=""
+    unset MR_SYNC_PAUSED
+    iris_step "Resume the sync task" SC 'set sc=##class(MondayRush.SyncTask).Resume()' >/dev/null         || echo "The sync task could not be resumed. Run scripts/sync-task.sh resume." >&2
+}
+
+# sync_state: one line, e.g. "found=1 suspended=0 paused=0 next=2026-12-12_10:20:00"
+sync_state() {
+    iris_run SC 'write !,"SYNCSTATE ",##class(MondayRush.SyncTask).StateLine(),!' | tr -d '' | sed -n 's/^SYNCSTATE //p'
+}

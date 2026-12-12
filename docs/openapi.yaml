@@ -2068,7 +2068,7 @@ paths:
       security:
       - basicAuth: []
       description: 'Idempotent: holding a lot twice keeps the first reason and time, and answers alreadyHeld true.
-        A unique prefix of at least 6 characters of the lot id is accepted. The reason is cut to 200 characters.'
+        The lot id must be the whole id; only the WhatsApp HOLD command takes a prefix. The reason is cut to 200 characters.'
       requestBody:
         required: true
         content:
@@ -2869,6 +2869,12 @@ components:
                     type: integer
                   pct:
                     type: number
+                  delivered:
+                    type: integer
+                  daysLateTotal:
+                    type: integer
+                  avgDaysLate:
+                    type: number
                 additionalProperties: true
               headlineLatePct:
                 type: number
@@ -2912,16 +2918,28 @@ components:
         lateSalesOrders:
           type: object
           properties:
+            definition:
+              type: string
             count:
               type: integer
             base:
               type: integer
             pct:
               type: number
+            totalOrders:
+              type: integer
+            deliveredLate:
+              type: integer
+              description: Orders whose latest delivery arrived on a later day than committed
+            openOverdue:
+              type: integer
+              description: Orders not closed whose committed date is before asOf
           additionalProperties: true
         revenue:
           type: object
           properties:
+            definition:
+              type: string
             total:
               type: number
             byProduct:
@@ -2929,6 +2947,10 @@ components:
               items:
                 type: object
                 properties:
+                  productId:
+                    type: string
+                  units:
+                    type: integer
                   name:
                     type: string
                   revenue:
@@ -3131,7 +3153,25 @@ components:
                 type: boolean
               totalNeed:
                 type: integer
+              elapsedNeed:
+                type: integer
+              onHandNotExpired:
+                type: integer
+              eligibleOnHandAtAsOf:
+                type: integer
+              alreadyExpired:
+                type: integer
+              inboundOpenTotal:
+                type: integer
+              inboundPromised:
+                type: integer
+              inboundRiskAdjusted:
+                type: integer
+              consumedByPlan:
+                type: integer
               gap:
+                type: integer
+              gapIfPromised:
                 type: integer
               firstShortDate:
                 type: string

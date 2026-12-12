@@ -3,6 +3,10 @@
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 prepare_data_dir
 
+# the 10 minute sync task sends its own alert and warms the plan, so it sleeps while the checks run
+sync_state_before=$(sync_state)
+sync_pause
+
 PYTHON=$(find_python)
 OPENAPI_FILE=$(cygpath -m "$ROOT/docs/openapi.yaml" 2>/dev/null || echo "$ROOT/docs/openapi.yaml")
 status=0
@@ -1832,5 +1836,20 @@ if failures:
 print("\nVERIFY PASSED: %d tables, health, %d cubes, %d parts, %d dashboard checks, %d readiness checks, %d analytics checks, %d Power BI view checks, %d API and self-check checks, %d store order checks, %d WhatsApp checks"
       % (len(expected), len(cubes), len(parts), len(checks), len(plan_checks), len(bi_checks), len(view_checks), len(api_checks), len(order_checks), len(wa_checks)))
 PY
+
+# the task must be back as it was found: active, with a next run time
+sync_resume
+sync_state_after=$(sync_state)
+echo
+echo "== Sync task after the checks"
+echo "before: $sync_state_before"
+echo "after:  $sync_state_after"
+if grep -q 'found=1 suspended=0 paused=0 next=[0-9]' <<<"$sync_state_after" || { grep -q 'suspended=1' <<<"$sync_state_before" && grep -q 'suspended=1 paused=0' <<<"$sync_state_after"; }; then
+    echo "The sync task is active again and has a next run time: PASS"
+else
+    echo "The sync task is not back as it was found: FAIL"
+    echo "VERIFY FAILED: the sync task"
+    status=1
+fi
 
 exit "$status"

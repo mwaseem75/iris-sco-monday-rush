@@ -213,3 +213,32 @@ function Initialize-DataDir {
         $script:DataDir = $MergedDir
     }
 }
+
+# The sync task runs every ten minutes. It sends its own WhatsApp alert and warms the plan, which
+# can land in the middle of a check that counts alerts or times a call. The scripts that do that
+# pause the task while they run and put it back as they found it. A script that runs inside
+# another one leaves it to the outer one. Call Resume-SyncTask from a finally block.
+$script:syncOwner = $false
+
+function Suspend-SyncTask {
+    if ($env:MR_SYNC_PAUSED) { return }
+    Invoke-IrisStep 'Pause the sync task' @('set sc=##class(MondayRush.SyncTask).Pause()') | Out-Null
+    $env:MR_SYNC_PAUSED = '1'
+    $script:syncOwner = $true
+}
+
+function Resume-SyncTask {
+    if (-not $script:syncOwner) { return }
+    $script:syncOwner = $false
+    Remove-Item Env:\MR_SYNC_PAUSED -ErrorAction SilentlyContinue
+    try { Invoke-IrisStep 'Resume the sync task' @('set sc=##class(MondayRush.SyncTask).Resume()') | Out-Null }
+    catch { Write-Host 'The sync task could not be resumed. Run scripts\sync-task.ps1 resume.' }
+}
+
+# one line, e.g. "found=1 suspended=0 paused=0 next=2026-12-12_10:20:00"
+function Get-SyncState {
+    $out = Invoke-Iris @('write !,"SYNCSTATE ",##class(MondayRush.SyncTask).StateLine(),!')
+    $line = ($out -split "`n" | Where-Object { $_ -match '^SYNCSTATE ' } | Select-Object -First 1)
+    if ($line) { return $line.Substring(10).Trim() }
+    return ''
+}

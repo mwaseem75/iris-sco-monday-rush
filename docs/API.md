@@ -5,6 +5,8 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 | Call | What it does |
 |---|---|
 | `GET /` | the Monday page; files under `/web/` |
+| `GET /api-docs`, `GET /openapi.yaml` | the interactive API page (Swagger UI, bundled) and the OpenAPI file it reads |
+| `GET /selfcheck`, `GET /selfcheck.json` | 17 quick checks of the running app, as a page and as JSON (`status`, `passed`, `failed`, `seconds`, `checks`) |
 | `GET /settings`, `POST /settings` | saved `asOf`, `minDays`, `mode`, `boundary`, and `state` (`ready` or `recalculating`) with a `revision`; change any, all checked first. A POST answers at once and the figures are worked out in the background |
 | `GET /health` | versions, row counts, cube facts |
 | `GET /lots/next?item=PART004` | next lot to pack; `item` is a part id or a product name in any letter case; optional `asOf`, `minDays`, `boundary` |
@@ -21,11 +23,11 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 | `POST /weather/storm` | `{}` or `{"locationId":"..."}`; end with `{"reset":true}` |
 | `GET /slack` | every supplier's delivery slack, cached; `?supplier=SUP-0004&days=2` for one what-if (0 to 14 days; an id, a name or part of a name), with `ordersChanged` and `ordersShipLater` |
 | `POST /reviewed`, `GET /changes` | `{}` keeps the plan as it is now as a snapshot (the last ten are kept); `GET /changes` compares the plan with the last one: packable baskets, revenue at risk, new and gone actions, decisions, holds, humidity |
-| `GET /holds`, `POST /holds` | lots on quality hold with the plan impact (`impact.ordersChanged` lists the store orders whose verdict changes); `{"lotId":"...","reason":"..."}` holds one (idempotent, 404 for an unknown lot, a unique prefix of 6 or more characters works) |
+| `GET /holds`, `POST /holds` | lots on quality hold with the plan impact (`impact.ordersChanged` lists the store orders whose verdict changes); `{"lotId":"...","reason":"..."}` holds one (idempotent; 404 for an unknown lot, so send the whole lot id: only the WhatsApp `HOLD` and `RELEASE` take a prefix of 6 or more characters) |
 | `DELETE /holds/{lotId}`, `DELETE /holds` | release one lot (404 when it is not held) or all |
 | `GET /orders` | the store order desk: a `summary` (counts, baskets and revenue per verdict, already late, the parts that hold orders up) and one page of `rows`, one per open order, each with `verdict` (`SHIPS_NOW`, `SHIPS_WHEN` or `BLOCKED`), `shipDate`, `limitingPart`, `shortfall`, `supplier` and `alreadyLate`. Filters `verdict`, `product`, `alreadyLate`, `missesPromise`, `q`, `ids`; `sort` (a leading minus reverses), `limit` (1 to 500, 50 if left out) and `offset`. `?view=verdicts` answers only a map of order id to verdict |
 | `GET /orders/{orderId}` | one order with its evidence lines (at most five) and the facts they quote; a unique prefix of 6 or more characters works, 400 when it is not unique, 404 when no open order has that id |
-| `GET /lots/expiring?limit=8` | the unexpired lots that expire first, with `held` |
+| `GET /lots/expiring?limit=8` | the unexpired lots that expire first, with `held`; `limit` is 1 to 50; anything else gives 8 |
 | `GET /whatsapp/status` | channel mode, masked number, last 5 messages, webhook counts |
 | `POST /whatsapp/settings` | `mode`, `samNumber`, `briefingTime`, `template` ([WHATSAPP.md](WHATSAPP.md)) |
 | `POST /whatsapp/briefing` | send the briefing now, `{}` |
@@ -33,7 +35,7 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 
 The POSTs to `settings`, `weather/mode`, `weather/storm`, `whatsapp/...` and `actions/{id}/decision` need a JSON
 object with `Content-Type: application/json`, or they answer 400 (which also blocks form posts from
-other sites). Settings are shared by all users. A change is saved and answered in well under a second; the cubes and plan figures are then rebuilt in the background (about 4 s for a date change). Requests for the plan wait for that (up to 40 s, then 503), so a read after a change never returns old figures; `GET /settings` says `recalculating` until it is done.
+other sites). Settings are shared by all users. A change is saved and answered in well under a second; the cubes and plan figures are then rebuilt in the background (3 to 5 s for a date change on a quiet machine). Requests for the plan wait for that (up to 40 s, then 503), so a read after a change never returns old figures; `GET /settings` says `recalculating` until it is done.
 
 The WhatsApp webhook is a separate application without a login, `/monday-rush-whatsapp/webhook`: `GET`
 answers the subscription handshake, `POST` needs a valid `X-Hub-Signature-256`.

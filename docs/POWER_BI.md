@@ -9,14 +9,14 @@ same plan code the Monday page uses. Three pages:
 - **What expires:** a product slicer and the lots table, coloured by days left.
 - **Can we pack:** readiness by basket, with the part that runs short first.
 
-Power BI Desktop runs on Windows only. Screenshots of each page are in `docs/img`.
+Power BI Desktop runs on Windows only. Screenshots of the report are not in the repository yet.
 
 ## Open the report
 
 1. Start the stack: `docker compose up -d --build --wait`.
 2. Install the InterSystems IRIS ODBC driver on the PC if it is not there (64-bit, the entry
    "InterSystems IRIS ODBC35" in the ODBC Data Sources app).
-3. The report file will be `bi\MondayRush.pbix`. Open it in Power BI Desktop. It is built in Import
+3. The report file will be `bi\MondayRush.pbix` (it is not in the repository yet). Open it in Power BI Desktop. It is built in Import
    mode, so it keeps a snapshot of the data and opens without the stack. **Refresh** on the Home
    tab reads the stack again.
 
@@ -47,7 +47,7 @@ All are views with plain column types. Key columns are first.
 | `BiBasketReadiness` | `productId` | basket | `basketName`, `planned`, `buildable`, `shortfall`, `buildablePct`, `revenueAtRisk`, `limitingParts`, `firstShortfallPart` |
 | `BiOpenActions` | `issueId` | open action | `actionRank`, `severity` (1 worst), `action`, `actionType`, `revenueAtStake`, `decision`, `status`, `objectType`, `objectId` |
 
-`BiExpiringLots` holds only the lots at risk and feeds the [Superset report](../README.md#bi-report-in-apache-superset).
+`BiExpiringLots` holds only the lots at risk and feeds the [Superset report](../README.md#more-than-the-four-tasks).
 Relationships: `BiSupplierSummary.supplierId` to `BiLateShipments.supplierId`, one to many.
 
 ## Dates and checks
