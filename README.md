@@ -12,7 +12,7 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 | Bonus Title | Proof | Added with "+" |
 |---|---|---|
 | Build Your Own Dataset | The `frost-week` scenario in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](#a-second-dataset-frost-week), [data/DATA.md](data/DATA.md)) | + |
-| Business Intelligence Visualization | Power BI only. A Power BI Project in [bi/powerbi](bi/powerbi) over read-only SQL views, with [docs/POWER_BI.md](docs/POWER_BI.md). `bi/MondayRush.pbix` and Power BI screenshots are not in the repository yet, so no "+" |  |
+| Business Intelligence Visualization | Power BI only. A Power BI Project in [bi/powerbi](bi/powerbi) over read-only SQL views, with [docs/POWER_BI.md](docs/POWER_BI.md). Report built, file being added: `bi/MondayRush.pbix` and Power BI screenshots are not in the repository yet, so no "+" |  |
 | Embedded Python | [python/mondayrush/lead_times.py](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table, in the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary`. 24 Python tests and 7 IRIS tests | + |
 | Docker Container Usage | [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](#install)) | + |
 | IPM Package Deployment | [module.xml](module.xml) and [docs/IPM.md](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([scripts/ipm-load.sh](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
@@ -27,10 +27,10 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 ## Three-minute tour for reviewers
 
 1. Start it (see [Install](#install)), open http://localhost:52773/monday-rush/ and sign in as `superuser` / `SYS`. The page says 7,202 of 10,577 planned baskets can be packed.
-2. Under "What to do first", open **Why** on the first action, "Reorder 11,136 Dark Chocolate Santas": the money at stake and the evidence.
+2. Under "Needs your decision", open **Why** on the first action, "Reorder 11,136 Dark Chocolate Santas": the money at stake and the evidence.
 3. Press **Approve**, then open http://localhost:52773/api/SC/scdata/v1/issues/MR-REORDER-PART008. SCO's issue has the status "workflow action triggered".
-4. In "Store orders", read the strip (185 ship now, 319 ship when a delivery arrives, 0 blocked, 82 already late) and open a row for "Why this verdict". [docs/DEMO.md](docs/DEMO.md#show-a-blocked-order) shows how to make an order blocked.
-5. In "Lots expiring first", press **Hold** on lot `df50ef52`: the banner says the plan lost 43 baskets and the store orders panel says 18 orders changed verdict. **Release** puts everything back.
+4. In "Store orders", read the strip (185 ship now, 319 ship when a delivery arrives, 0 blocked, 82 already late) and open a row for "Why this verdict".
+5. Under "Next lot to pack", enter `PART008` and press **Hold** on lot `df50ef52`: the banner says the plan lost 43 baskets and the store orders panel says 18 orders changed verdict. **Release** puts everything back.
 6. Press **Tour** for nine steps over the same page, or open http://localhost:52773/monday-rush/api-docs for the API and http://localhost:52773/monday-rush/selfcheck for 17 checks of the running app.
 
 ## Install
@@ -50,7 +50,7 @@ Then open http://localhost:52773/monday-rush/ (keep the last slash) and sign in 
 
 The build starts from the pinned SCO image, downloads the 17 contest CSV files (commit `90f15b9`, each checked against `scripts/dataset.sha256`), loads them and sets up the app, cubes, KPIs, weather and WhatsApp. The data is inside the image and nothing is mounted. `.env.example` lists the ports you can change.
 
-**Options.** The scripts run the same command, add what you ask for and run the checks (3 to 4 minutes more):
+**Options.** The scripts run the same command, add what you ask for and run the checks (about 3 minutes more):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1    # Windows PowerShell
@@ -91,7 +91,7 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 ## More than the four tasks
 
 - **Basket readiness.** A greedy plan serves demand by need date from stock (first expiry first, 21 days left) and open deliveries. `riskAdjusted` (default) adds each supplier's usual delay. Result: 7,202 of 10,577 baskets (68.1%) and $190,716 of revenue at risk. Rules: [docs/PLANNING.md](docs/PLANNING.md).
-- **Ranked actions with Why.** 52 actions (reorder, expedite, call supplier, use first, sell off, write off), ranked by money at stake, each with a one-line reason and up to five lines of evidence. Severity 1 to 3 become SCO issues; approve, snooze and dismiss change them.
+- **Ranked actions with Why.** 52 actions (reorder, expedite, call supplier, use first, sell off, write off; 49 wait for a decision on the page), ranked by severity and then money at stake, each with a one-line reason and up to five lines of evidence. Severity 1 to 3 become SCO issues; approve, snooze and dismiss change them.
 - **Store orders.** Every open store order gets a verdict: ships now, ships when a delivery arrives (with the date and the supplier), or blocked (with the part it waits for). 504 orders: 185 ship now, 319 ship later, 0 blocked, 82 already late. Orders are served by promise date, then order date. Page, `GET /monday-rush/orders`, WhatsApp `ORDERS`. Rule and limits: [docs/PLANNING.md](docs/PLANNING.md#store-orders).
 - **Delivery slack.** Runs the plan with one supplier's deliveries pushed back by 0 to 14 days. North Pole Confections has 0 days of slack, Harvest Hollow Nut Co. 1, Ribbon & Box Packaging 2, Cocoa Ridge Chocolatiers 4, Prairie Crunch Snacks 10, Golden Oven Bakery 14 or more. `GET /monday-rush/slack`, the panel, WhatsApp `WHATIF Ribbon 3`.
 - **Quality holds.** A hold takes one lot out of the plan, the actions, the next-lot answer and the store orders, for example after a failed inspection. It is kept in `^MondayRush`, can be released, and never changes SCO's own tables. `GET` and `POST /monday-rush/holds`, `DELETE /monday-rush/holds/{lotId}`, the Hold button, WhatsApp `HOLD` and `RELEASE`. SCO's own cube KPIs read SCO's data and do not see holds.
@@ -119,7 +119,7 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 | Script | Covers |
 |---|---|
 | `verify` | recomputes the numbers from the CSV files with separate code and compares them with the app: 17 tables, 7 cubes, the lot rule for 16 parts, and the dashboard, readiness, analytics, Power BI view, API, store order and WhatsApp checks. Ends with `VERIFY PASSED` and the counts |
-| `test` | 147 ObjectScript unit tests (about 8 minutes) |
+| `test` | 147 ObjectScript unit tests (about 4 to 8 minutes) |
 | `screen-test` | every file and API call the Monday page makes, and the fields it reads |
 | `python scripts/browser-check.py` | the page in headless Edge or Chrome: evidence, store orders, tour, holds, print sheet |
 | `python -m unittest discover -s python/tests` | 31 tests of `lead_times` and the slack text, no containers |
@@ -127,7 +127,7 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 | `python scripts/check-links.py` | every link and image in the Markdown files |
 | `bash scripts/ipm-load.sh` | the IPM load |
 
-`python scripts/screenshots.py` rebuilds the pictures in `docs/img`. The GitHub workflow `install-test` runs the install and these checks; it sets `MR_PLAN_LIMIT=15` (the planning limit is 5 s) for the slower runner.
+`python scripts/screenshots.py` rebuilds the pictures in `docs/img`. The GitHub workflow `install-test` runs the install and these checks except the browser check, with looser time limits for the slower runner (`MR_PLAN_LIMIT=15` against 5 s here, and likewise for settings changes).
 
 ## Architecture
 
@@ -146,7 +146,7 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 | [docs/WHATSAPP.md](docs/WHATSAPP.md) | the adapter, commands, live mode, the stand-in |
 | [docs/POWER_BI.md](docs/POWER_BI.md), [bi/powerbi/README.md](bi/powerbi/README.md) | the SQL views and the Power BI report |
 | [docs/IPM.md](docs/IPM.md) | the module and how it is loaded |
-| [docs/DEMO.md](docs/DEMO.md) | running a shared demo, the nightly reset, a blocked order |
+| [docs/DEMO.md](docs/DEMO.md) | running a shared demo, the nightly reset |
 | [docs/SCREENS.md](docs/SCREENS.md) | screenshots |
 | [data/DATA.md](data/DATA.md), [data/weather/README.md](data/weather/README.md), [kpi/README.md](kpi/README.md) | the data, the recorded weather and its credit, the KPI definitions |
 

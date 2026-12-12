@@ -23,7 +23,7 @@ Store orders: a verdict for every open order.
 
 ![Store orders](img/store-orders.png)
 
-A lot on hold, the banner with the plan change, and **Release**.
+Lot `df50ef52` on hold: the banner with the plan change and **Release**, and the store orders that moved.
 
 ![A lot on hold](img/lots-hold.png)
 
@@ -39,13 +39,9 @@ The one-page print sheet.
 
 ![The print sheet](img/print-sheet.png)
 
-The humidity alert on 8 December, with its SCO issue open.
+The humidity alert on 8 December: the alert is open, as an SCO issue.
 
 ![The humidity alert](img/humidity-alert.png)
-
-A test storm.
-
-![The test storm](img/monday-storm.png)
 
 Dark colours and a phone width.
 

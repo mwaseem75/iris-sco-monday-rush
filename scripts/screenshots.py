@@ -19,7 +19,6 @@ MR_BASE_URL, SCO_USER, SCO_PASSWORD, MR_BROWSER and WHATSAPP_MOCK_PORT work as i
 import base64
 import importlib.util
 import os
-import shutil
 import subprocess
 import sys
 import time
@@ -45,10 +44,11 @@ except ImportError:
 
 def demo_reset():
     script = os.path.join(HERE, "demo-reset")
-    if shutil.which("bash"):
-        command = ["bash", script + ".sh"]
-    else:
+    # on Windows a plain "bash" can be the WSL one, so use PowerShell there
+    if os.name == "nt":
         command = ["powershell", "-ExecutionPolicy", "Bypass", "-File", script + ".ps1"]
+    else:
+        command = ["bash", script + ".sh"]
     done = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
     if done.returncode != 0:
         raise SystemExit("demo-reset failed:\n" + done.stdout + done.stderr)
@@ -93,7 +93,7 @@ class Shooter:
         shrink(path)
         print("wrote docs/img/%s.png (%d KB)" % (name, os.path.getsize(path) // 1024))
 
-    def region(self, name, selector, pad=10, height=None, top=0):
+    def region(self, name, selector, pad=5, height=None, top=0):
         """the box of one element, from its top edge, at most `height` pixels tall"""
         box = self.b.js("""(function (selector) {
             var el = document.querySelector(selector);
@@ -172,19 +172,24 @@ def orders(s):
 
 
 def holds(s):
-    """a hold in the lots table, with the banner and the plan change. Released again at the end."""
+    """a lot on hold: the banner, the plan and the store orders it moved. Released again at the end."""
     api("holds", {"lotId": hold_lot(), "reason": "Failed inspection"})
     s.open_ready()
     s.b.wait("!document.querySelector('#hold-banner').hidden", 30)
     s.b.js("window.scrollTo(0, 0)")
     top_of_banner = s.b.js("document.querySelector('#hold-banner').getBoundingClientRect().top + scrollY")
-    bottom_of_lots = s.b.js("document.querySelector('#expiring').getBoundingClientRect().bottom + scrollY")
-    s.save("lots-hold", {"x": 0, "y": max(0, top_of_banner - 10), "width": 1440, "height": min(bottom_of_lots - top_of_banner + 20, 900)})
+    s.b.wait("/changed verdict/.test(document.querySelector('#orders-note').textContent)", 60)
+    s.save("lots-hold", {"x": 0, "y": max(0, top_of_banner - 10), "width": 1440, "height": 900})
     api("holds", method="DELETE")
 
 
 def hold_lot():
-    return api("lots/expiring?limit=8")["lots"][0]["uid"]
+    """the lot the README tour holds: taking it out costs baskets and moves store orders"""
+    answer = api("lots/next?item=PART008")
+    for lot in [answer["lot"]] + answer["alternatives"]:
+        if lot["uid"].startswith("df50ef52"):
+            return lot["uid"]
+    raise RuntimeError("lot df50ef52 is not offered for PART008; is the stack on the default data?")
 
 
 def changes(s):
@@ -204,7 +209,8 @@ def tour(s):
         s.b.key("ArrowRight")
         time.sleep(0.5)
     time.sleep(0.8)
-    s.save("tour-step", {"x": 0, "y": 0, "width": 1440, "height": 900})
+    # the window itself: a clip would lay the page out again and move the card out of sight
+    s.save("tour-step")
     s.b.key("Escape")
 
 
@@ -224,19 +230,24 @@ def selfcheck(s):
     s.b.open("/monday-rush/selfcheck")
     s.b.wait("document.querySelectorAll('table tr, li').length > 10 && /passed/i.test(document.body.textContent)", 60)
     time.sleep(0.6)
-    s.save("selfcheck", {"x": 0, "y": 0, "width": 1440, "height": 900})
+    # the table is narrow, so take only its width and the whole of its height
+    width, height = s.b.js("""(function () {
+        var r = document.querySelector('table').getBoundingClientRect();
+        return [r.right + 14, r.bottom + scrollY + 14];
+    })()""")
+    s.save("selfcheck", {"x": 0, "y": 0, "width": width, "height": height})
 
 
 def swagger(s):
     s.b.open("/monday-rush/api-docs")
     s.b.wait("document.querySelectorAll('.opblock').length > 5", 60)
     s.b.js("""(function () {
-        var ops = [...document.querySelectorAll('.opblock-summary-path')];
-        var one = ops.find(function (n) { return n.textContent.trim().indexOf('/orders') === 0 && n.textContent.indexOf('{') < 0; });
-        if (one) { one.closest('.opblock-summary').click(); one.scrollIntoView({block: 'start'}); }
+        var path = document.querySelector('.opblock-summary-path[data-path="/orders"]');
+        path.closest('.opblock-summary').querySelector('button').click();
+        path.closest('.opblock').scrollIntoView({block: 'start'});
     })()""")
-    time.sleep(1.0)
-    s.save("api-docs", {"x": 0, "y": 0, "width": 1440, "height": 900})
+    time.sleep(1.5)
+    s.save("api-docs")
 
 
 def chat(s):
@@ -266,22 +277,13 @@ def humidity(s):
     api("weather/poll", {})
     time.sleep(8)
     s.open_ready()
-    s.region("humidity-alert", "#humidity", height=700)
-
-
-def storm(s):
-    api("weather/storm", {})
-    time.sleep(6)
-    s.open_ready()
-    s.b.js("window.scrollTo(0, 0)")
-    s.save("monday-storm", {"x": 0, "y": 0, "width": 1440, "height": 900})
-    api("weather/storm", {"reset": True})
+    s.region("humidity-alert", "#humidity", pad=0, height=700)
 
 
 ALL = [("top", top), ("dark", dark), ("phone", phone), ("actions", actions), ("suppliers", suppliers),
        ("slack", slack), ("orders", orders), ("holds", holds), ("changes", changes), ("tour", tour),
        ("sheet", sheet), ("selfcheck", selfcheck), ("swagger", swagger), ("chat", chat),
-       ("storm", storm), ("humidity", humidity)]
+       ("humidity", humidity)]
 
 
 def main():

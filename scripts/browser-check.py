@@ -303,6 +303,8 @@ def run_checks():
         browser.js("(function(){var f=document.querySelector('#orders-controls');var i=f.elements.q;i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));})()")
         browser.wait("document.querySelectorAll('#orders tbody .order-row').length > 1", 60)
         orders_before = browser.js("document.querySelector('#orders-strip').textContent")
+        # docs/DEMO.md says so under "Why no order is blocked"
+        check("no store order is blocked on the default data", want_summary["BLOCKED"]["orders"] == 0, want_summary["BLOCKED"]["orders"])
 
         # ---- what changed
         browser.js("document.querySelector('#mark-reviewed').click()")

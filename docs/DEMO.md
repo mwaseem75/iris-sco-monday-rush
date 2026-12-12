@@ -37,6 +37,13 @@ halt
 Send visitors to `/monday-rush/?tour=1`, or tell them to press **Tour** in the header: nine steps, about
 three minutes, over the real page. It only looks; it presses nothing and saves nothing.
 
+## Why no order is blocked
+
+On the default data the store order desk shows 0 blocked, and putting lots on hold does not change
+that: the open deliveries alone cover every open store order. Holding lots, or asking what happens
+if a supplier is late, moves orders from "ships now" to "ships when a delivery arrives". The
+**Blocked** button is there for data where stock and open deliveries together fall short.
+
 ## WhatsApp on a shared demo
 
 Leave the channel `off`, and do not forward `/monday-rush-whatsapp` through the proxy: the stand-in
