@@ -1466,8 +1466,8 @@ try {
         -and $css.Code -eq 200 -and $init.Code -eq 200 -and $bundle.Code -eq 200 -and $bundle.Bytes.Count -gt 1000000 -and $init.Text.Contains('openapi.yaml'))
 
     $report = Get-Plan 'selfcheck.json'
-    Add-ApiCheck 'selfcheck.json: 16 checks, all pass, in time' "$(@($report.checks).Count) checks, $($report.seconds) s" (
-        @($report.checks).Count -eq 16 -and $report.status -eq 'pass' -and $report.failed -eq 0 -and $report.seconds -lt 5 `
+    Add-ApiCheck 'selfcheck.json: 17 checks, all pass, in time' "$(@($report.checks).Count) checks, $($report.seconds) s" (
+        @($report.checks).Count -eq 17 -and $report.status -eq 'pass' -and $report.failed -eq 0 -and $report.seconds -lt 5 `
         -and @($report.checks | Where-Object { -not $_.detail }).Count -eq 0)
     $selfPage = Get-Raw '/monday-rush/selfcheck'
     Add-ApiCheck 'selfcheck page is served and reads selfcheck.json' "HTTP $($selfPage.Code)" ($selfPage.Code -eq 200 -and $selfPage.Text.Contains('selfcheck.js'))
@@ -1494,6 +1494,141 @@ try {
 $script:apiChecks | Format-Table Check, Detail, Result -AutoSize -Wrap | Out-String -Width 200 | Write-Host
 
 # ---------------------------------------------------------------------------------------------
+# ---------------------------------------------------------------------------------------------
+# Store orders: the open orders are worked out again here from the csv files
+$script:orderChecks = New-Object System.Collections.Generic.List[object]
+function Add-OrderCheck {
+    param([string]$Check, [string]$Detail, [bool]$Ok)
+    $script:orderChecks.Add([pscustomobject]@{ Check = $Check; Detail = $Detail; Result = Get-Verdict $Ok })
+}
+function Get-WholeDesk {
+    # every row, a page of 500 at a time
+    $first = Get-App 'orders?limit=500'
+    $rows = @($first.rows)
+    for ($offset = 500; $offset -lt $first.matching; $offset += 500) { $rows += @((Get-App "orders?limit=500&offset=$offset").rows) }
+    return @{ Summary = $first.summary; Rows = $rows; Matching = $first.matching }
+}
+function Get-VerdictMap {
+    $map = @{}
+    (Get-App 'orders?view=verdicts').verdicts.PSObject.Properties | ForEach-Object { $map[$_.Name] = $_.Value }
+    return $map
+}
+try {
+    $desk = Get-WholeDesk
+    $summary = $desk.Summary
+    $rows = $desk.Rows
+    $edgeDays = if ($summary.boundary -eq 'tooSoon') { 1 } else { 0 }
+    $deskCutoff = $asOfDate.AddDays($days + $edgeDays).ToString('yyyy-MM-dd') + ' 00:00:00'
+    $nextDay = $asOfDate.AddDays(1).ToString('yyyy-MM-dd') + ' 00:00:00'
+    $orderById = @{}; foreach ($o in $orders) { $orderById[$o.ID] = $o }
+    $shipped = @{}
+    foreach ($line in $salesShipmentLines) {
+        $shipment = $salesShipments[$line.ShipmentId]
+        if ($shipment.ShipDate -and [string]::CompareOrdinal($shipment.ShipDate, $nextDay) -lt 0) {
+            $shipped[$line.OrderLineId] = [int]$shipped[$line.OrderLineId] + [int][decimal]::Parse($line.Quantity, $culture)
+        }
+    }
+    $openLines = @{}
+    $openRevenue = [decimal]0
+    foreach ($line in Import-Csv "$DataDir\salesOrderLines.csv") {
+        $ordered = [int][decimal]::Parse($line.Quantity, $culture)
+        $left = $ordered - [int]$shipped[$line.ID]
+        if ($left -gt 0 -and [string]::CompareOrdinal($orderById[$line.OrderId].PlacedDate, $nextDay) -lt 0) {
+            if (-not $openLines.ContainsKey($line.OrderId)) { $openLines[$line.OrderId] = New-Object System.Collections.Generic.List[object] }
+            $value = [decimal]::Parse($line.Value, $culture) * $left / $ordered
+            $openLines[$line.OrderId].Add(@{ Product = $line.ProductId; Left = $left })
+            $openRevenue += $value
+        }
+    }
+    $wantBaskets = 0; foreach ($lines in $openLines.Values) { foreach ($l in $lines) { $wantBaskets += $l.Left } }
+    $verdicts = $summary.verdicts
+    $total = $verdicts.SHIPS_NOW.orders + $verdicts.SHIPS_WHEN.orders + $verdicts.BLOCKED.orders
+    Add-OrderCheck 'open orders: count and baskets, from the csv files' "$($openLines.Count) orders, $wantBaskets baskets" (
+        $summary.orders -eq $openLines.Count -and $total -eq $openLines.Count -and $desk.Matching -eq $openLines.Count -and $summary.baskets -eq $wantBaskets `
+        -and ($verdicts.SHIPS_NOW.baskets + $verdicts.SHIPS_WHEN.baskets + $verdicts.BLOCKED.baskets) -eq $wantBaskets)
+    $verdictRevenue = [decimal]$verdicts.SHIPS_NOW.revenue + [decimal]$verdicts.SHIPS_WHEN.revenue + [decimal]$verdicts.BLOCKED.revenue
+    Add-OrderCheck 'revenue per verdict adds up to the open revenue' "`$$($summary.revenue)" (
+        [math]::Abs($verdictRevenue - [decimal]$summary.revenue) -lt 0.05 -and [math]::Abs([decimal]$summary.revenue - $openRevenue) -lt 0.5)
+    $ids = @($rows | ForEach-Object { $_.orderId })
+    $unique = @($ids | Select-Object -Unique)
+    $allOpen = @($ids | Where-Object { -not $openLines.ContainsKey($_) }).Count -eq 0
+    $oneVerdict = @($rows | Where-Object { $_.verdict -notin 'SHIPS_NOW', 'SHIPS_WHEN', 'BLOCKED' }).Count -eq 0
+    Add-OrderCheck 'every row is one open order, once, with one verdict' "$($rows.Count) rows" ($rows.Count -eq $openLines.Count -and $unique.Count -eq $ids.Count -and $allOpen -and $oneVerdict)
+    $early = @($rows | Where-Object { $_.shipDate -and [string]::CompareOrdinal($_.shipDate, $day) -lt 0 }).Count
+    $mismatch = @($rows | Where-Object { (-not $_.shipDate) -ne ($_.verdict -eq 'BLOCKED') }).Count
+    Add-OrderCheck 'ship dates are never before the plan day' $day ($early -eq 0 -and $mismatch -eq 0)
+    $nowWithShortfall = @($rows | Where-Object { $_.verdict -eq 'SHIPS_NOW' -and ($null -ne $_.shortfall -or $_.limitingPart) }).Count
+    $blockedNoPart = @($rows | Where-Object { $_.verdict -eq 'BLOCKED' -and (-not $_.limitingPart -or -not ($_.shortfall -gt 0)) }).Count
+    $whenNoSupplier = @($rows | Where-Object { $_.verdict -eq 'SHIPS_WHEN' -and -not $_.supplier }).Count
+    Add-OrderCheck 'SHIPS NOW never has a shortfall, BLOCKED always names a part' "$($verdicts.SHIPS_NOW.orders) now, $($verdicts.BLOCKED.orders) blocked" ($nowWithShortfall -eq 0 -and $blockedNoPart -eq 0 -and $whenNoSupplier -eq 0)
+    $apiOrder = @($rows | ForEach-Object { "$($_.promiseDate)|$($_.placedDate)|$($_.orderId)" })
+    $sortedApi = @($apiOrder | Sort-Object { $_ } -CaseSensitive)
+    Add-OrderCheck 'rows are in serving order: promise date, order date, id' "$($rows[0].promiseDate) first" (($apiOrder -join ',') -ceq ($sortedApi -join ','))
+    $csvOrder = @($openLines.Keys | ForEach-Object { "$($orderById[$_].CommittedShipDate.Substring(0, 10))|$($orderById[$_].PlacedDate.Substring(0, 10))|$_" } | Sort-Object { $_ } -CaseSensitive | ForEach-Object { $_.Split('|')[2] })
+    Add-OrderCheck 'the csv files give the same serving order' $csvOrder[0].Substring(0, 8) (($csvOrder -join ',') -ceq ($ids -join ','))
+
+    # one order by hand: the first one served meets all the stock
+    $firstId = $csvOrder[0]
+    $usable = @{}
+    foreach ($lot in $lotById.Values) {
+        if ([decimal]::Parse($lot.Quantity, $culture) -gt 0 -and [string]::CompareOrdinal($lot.ExpirationDate, $deskCutoff) -ge 0) {
+            $usable[$lot.ProductId] = [int]$usable[$lot.ProductId] + [int][decimal]::Parse($lot.Quantity, $culture)
+        }
+    }
+    $need = @{}
+    $wantQuantity = 0
+    foreach ($l in $openLines[$firstId]) {
+        $wantQuantity += $l.Left
+        foreach ($partId in $bom[$l.Product].Keys) { $need[$partId] = [int]$need[$partId] + $l.Left * $bom[$l.Product][$partId] }
+    }
+    $covered = @($need.Keys | Where-Object { [int]$usable[$_] -lt $need[$_] }).Count -eq 0
+    $one = Get-App "orders/$firstId"
+    $handOk = $one.orderId -eq $firstId -and $rows[0].orderId -eq $firstId -and (($one.verdict -eq 'SHIPS_NOW') -eq $covered) `
+        -and $one.promiseDate -eq $orderById[$firstId].CommittedShipDate.Substring(0, 10) -and $one.customerId -eq $orderById[$firstId].CustomerId `
+        -and $one.quantity -eq $wantQuantity -and @($one.evidence).Count -ge 1 -and @($one.evidence).Count -le 5
+    Add-OrderCheck "one order by hand: first in line, $($firstId.Substring(0, 8))" "$($one.verdict), $($need.Count) parts need stock" $handOk
+    $unknown = Get-Status 'GET' 'orders/no-such-order'
+    Add-OrderCheck 'an unknown order id is a clean 404' "HTTP $($unknown.Code)" ($unknown.Code -eq 404)
+
+    # the baskets that ship now are a part of what the plan can pack
+    $planReport = Get-Plan 'readiness'
+    $buildable = @{}; foreach ($b in $planReport.baskets) { $buildable[$b.productId] = [int]$b.buildable }
+    $byProduct = $summary.shipsNowByProduct
+    $overPlan = @($byProduct.PSObject.Properties | Where-Object { [int]$_.Value -gt [int]$buildable[$_.Name] }).Count
+    $productSum = 0; foreach ($property in $byProduct.PSObject.Properties) { $productSum += [int]$property.Value }
+    Add-OrderCheck 'reconciliation: ships now is within the packable baskets' "$($verdicts.SHIPS_NOW.baskets) of $($planReport.totals.buildableBaskets)" (
+        $verdicts.SHIPS_NOW.baskets -le $planReport.totals.buildableBaskets -and $overPlan -eq 0 -and $productSum -eq $verdicts.SHIPS_NOW.baskets)
+
+    # a hold changes the desk, and releasing it gives back the exact summary
+    $beforeVerdicts = Get-VerdictMap
+    $lastHold = $null
+    try {
+        foreach ($uid in $stock008) { $lastHold = (Get-Status 'POST' 'holds' @{ lotId = $uid; reason = 'verify orders' }).Body }
+        $heldSummary = (Get-App 'orders?limit=1').summary
+        $afterVerdicts = Get-VerdictMap
+        $moved = @($afterVerdicts.Keys | Where-Object { $beforeVerdicts[$_] -ne $afterVerdicts[$_] }).Count
+        Add-OrderCheck 'a hold changes the orders, and the answer says so' "$moved orders moved" (
+            $moved -gt 0 -and ($heldSummary | ConvertTo-Json -Depth 9 -Compress) -cne ($summary | ConvertTo-Json -Depth 9 -Compress) -and $null -ne $lastHold.impact.PSObject.Properties['ordersChanged'])
+    } finally {
+        Get-Status 'DELETE' 'holds' | Out-Null
+    }
+    $again = Get-WholeDesk
+    $sameRows = (@($again.Rows | ForEach-Object { "$($_.orderId)|$($_.verdict)|$($_.shipDate)" }) -join ',') -ceq (@($rows | ForEach-Object { "$($_.orderId)|$($_.verdict)|$($_.shipDate)" }) -join ',')
+    Add-OrderCheck 'releasing the holds restores the exact summary and rows' "$($again.Summary.orders) orders" (
+        ($again.Summary | ConvertTo-Json -Depth 9 -Compress) -ceq ($summary | ConvertTo-Json -Depth 9 -Compress) -and $sameRows)
+    $page = Get-App 'orders?verdict=SHIPS_NOW&limit=5&sort=-revenue'
+    $revenues = @($page.rows | ForEach-Object { [decimal]$_.revenue })
+    $sortedRevenues = @($revenues | Sort-Object -Descending)
+    Add-OrderCheck 'filter, sort and paging work' "$(@($page.rows).Count) of $($page.matching)" (
+        @($page.rows).Count -eq 5 -and $page.matching -eq $verdicts.SHIPS_NOW.orders -and @($page.rows | Where-Object { $_.verdict -ne 'SHIPS_NOW' }).Count -eq 0 `
+        -and ($revenues -join ',') -eq ($sortedRevenues -join ','))
+} catch {
+    $text = "$($_.Exception.Message)"
+    Add-OrderCheck 'store order desk' $text.Substring(0, [math]::Min(60, $text.Length)) $false
+}
+Write-Host "`n== Store orders: open orders from the csv files vs the order desk"
+$script:orderChecks | Format-Table Check, Detail, Result -AutoSize -Wrap | Out-String -Width 200 | Write-Host
+
 # WhatsApp, through the stand-in: Sam types, the webhook answers, the issue changes
 $script:waChecks = New-Object System.Collections.Generic.List[object]
 
@@ -1576,6 +1711,22 @@ try {
     $again = Invoke-Post 'whatsapp/alerts' @{}
     $alerts = @(Get-ToSam | Where-Object { $_.text.StartsWith('Monday Rush alert') }).Count
     Add-WaCheck 'new severity 1 actions are alerted once' "$alerts messages, then $($again.sent)" ($alerts -ge 1 -and $alerts -eq $rounds - 1 -and $again.sent -eq 0)
+
+    # the order desk by chat: counts that match the page, one order explained, an unknown id answered kindly
+    $deskSummary = (Get-App 'orders?limit=1').summary
+    $base = @(Get-ToSam).Count
+    Send-AsSam 'ORDERS' | Out-Null
+    $counts = (Wait-ToSam ($base + 1))[-1].text
+    $wantCounts = "Ships now $($deskSummary.verdicts.SHIPS_NOW.orders), ships later $($deskSummary.verdicts.SHIPS_WHEN.orders), blocked $($deskSummary.verdicts.BLOCKED.orders)."
+    Add-WaCheck 'ORDERS gives the counts of the page, in a few lines' "$($counts.Length) characters" ($counts.Contains($wantCounts) -and $counts.Length -lt 1000 -and @($counts -split "`n").Count -le 5)
+    $pick = @((Get-App 'orders?verdict=SHIPS_WHEN&limit=1').rows)[0]
+    $short = $pick.orderId.Substring(0, 8)
+    Send-AsSam "ORDER $short" | Out-Null
+    $oneOrder = (Wait-ToSam ($base + 2))[-1].text
+    Add-WaCheck 'ORDER <id> says the verdict and the ship date' $short ($oneOrder.Contains($short) -and $oneOrder.Length -lt 1000 -and @($oneOrder -split "`n").Count -le 3 -and $oneOrder.Contains($pick.supplier))
+    Send-AsSam 'ORDER zzzzzz' | Out-Null
+    $unknown = (Wait-ToSam ($base + 3))[-1].text
+    Add-WaCheck 'ORDER with an unknown id is answered in one line' "$($unknown.Length) characters" (@($unknown -split "`n").Count -eq 1 -and $unknown.Contains('zzzzzz') -and $unknown.Length -lt 1000)
 } catch {
     Add-WaCheck 'WhatsApp loop' $_.Exception.Message $false
 } finally {
@@ -1590,5 +1741,5 @@ if ($script:failures -gt 0) {
     Write-Host "VERIFY FAILED: $($script:failures) check(s)"
     exit 1
 }
-Write-Host "VERIFY PASSED: $($TableMap.Count) tables, health, $($cubeSource.Count) cubes, $(@($parts).Count) parts, $($script:checks.Count) dashboard checks, $($script:planChecks.Count) readiness checks, $($script:biChecks.Count) analytics checks, $($script:viewChecks.Count) Power BI view checks, $($script:apiChecks.Count) API and self-check checks, $($script:waChecks.Count) WhatsApp checks"
+Write-Host "VERIFY PASSED: $($TableMap.Count) tables, health, $($cubeSource.Count) cubes, $(@($parts).Count) parts, $($script:checks.Count) dashboard checks, $($script:planChecks.Count) readiness checks, $($script:biChecks.Count) analytics checks, $($script:viewChecks.Count) Power BI view checks, $($script:apiChecks.Count) API and self-check checks, $($script:orderChecks.Count) store order checks, $($script:waChecks.Count) WhatsApp checks"
 exit 0

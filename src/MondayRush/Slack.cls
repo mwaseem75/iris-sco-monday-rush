@@ -53,7 +53,10 @@ ClassMethod Shift(ByRef pSupply, ByRef pInfo, pSupplier As %String, pDays As %In
 ClassMethod PlanDigest() As %DynamicObject
 {
     do ..Context(.model, .supply, .info, .base)
-    return ..Digest(model, .base)
+    set digest = ..Digest(model, .base)
+    // what the store order desk says for the same plan, so an impact can tell which orders changed verdict
+    do digest.%Set("orderVerdicts", ##class(MondayRush.StoreOrders).VerdictMap(##class(MondayRush.StoreOrders).ForModel(model, ##class(MondayRush.Config).GetMode())))
+    return digest
 }
 
 ClassMethod Digest(pModel As %DynamicObject, ByRef pPlan) As %DynamicObject
@@ -88,6 +91,8 @@ ClassMethod Impact(pBefore As %DynamicObject, pAfter As %DynamicObject) As %Dyna
     do impact.%Set("revenueAtRiskAfter", pAfter.revenueAtRisk, "number")
     do impact.%Set("revenueNewlyAtRisk", ##class(MondayRush.Readiness).Money(pAfter.revenueAtRisk - pBefore.revenueAtRisk), "number")
     do impact.%Set("firstFailingBasket", ..FirstWorse(pBefore, pAfter))
+    // the store orders whose verdict is not the same after as before
+    do impact.%Set("ordersChanged", ##class(MondayRush.StoreOrders).Changed($select(pBefore.%IsDefined("orderVerdicts"): pBefore.orderVerdicts, 1: ""), $select(pAfter.%IsDefined("orderVerdicts"): pAfter.orderVerdicts, 1: "")))
     return impact
 }
 
@@ -130,6 +135,7 @@ ClassMethod TotalImpact() As %DynamicObject
 {
     if ##class(MondayRush.Holds).Count() = 0 {
         set none = {}
+        do none.%Set("ordersChanged", [])
         do none.%Set("basketsChange", 0, "number")
         do none.%Set("revenueNewlyAtRisk", 0, "number")
         do none.%Set("firstFailingBasket", "")
@@ -321,6 +327,17 @@ ClassMethod WhatIf(pSupplier As %String, pDays As %String, Output pCode As %Inte
     do result.%Set("revenueAtRisk", now.revenueAtRisk, "number")
     do result.%Set("revenueChange", impact.revenueNewlyAtRisk, "number")
     do result.%Set("firstFailingBasket", impact.firstFailingBasket)
+    // the store orders that change verdict when this supplier is exactly this many days late
+    set changed = [], today = "", later = ""
+    if +pDays > 0 {
+        set mode = ##class(MondayRush.Config).GetMode()
+        set today = ##class(MondayRush.StoreOrders).ForModel(model, mode)
+        set later = ##class(MondayRush.StoreOrders).Compute(model, .moved, .info, , mode)
+        set changed = ##class(MondayRush.StoreOrders).Changed(##class(MondayRush.StoreOrders).VerdictMap(today), ##class(MondayRush.StoreOrders).VerdictMap(later))
+    }
+    do result.%Set("ordersChanged", changed)
+    // a delay mostly moves ship dates without changing a verdict, so say how many orders ship later too
+    do result.%Set("ordersShipLater", $select(+pDays > 0: ##class(MondayRush.StoreOrders).CountLater(today, later), 1: 0), "number")
     return result
 }
 

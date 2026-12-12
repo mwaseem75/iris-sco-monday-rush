@@ -205,7 +205,9 @@ results = []
 
 def check(name, ok, detail=""):
     results.append(bool(ok))
-    print(("ok    " if ok else "FAIL  ") + name + ("  (%s)" % detail if detail != "" else ""))
+    line = ("ok    " if ok else "FAIL  ") + name + ("  (%s)" % detail if detail != "" else "")
+    # the page uses symbols the Windows console cannot print
+    print(line.encode(sys.stdout.encoding or "ascii", "replace").decode(sys.stdout.encoding or "ascii"))
 
 
 def settled():
@@ -242,6 +244,35 @@ def main():
         check("the lines carry the numbers of the action", ("{:,.0f}".format(first["moneyAtStake"]) in text) or ("{:,}".format(int(first["moneyAtStake"])) in text), "money at stake %s" % first["moneyAtStake"])
         browser.js("document.querySelector('#todo details.evidence summary').click()")
 
+        # ---- store orders: the panel, the filter, the search, the evidence
+        desk = api("orders?limit=500")
+        want_summary = desk["summary"]["verdicts"]
+        check("the Store orders panel shows the counts of the API",
+              browser.wait("document.querySelectorAll('#orders tbody .order-row').length > 0", 60)
+              and all(("%d" % want_summary[k]["orders"]) in browser.js("document.querySelector('#orders-strip').textContent") for k in want_summary),
+              browser.js("document.querySelector('#orders-strip').textContent")[:120])
+        check("the table starts with the earliest promise and shows a plain verdict word",
+              browser.js("document.querySelector('#orders tbody .order-row td:nth-child(4)').textContent") != "" and
+              re.search(r"Ships now|Ships when|Blocked", browser.js("document.querySelector('#orders tbody .order-row .verdict').textContent")) is not None,
+              browser.js("document.querySelector('#orders tbody .order-row').textContent")[:100])
+        check("every row has a verdict symbol next to the word", browser.js("[...document.querySelectorAll('#orders tbody .order-row .verdict .mark')].every(m => m.textContent.trim().length === 1)"))
+        browser.js("document.querySelector('#orders-filters [data-filter=SHIPS_WHEN]').click()")
+        filtered = browser.wait("(() => { const v = [...document.querySelectorAll('#orders tbody .order-row .verdict')]; return v.length > 0 && v.every(n => /Ships when/.test(n.textContent)); })()", 60)
+        check("the Ships when button keeps only those orders", filtered and browser.js("document.querySelector('#orders-more').textContent").find("%d" % want_summary["SHIPS_WHEN"]["orders"]) >= 0,
+              browser.js("document.querySelector('#orders-more').textContent"))
+        browser.js("document.querySelector('#orders-filters [data-filter=all]').click()")
+        pick = desk["rows"][len(desk["rows"]) // 2]["orderId"][:8]
+        browser.js("(function(){var f=document.querySelector('#orders-controls');var i=f.elements.q;i.value=%s;i.dispatchEvent(new Event('input',{bubbles:true}));})()" % json.dumps(pick))
+        found = browser.wait("document.querySelectorAll('#orders tbody .order-row').length === 1", 60)
+        check("the search box finds one order by the start of its id", found and pick in browser.js("document.querySelector('#orders tbody .order-row').textContent"), pick)
+        browser.js("document.querySelector('#orders tbody .order-row button').click()")
+        opened = browser.wait("document.querySelectorAll('#orders .evidence-row li').length >= 1", 60)
+        count_lines = browser.js("document.querySelectorAll('#orders .evidence-row li').length")
+        check("a row opens Why this verdict, at most five lines plus the rule", opened and 1 <= count_lines <= 5 and "Why this verdict" in browser.js("document.querySelector('#orders .evidence-row').textContent"), count_lines)
+        browser.js("(function(){var f=document.querySelector('#orders-controls');var i=f.elements.q;i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));})()")
+        browser.wait("document.querySelectorAll('#orders tbody .order-row').length > 1", 60)
+        orders_before = browser.js("document.querySelector('#orders-strip').textContent")
+
         # ---- what changed
         browser.js("document.querySelector('#mark-reviewed').click()")
         marked = browser.wait("/Nothing else has changed/.test(document.querySelector('#changes-body').textContent)", 60)
@@ -251,6 +282,15 @@ def main():
         browser.js("[...document.querySelectorAll('#lot button')].filter(b => /^Hold/.test(b.textContent))[0].click()")
         held = browser.wait("/1 lot on hold/.test(document.querySelector('#hold-text').textContent)", 120)
         check("a hold from the page shows the banner", held, browser.js("document.querySelector('#hold-text').textContent"))
+        noted = browser.wait("/orders? changed verdict/.test(document.querySelector('#orders-note').textContent) && !document.querySelector('#orders-note').hidden", 60)
+        note_text = browser.js("document.querySelector('#orders-note').textContent")
+        check("after a hold the Store orders panel says how many orders changed verdict", noted and re.search(r"\d+ orders? changed verdict", note_text), note_text[:80])
+        how_many = int(re.search(r"(\d+) orders? changed", note_text).group(1)) if noted else -1
+        browser.js("[...document.querySelectorAll('#orders-note button')].filter(b => /Show them/.test(b.textContent))[0].click()")
+        linked = browser.wait("document.querySelectorAll('#orders tbody .order-row').length === %d" % min(how_many, 25), 60)
+        check("the link shows just those orders", linked, "%d rows" % browser.js("document.querySelectorAll('#orders tbody .order-row').length"))
+        browser.js("[...document.querySelectorAll('#orders-note button')].filter(b => /Show all/.test(b.textContent))[0].click()")
+        browser.wait("document.querySelectorAll('#orders tbody .order-row').length === 25", 60)
         changed = browser.wait("/1 hold added/.test(document.querySelector('#changes-body').textContent)", 60)
         body = browser.js("document.querySelector('#changes-body').textContent")
         check("What changed lists the hold and the baskets lost", changed and re.search(r"Packable baskets: [\d,]+ \(-\d+\)", body), body[:160])
@@ -258,9 +298,15 @@ def main():
         browser.wait("document.querySelector('#hold-banner').hidden", 120)
         back = browser.wait("/Nothing else has changed/.test(document.querySelector('#changes-body').textContent)", 60)
         check("releasing it brings the panel and the numbers back", back and browser.js("document.querySelector('#card-baskets .sub').textContent") == base_sub)
+        check("and the Store orders strip returns to its counts",
+              browser.wait("document.querySelector('#orders-strip').textContent === %s" % json.dumps(orders_before), 60), orders_before[:80])
 
         # ---- slack
         check("the slack panel lists the suppliers", browser.wait("document.querySelectorAll('#slack tbody tr').length >= 6", 60))
+        browser.js("(function(){var f=document.querySelector('#whatif');f.elements.supplier.selectedIndex=Math.max(1,f.elements.supplier.selectedIndex);f.elements.days.value=3;f.elements.days.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('input',{bubbles:true}));})()")
+        what_if = browser.wait("/orders? change verdict/.test(document.querySelector('#orders-note').textContent) && /Nothing is saved/.test(document.querySelector('#orders-note').textContent)", 60)
+        check("a delivery what-if adds its effect on the orders to the Store orders panel", what_if, (browser.js("document.querySelector('#orders-note').textContent") or "")[:120])
+        browser.js("[...document.querySelectorAll('#orders-note button')].filter(b => /Dismiss/.test(b.textContent)).forEach(b => b.click())")
 
         # ---- the tour: every step, the keys, closing, and no data changed
         decisions_before = json.dumps([(a["id"], a["decision"]["state"]) for a in api("actions")["actions"]])
@@ -269,7 +315,7 @@ def main():
         opened = browser.wait("document.querySelector('#tour-card')", 10)
         check("Tour opens a card on step 1", opened and "Step 1 of" in browser.js("document.querySelector('#tour-card .step').textContent"))
         steps = int(re.search(r"of (\d+)", browser.js("document.querySelector('#tour-card .step').textContent")).group(1))
-        check("the tour has seven or eight steps", steps in (7, 8), steps)
+        check("the tour has nine steps, one of them the store orders", steps == 9, steps)
         seen, problems = [], []
         for number in range(1, steps + 1):
             info = browser.js("""(function(){
@@ -336,7 +382,7 @@ def main():
         check("in print the page shows only the sheet", view["shown"] and view["hidden"])
         check("black on white", view["ink"] == "rgb(0, 0, 0)" and view["paper"] in ("rgb(255, 255, 255)", "rgba(0, 0, 0, 0)"), "%s on %s" % (view["ink"], view["paper"]))
         sheet_text = view["text"]
-        wanted = ["Monday sheet,", "Can we pack the plan?", "Revenue at risk", "Top 10 actions", "Suppliers to call", "Lots expiring first", "Lots on hold", "Humidity"]
+        wanted = ["Monday sheet,", "Can we pack the plan?", "Revenue at risk", "Top 10 actions", "Orders that will miss their promise", "Suppliers to call", "Lots expiring first", "Lots on hold", "Humidity"]
         missing = [w for w in wanted if w not in sheet_text]
         check("the sheet has the title, the question, the actions, suppliers, lots, holds and humidity", not missing, "missing: %s" % missing if missing else "")
         check("ten actions, each with its Why line", view["actions"] == 10 and view["withWhy"] == 10, "%d actions, %d reasons" % (view["actions"], view["withWhy"]))

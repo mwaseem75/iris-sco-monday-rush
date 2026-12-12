@@ -13,10 +13,12 @@ Parameter KEEP = 6;
 Parameter MAXLENGTH = 3000000;
 
 /// the key for a model: what it holds and the planning code that reads it
-ClassMethod Key(pModel As %DynamicObject) As %String
+ClassMethod Key(pModel As %DynamicObject, pExtra As %DynamicObject = "") As %String
 {
     set stream = ##class(%Stream.TmpCharacter).%New()
     do pModel.%ToJSON(stream)
+    // more input that is not part of the model, for example the open store orders
+    if pExtra '= "" do pExtra.%ToJSON(stream)
     do stream.Rewind()
     return $system.Encryption.Base64Encode($system.Encryption.SHA1HashStream(stream))_..CodeStamp()
 }
@@ -25,7 +27,7 @@ ClassMethod Key(pModel As %DynamicObject) As %String
 ClassMethod CodeStamp() As %String [ Private ]
 {
     set stamp = ""
-    for class = "MondayRush.Actions", "MondayRush.Readiness", "MondayRush.Engine", "MondayRush.PlanRules", "MondayRush.Explain" {
+    for class = "MondayRush.Actions", "MondayRush.Readiness", "MondayRush.Engine", "MondayRush.PlanRules", "MondayRush.Explain", "MondayRush.StoreOrders" {
         set definition = ##class(%Dictionary.ClassDefinition).%OpenId(class)
         set stamp = stamp_"|"_$select($isobject(definition): definition.TimeChanged, 1: "")
     }

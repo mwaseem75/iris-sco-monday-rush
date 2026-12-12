@@ -40,6 +40,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/holds/:lotId" Method="DELETE" Call="HoldRelease"/>
   <Route Url="/reviewed" Method="POST" Call="Reviewed"/>
   <Route Url="/changes" Method="GET" Call="ChangesReport"/>
+  <Route Url="/orders" Method="GET" Call="Orders"/>
+  <Route Url="/orders/:orderId" Method="GET" Call="OrderOne"/>
   <Route Url="/suppliers/performance" Method="GET" Call="SupplierPerformance"/>
   <Route Url="/kpis/summary" Method="GET" Call="KpiSummary"/>
   <Route Url="/readiness" Method="GET" Call="Readiness"/>
@@ -371,6 +373,35 @@ ClassMethod ChangesReport() As %Status
 {
     try {
         do ..Send(200, ##class(MondayRush.Changes).Report())
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+ClassMethod Orders() As %Status
+{
+    try {
+        set answer = ##class(MondayRush.StoreOrders).Query($get(%request.Data("verdict", 1)), $get(%request.Data("product", 1)), $get(%request.Data("alreadyLate", 1)),
+            $get(%request.Data("q", 1)), $get(%request.Data("limit", 1)), $get(%request.Data("offset", 1)), $get(%request.Data("sort", 1)), $get(%request.Data("missesPromise", 1)), $get(%request.Data("ids", 1)), $get(%request.Data("view", 1)), .code, .error)
+        do ..Send(code, $select(code = 200: answer, 1: {"error": (error)}))
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+ClassMethod OrderOne(pOrderId As %String) As %Status
+{
+    try {
+        set row = ##class(MondayRush.StoreOrders).Find(##class(MondayRush.StoreOrders).Current(), pOrderId, .matches)
+        if row '= "" {
+            do ..Send(200, row)
+        } elseif matches > 1 {
+            do ..Send(400, {"error": ("More than one open order starts with '"_pOrderId_"'. Use more characters of the id.")})
+        } else {
+            do ..Send(404, {"error": ("There is no open store order '"_pOrderId_"'. It may be shipped already, or the id is not from the list at GET /monday-rush/orders.")})
+        }
     } catch ex {
         do ..SendError(ex)
     }

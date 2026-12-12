@@ -19,9 +19,9 @@ ClassMethod Command(pText As %String, Output pNumber As %Integer, Output pDays A
     set pNumber = "", pDays = "", pTag = "", pArgument = ""
     set text = $zconvert($zstrip($translate(pText, $char(9, 10, 13), "   "), "<=>W"), "U")
     set word = $piece(text, " ", 1), count = $length(text, " ")
-    if (word = "BRIEF") || (word = "ACTIONS") || (word = "HELP") || (word = "CHANGES") return $select(count = 1: word, 1: "")
+    if (word = "BRIEF") || (word = "ACTIONS") || (word = "HELP") || (word = "CHANGES") || (word = "ORDERS") return $select(count = 1: word, 1: "")
     // what-if and holds take free text, so a missing or odd argument gets its own friendly answer
-    if (word = "WHATIF") || (word = "HOLD") || (word = "RELEASE") {
+    if (word = "WHATIF") || (word = "HOLD") || (word = "RELEASE") || (word = "ORDER") {
         set pArgument = $zstrip($extract(text, $length(word) + 2, *), "<>W")
         return word
     }
@@ -52,6 +52,8 @@ ClassMethod Help() As %String
         _"CHANGES: what is different since the plan was last marked as reviewed"_$char(10)
         _"APPROVE 1, DISMISS 2, SNOOZE 3 (or SNOOZE 3 7 for 7 days)"_$char(10)
         _"APPROVE 1 L7: only if List 7 is still the current list"_$char(10)
+        _"ORDERS: which waiting store orders ship now, ship later or are blocked"_$char(10)
+        _"ORDER 6b5b39c2: one order, its verdict and why"_$char(10)
         _"WHATIF Ribbon 3: what happens to the plan if that supplier runs 3 days late"_$char(10)
         _"HOLD 7af6f84a: stop using a lot, RELEASE 7af6f84a: use it again"_$char(10)
         _"HELP: this text"_$char(10)
@@ -79,12 +81,14 @@ ClassMethod Handle(pChat As %String, pText As %String, Output pList As %DynamicA
     set command = ..Command(pText, .number, .days, .tag, .argument)
     if command = "HELP" return ..Help()
     if command = "CHANGES" return ..Changes()
+    if command = "ORDERS" return ..Orders()
+    if command = "ORDER" return ..Order(argument)
     if command = "WHATIF" return ..WhatIf(argument)
     if command = "HOLD" return ..Hold(argument)
     if command = "RELEASE" return ..Release(argument)
     if command = "BRIEF" return ..Briefing(.pList, .pTag)
     if command = "ACTIONS" return ..Actions(.pList, .pTag)
-    if command = "" return "Not understood. Reply BRIEF, ACTIONS, CHANGES, APPROVE 1, SNOOZE 1, DISMISS 1, WHATIF, HOLD or HELP."
+    if command = "" return "Not understood. Reply BRIEF, ACTIONS, CHANGES, ORDERS, ORDER, APPROVE 1, SNOOZE 1, DISMISS 1, WHATIF, HOLD or HELP."
     return ..Decide(pChat, command, number, days, tag)
 }
 
@@ -94,6 +98,45 @@ ClassMethod Changes() As %String
     set report = ##class(MondayRush.Changes).Report()
     if 'report.hasSnapshot return "No review has been saved yet. Press Mark as reviewed on the Monday page, then ask again."
     return report.summary
+}
+
+/// the store order desk in three or four lines
+ClassMethod Orders() As %String
+{
+    set summary = ##class(MondayRush.StoreOrders).Current().summary
+    set verdicts = summary.verdicts
+    set text = "Store orders on "_..Day(summary.asOf)_": "_$fnumber(summary.orders, ",")_" open, "_..Dollars(summary.revenue)_"."_$char(10)
+        _"Ships now "_$fnumber(verdicts.%Get("SHIPS_NOW").orders, ",")_", ships later "_$fnumber(verdicts.%Get("SHIPS_WHEN").orders, ",")_", blocked "_$fnumber(verdicts.%Get("BLOCKED").orders, ",")_"."_$char(10)
+        _$fnumber(summary.alreadyLate.orders, ",")_" already late, "_$fnumber(summary.missPromise.orders, ",")_" will miss their promise."
+    set top = summary.topBlockedParts.%Get(0)
+    if top '= "" {
+        set text = text_$char(10)_"Holding most back: "_top.name_" ("_$fnumber(top.orders, ",")_" orders, "_..Dollars(top.revenue)_")."
+    }
+    return text_$char(10)_"ORDER <id> explains one."
+}
+
+/// "ORDER 6b5b39c2": the verdict of one order, its ship date and the reason
+ClassMethod Order(pArgument As %String) As %String
+{
+    set example = "Send ORDERS for the counts, or ORDER and the first 6 or more characters of an order id."
+    if pArgument = "" return example
+    set row = ##class(MondayRush.StoreOrders).Find(##class(MondayRush.StoreOrders).Current(), pArgument, .matches)
+    if row = "" {
+        if matches > 1 return "More than one open order starts with that. Send more characters of the id."
+        return "I do not know an open order '"_$zconvert(pArgument, "L")_"'. It may be shipped already. "_example
+    }
+    set verdict = row.verdict
+    set head = "Order "_$extract(row.orderId, 1, 8)_", "_$select(row.customer '= "": row.customer, 1: row.customerId)_": "
+        _$case(verdict, "SHIPS_NOW": "ships now", "SHIPS_WHEN": "ships "_..Day(row.shipDate), : "blocked")_"."
+    set text = head_$char(10)_"Promised "_..Day(row.promiseDate)_$select(row.alreadyLate: " (already late)", row.missesPromise: " (it will miss that)", 1: "")_"."
+    if verdict = "SHIPS_WHEN" {
+        set text = text_$char(10)_"Waiting for "_$select(row.supplier '= "": "a delivery from "_row.supplier, 1: "a delivery")_"."
+    } elseif verdict = "BLOCKED" {
+        set text = text_$char(10)_row.limitingPartName_" is short by "_$fnumber(row.shortfall, ",")_" units, even with every open delivery."
+    } else {
+        set text = text_$char(10)_"Every part is in usable stock today."
+    }
+    return text
 }
 
 /// "WHATIF Ribbon 3": the supplier is everything before the last word, the days that word

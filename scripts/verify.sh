@@ -1546,8 +1546,8 @@ try:
     # the examples in the file are real answers: the first supplier's sentence must have the app's shape
     report = call("/monday-rush/selfcheck.json")
     self_checks = report["checks"]
-    add_api_check("selfcheck.json: 16 checks, all pass, in time", "%d checks, %s s" % (len(self_checks), report["seconds"]),
-                  len(self_checks) == 16 and report["status"] == "pass" and report["failed"] == 0 and report["seconds"] < 5
+    add_api_check("selfcheck.json: 17 checks, all pass, in time", "%d checks, %s s" % (len(self_checks), report["seconds"]),
+                  len(self_checks) == 17 and report["status"] == "pass" and report["failed"] == 0 and report["seconds"] < 5
                   and all(c["detail"] for c in self_checks))
     code, selfpage = fetch("/monday-rush/selfcheck")
     add_api_check("selfcheck page is served and reads selfcheck.json", "HTTP %d" % code, code == 200 and b"selfcheck.js" in selfpage)
@@ -1572,6 +1572,120 @@ except Exception as problem:
 
 print("%-70s %-44s %s" % ("Check", "Detail", "Result"))
 for check in api_checks:
+    print("%-70s %-44s %s" % check)
+
+# store orders: which open orders can still ship. The open lines are worked out again here from the csv files
+order_checks = []
+
+
+def add_order_check(name, detail, ok):
+    order_checks.append((name, detail, verdict(ok)))
+
+
+try:
+    def whole_desk():
+        """every row, a page of 500 at a time"""
+        first_page = call("/monday-rush/orders?limit=500")
+        for offset in range(500, first_page["matching"], 500):
+            first_page["rows"] += call("/monday-rush/orders?limit=500&offset=%d" % offset)["rows"]
+        return first_page
+
+    desk = whole_desk()
+    summary = desk["summary"]
+    edge = 1 if summary["boundary"] == "tooSoon" else 0
+    cutoff = (date.fromisoformat(day) + timedelta(days=int(days) + edge)).isoformat() + " 00:00:00"
+    next_day = (date.fromisoformat(day) + timedelta(days=1)).isoformat() + " 00:00:00"
+    order_by_id = {r["ID"]: r for r in read_csv("salesOrders")}
+    shipped = {}
+    for line in sales_shipment_lines:
+        shipment = sales_shipments[line["ShipmentId"]]
+        if shipment["ShipDate"] and shipment["ShipDate"] < next_day:
+            shipped[line["OrderLineId"]] = shipped.get(line["OrderLineId"], 0) + int(Decimal(line["Quantity"]))
+    open_lines = {}
+    for line in read_csv("salesOrderLines"):
+        left = int(Decimal(line["Quantity"])) - shipped.get(line["ID"], 0)
+        placed = order_by_id[line["OrderId"]]["PlacedDate"]
+        if left > 0 and placed < next_day:
+            open_lines.setdefault(line["OrderId"], []).append((line["ProductId"], left, Decimal(line["Value"]) * left / Decimal(line["Quantity"])))
+    want_baskets = sum(q for lines in open_lines.values() for _, q, _ in lines)
+    verdicts = summary["verdicts"]
+    total = sum(v["orders"] for v in verdicts.values())
+    add_order_check("open orders: count and baskets, from the csv files", "%d orders, %d baskets" % (len(open_lines), want_baskets),
+                    summary["orders"] == len(open_lines) == total == desk["matching"] and summary["baskets"] == want_baskets
+                    and sum(v["baskets"] for v in verdicts.values()) == want_baskets)
+    add_order_check("revenue per verdict adds up to the open revenue", "$%s" % summary["revenue"],
+                    abs(sum(Decimal(str(v["revenue"])) for v in verdicts.values()) - Decimal(str(summary["revenue"]))) < Decimal("0.05")
+                    and abs(Decimal(str(summary["revenue"])) - sum(v for lines in open_lines.values() for _, _, v in lines)) < Decimal("0.5"))
+    rows = desk["rows"]
+    ids = [r["orderId"] for r in rows]
+    add_order_check("every row is one open order, once, with one verdict", "%d rows" % len(rows),
+                    len(rows) == len(open_lines) and len(set(ids)) == len(ids) and set(ids) == set(open_lines)
+                    and all(r["verdict"] in ("SHIPS_NOW", "SHIPS_WHEN", "BLOCKED") for r in rows))
+    add_order_check("ship dates are never before the plan day", day,
+                    all(r["shipDate"] is None or r["shipDate"] >= day for r in rows) and all((r["shipDate"] is None) == (r["verdict"] == "BLOCKED") for r in rows))
+    add_order_check("SHIPS NOW never has a shortfall, BLOCKED always names a part", "%d now, %d blocked" % (verdicts["SHIPS_NOW"]["orders"], verdicts["BLOCKED"]["orders"]),
+                    all(r["shortfall"] is None and r["limitingPart"] is None for r in rows if r["verdict"] == "SHIPS_NOW")
+                    and all(r["limitingPart"] and r["shortfall"] and r["shortfall"] > 0 for r in rows if r["verdict"] == "BLOCKED")
+                    and all(r["supplier"] for r in rows if r["verdict"] == "SHIPS_WHEN"))
+    order = sorted(rows, key=lambda r: (r["promiseDate"], r["placedDate"], r["orderId"]))
+    add_order_check("rows are in serving order: promise date, order date, id", "%s first" % rows[0]["promiseDate"], [r["orderId"] for r in order] == ids)
+    csv_order = sorted(open_lines, key=lambda i: (order_by_id[i]["CommittedShipDate"][:10], order_by_id[i]["PlacedDate"][:10], i))
+    add_order_check("the csv files give the same serving order", csv_order[0][:8], csv_order == ids)
+
+    # one order by hand: the first one served meets all the stock, so it ships now when each part's usable stock covers it
+    first = rows[0]
+    usable = {}
+    for lot in lot_by_id.values():
+        if Decimal(lot["Quantity"]) > 0 and lot["ExpirationDate"] >= cutoff:
+            usable[lot["ProductId"]] = usable.get(lot["ProductId"], 0) + int(Decimal(lot["Quantity"]))
+    need = {}
+    for product, left, _ in open_lines[csv_order[0]]:
+        for part_id, each in bom[product].items():
+            need[part_id] = need.get(part_id, 0) + left * each
+    covered = all(usable.get(part_id, 0) >= amount for part_id, amount in need.items())
+    one = call("/monday-rush/orders/" + csv_order[0])
+    add_order_check("one order by hand: first in line, %s" % csv_order[0][:8], "%s, %d parts need %s" % (one["verdict"], len(need), "stock"),
+                    one["orderId"] == csv_order[0] and first["orderId"] == csv_order[0] and (one["verdict"] == "SHIPS_NOW") == covered
+                    and one["promiseDate"] == order_by_id[csv_order[0]]["CommittedShipDate"][:10] and one["customerId"] == order_by_id[csv_order[0]]["CustomerId"]
+                    and one["quantity"] == sum(q for _, q, _ in open_lines[csv_order[0]]) and 1 <= len(one["evidence"]) <= 5)
+    code, _ = fetch("/monday-rush/orders/no-such-order")
+    add_order_check("an unknown order id is a clean 404", "HTTP %d" % code, code == 404)
+
+    # the baskets that ship now are a part of what the plan can pack
+    plan_report = call("/monday-rush/readiness")
+    buildable = {b["productId"]: b["buildable"] for b in plan_report["baskets"]}
+    by_product = summary["shipsNowByProduct"]
+    add_order_check("reconciliation: ships now is within the packable baskets", "%d of %d" % (verdicts["SHIPS_NOW"]["baskets"], plan_report["totals"]["buildableBaskets"]),
+                    verdicts["SHIPS_NOW"]["baskets"] <= plan_report["totals"]["buildableBaskets"]
+                    and all(units <= buildable.get(product, 0) for product, units in by_product.items()) and sum(by_product.values()) == verdicts["SHIPS_NOW"]["baskets"])
+
+    # a hold changes the desk, and releasing it gives back the exact summary
+    before_verdicts = call("/monday-rush/orders?view=verdicts")["verdicts"]
+    held_ids = [l["id"] for l in lot_by_id.values() if l["ProductId"] == "PART008" and Decimal(l["Quantity"]) > 0 and l["ExpirationDate"] >= day + " 00:00:00"]
+    last_hold = {}
+    try:
+        for lot_id in held_ids:
+            _, last_hold = hold_call("POST", "holds", {"lotId": lot_id, "reason": "verify orders"})
+        held_desk = call("/monday-rush/orders?limit=1")["summary"]
+        after_verdicts = call("/monday-rush/orders?view=verdicts")["verdicts"]
+        moved = [i for i in after_verdicts if before_verdicts.get(i) != after_verdicts[i]]
+        add_order_check("a hold changes the orders, and the answer says so", "%d orders moved" % len(moved),
+                        len(moved) > 0 and held_desk != summary and "ordersChanged" in last_hold.get("impact", {}))
+    finally:
+        hold_call("DELETE", "holds")
+    again = whole_desk()
+    add_order_check("releasing the holds restores the exact summary and rows", "%d orders" % again["summary"]["orders"],
+                    again["summary"] == summary and [(r["orderId"], r["verdict"], r["shipDate"]) for r in again["rows"]] == [(r["orderId"], r["verdict"], r["shipDate"]) for r in rows])
+    page = call("/monday-rush/orders?verdict=SHIPS_NOW&limit=5&sort=-revenue")
+    add_order_check("filter, sort and paging work", "%d of %d" % (len(page["rows"]), page["matching"]),
+                    len(page["rows"]) == 5 and page["matching"] == verdicts["SHIPS_NOW"]["orders"]
+                    and all(r["verdict"] == "SHIPS_NOW" for r in page["rows"]) and [r["revenue"] for r in page["rows"]] == sorted([r["revenue"] for r in page["rows"]], reverse=True))
+except Exception as problem:
+    add_order_check("store order desk", str(problem)[:60], False)
+
+print("\n== Store orders: open orders from the csv files vs the order desk")
+print("%-70s %-44s %s" % ("Check", "Detail", "Result"))
+for check in order_checks:
     print("%-70s %-44s %s" % check)
 
 # WhatsApp, through the stand-in: Sam types, the webhook answers, the issue changes
@@ -1681,6 +1795,25 @@ try:
     alerts = len([m for m in to_sam() if m["text"].startswith("Monday Rush alert")])
     add_wa_check("new severity 1 actions are alerted once", "%d messages, then %s" % (alerts, again),
                  alerts >= 1 and alerts == rounds - 1 and again == 0)
+
+    # the order desk by chat: counts that match the page, one order explained, an unknown id answered kindly
+    desk_now = call("/monday-rush/orders?limit=1")
+    first_order = desk_now["summary"]
+    base = len(to_sam())
+    send_as_sam("ORDERS")
+    counts = wait_to_sam(base + 1)[-1]["text"]
+    want = "Ships now %d, ships later %d, blocked %d." % (first_order["verdicts"]["SHIPS_NOW"]["orders"], first_order["verdicts"]["SHIPS_WHEN"]["orders"], first_order["verdicts"]["BLOCKED"]["orders"])
+    add_wa_check("ORDERS gives the counts of the page, in a few lines", "%d characters" % len(counts),
+                 want in counts and len(counts) < 1000 and len(counts.splitlines()) <= 5)
+    pick = call("/monday-rush/orders?verdict=SHIPS_WHEN&limit=1")["rows"][0]
+    send_as_sam("ORDER " + pick["orderId"][:8])
+    one_order = wait_to_sam(base + 2)[-1]["text"]
+    add_wa_check("ORDER <id> says the verdict and the ship date", pick["orderId"][:8],
+                 pick["orderId"][:8] in one_order and len(one_order) < 1000 and len(one_order.splitlines()) <= 3 and pick["supplier"] in one_order)
+    send_as_sam("ORDER zzzzzz")
+    unknown = wait_to_sam(base + 3)[-1]["text"]
+    add_wa_check("ORDER with an unknown id is answered in one line", "%d characters" % len(unknown),
+                 len(unknown.splitlines()) == 1 and "zzzzzz" in unknown and len(unknown) < 1000)
 except Exception as problem:
     add_wa_check("WhatsApp loop", str(problem), False)
 finally:
@@ -1696,8 +1829,8 @@ for check in wa_checks:
 if failures:
     print("\nVERIFY FAILED: %d check(s)" % failures)
     sys.exit(1)
-print("\nVERIFY PASSED: %d tables, health, %d cubes, %d parts, %d dashboard checks, %d readiness checks, %d analytics checks, %d Power BI view checks, %d API and self-check checks, %d WhatsApp checks"
-      % (len(expected), len(cubes), len(parts), len(checks), len(plan_checks), len(bi_checks), len(view_checks), len(api_checks), len(wa_checks)))
+print("\nVERIFY PASSED: %d tables, health, %d cubes, %d parts, %d dashboard checks, %d readiness checks, %d analytics checks, %d Power BI view checks, %d API and self-check checks, %d store order checks, %d WhatsApp checks"
+      % (len(expected), len(cubes), len(parts), len(checks), len(plan_checks), len(bi_checks), len(view_checks), len(api_checks), len(order_checks), len(wa_checks)))
 PY
 
 exit "$status"

@@ -19,10 +19,12 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 | `POST /weather/poll` | poll now |
 | `POST /weather/mode` | `{"mode":"replay"}` or `{"mode":"live"}`; `{"source":"recorded"}` or `{"source":"synthetic"}` picks what replay plays (the answer has `replaySource` and, for the recorded one, the credit line `attribution`) |
 | `POST /weather/storm` | `{}` or `{"locationId":"..."}`; end with `{"reset":true}` |
-| `GET /slack` | every supplier's delivery slack, cached; `?supplier=SUP-0004&days=2` for one what-if (0 to 14 days; an id, a name or part of a name) |
+| `GET /slack` | every supplier's delivery slack, cached; `?supplier=SUP-0004&days=2` for one what-if (0 to 14 days; an id, a name or part of a name), with `ordersChanged` and `ordersShipLater` |
 | `POST /reviewed`, `GET /changes` | `{}` keeps the plan as it is now as a snapshot (the last ten are kept); `GET /changes` compares the plan with the last one: packable baskets, revenue at risk, new and gone actions, decisions, holds, humidity |
-| `GET /holds`, `POST /holds` | lots on quality hold with the plan impact; `{"lotId":"...","reason":"..."}` holds one (idempotent, 404 for an unknown lot, a unique prefix of 6 or more characters works) |
+| `GET /holds`, `POST /holds` | lots on quality hold with the plan impact (`impact.ordersChanged` lists the store orders whose verdict changes); `{"lotId":"...","reason":"..."}` holds one (idempotent, 404 for an unknown lot, a unique prefix of 6 or more characters works) |
 | `DELETE /holds/{lotId}`, `DELETE /holds` | release one lot (404 when it is not held) or all |
+| `GET /orders` | the store order desk: a `summary` (counts, baskets and revenue per verdict, already late, the parts that hold orders up) and one page of `rows`, one per open order, each with `verdict` (`SHIPS_NOW`, `SHIPS_WHEN` or `BLOCKED`), `shipDate`, `limitingPart`, `shortfall`, `supplier` and `alreadyLate`. Filters `verdict`, `product`, `alreadyLate`, `missesPromise`, `q`, `ids`; `sort` (a leading minus reverses), `limit` (1 to 500, 50 if left out) and `offset`. `?view=verdicts` answers only a map of order id to verdict |
+| `GET /orders/{orderId}` | one order with its evidence lines (at most five) and the facts they quote; a unique prefix of 6 or more characters works, 400 when it is not unique, 404 when no open order has that id |
 | `GET /lots/expiring?limit=8` | the unexpired lots that expire first, with `held` |
 | `GET /whatsapp/status` | channel mode, masked number, last 5 messages, webhook counts |
 | `POST /whatsapp/settings` | `mode`, `samNumber`, `briefingTime`, `template` ([WHATSAPP.md](WHATSAPP.md)) |

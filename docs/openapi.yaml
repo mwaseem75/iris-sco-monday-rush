@@ -19,6 +19,7 @@ tags:
 - name: Review
 - name: Suppliers
 - name: Plan
+- name: Orders
 - name: Slack
 - name: Weather
 - name: WhatsApp
@@ -172,7 +173,7 @@ paths:
               example: <!doctype html><html lang="en">...</html>
   /selfcheck.json:
     get:
-      summary: Sixteen quick checks of the running app
+      summary: Seventeen quick checks of the running app
       operationId: selfCheck
       tags:
       - Operations
@@ -189,7 +190,7 @@ paths:
                 $ref: '#/components/schemas/SelfCheck'
               example:
                 status: pass
-                passed: 16
+                passed: 17
                 failed: 0
                 seconds: 0.27
                 limitSeconds: 5
@@ -258,6 +259,10 @@ paths:
                   result: pass
                   detail: 0 snapshots kept; a test entry was written, read and removed
                   seconds: 0
+                - name: Store order desk answers
+                  result: pass
+                  detail: 504 open orders, 185 ship now, 319 ship when a delivery arrives, 0 blocked
+                  seconds: 0.16
         '500':
           description: The request failed. The detail is in the application error log of namespace SC.
           content:
@@ -1883,6 +1888,8 @@ paths:
                       builtBefore: 166
                       limitingPart: PART008
                       limitingPartName: Dark Chocolate Santas
+                    ordersChanged: []
+                    ordersShipLater: 0
         '400':
           description: days is not a whole number from 0 to 14, or only one of supplier and days was given
           content:
@@ -2105,6 +2112,13 @@ paths:
                     builtBefore: 126
                     limitingPart: PART008
                     limitingPartName: Dark Chocolate Santas
+                  ordersChanged:
+                  - orderId: acae8c74-591d-42b8-9944-dbdf97470e04
+                    from: SHIPS_NOW
+                    to: SHIPS_WHEN
+                  - orderId: 72578952-4f23-415e-bcbc-4cef7f837de8
+                    from: SHIPS_NOW
+                    to: SHIPS_WHEN
         '400':
           description: No JSON body, or no lotId (or one over 100 characters)
           content:
@@ -2165,6 +2179,7 @@ paths:
                   revenueAtRiskAfter: 0
                   revenueNewlyAtRisk: 0
                   firstFailingBasket: ''
+                  ordersChanged: []
         '500':
           description: The request failed. The detail is in the application error log of namespace SC.
           content:
@@ -2275,6 +2290,339 @@ paths:
                   part: PART010
                   partName: Roasted Cinnamon Almonds (8 oz)
                   held: false
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /orders:
+    get:
+      summary: Which open store orders can still ship, and why
+      operationId: storeOrders
+      tags:
+      - Orders
+      security:
+      - basicAuth: []
+      description: 'One row per open store order (not fully shipped, placed on or before the plan day), with a
+        verdict: SHIPS_NOW, SHIPS_WHEN or BLOCKED, and an alreadyLate flag. The orders are served in the
+        order of promise date, order date and order id, from the stock the plan can use and the deliveries it
+        expects. The summary covers all open orders, whatever the filters. The rule and its limits are in
+        docs/PLANNING.md, under Store orders.'
+      parameters:
+      - name: verdict
+        in: query
+        schema:
+          type: string
+          enum:
+          - SHIPS_NOW
+          - SHIPS_WHEN
+          - BLOCKED
+        description: Only orders with this verdict
+        example: SHIPS_WHEN
+      - name: product
+        in: query
+        schema:
+          type: string
+        description: Only orders with a line for this basket, by id (PROD003) or by name or part of the name
+        example: Chocolate
+      - name: alreadyLate
+        in: query
+        schema:
+          type: boolean
+        description: true for orders whose promised ship date has passed, false for the others
+        example: true
+      - name: q
+        in: query
+        schema:
+          type: string
+        description: Search by order id (any part) or by basket name
+        example: 6b5b39c2
+      - name: ids
+        in: query
+        schema:
+          type: string
+        description: Only these order ids, separated by commas (up to 1,000)
+      - name: missesPromise
+        in: query
+        schema:
+          type: boolean
+        description: true for orders that will ship after their promised date, today or later
+        example: true
+      - name: sort
+        in: query
+        schema:
+          type: string
+          enum:
+          - promiseDate
+          - shipDate
+          - revenue
+          - quantity
+          - verdict
+          - orderId
+          - customer
+          - -promiseDate
+          - -shipDate
+          - -revenue
+          - -quantity
+          - -verdict
+          - -orderId
+          - -customer
+        description: Sort field, a leading minus reverses it. promiseDate if left out.
+        example: -revenue
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+        description: Rows per page, 50 if left out
+        example: 2
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+        description: Rows to skip, 0 if left out
+        example: 0
+      - name: view
+        in: query
+        schema:
+          type: string
+          enum:
+          - verdicts
+        description: verdicts answers only the asOf day and a map of order id to verdict, which is what the page uses to find
+          the orders that changed
+      responses:
+        '200':
+          description: The summary and one page of rows (or the verdict map with view=verdicts)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/StoreOrders'
+                - $ref: '#/components/schemas/OrderVerdicts'
+              examples:
+                list:
+                  summary: ?verdict=SHIPS_WHEN&limit=2&sort=-revenue
+                  value:
+                    summary:
+                      asOf: '2026-12-11'
+                      mode: riskAdjusted
+                      boundary: usable
+                      minDays: 21
+                      orders: 504
+                      baskets: 916
+                      revenue: 46320.84
+                      verdicts:
+                        SHIPS_NOW:
+                          orders: 185
+                          baskets: 243
+                          revenue: 11902.57
+                        SHIPS_WHEN:
+                          orders: 319
+                          baskets: 673
+                          revenue: 34418.27
+                        BLOCKED:
+                          orders: 0
+                          baskets: 0
+                          revenue: 0
+                      alreadyLate:
+                        orders: 82
+                        revenue: 4909.04
+                        stillShip:
+                          orders: 82
+                          revenue: 4909.04
+                      missPromise:
+                        orders: 85
+                        revenue: 5104
+                      topBlockedParts: []
+                      shipsNowByProduct:
+                        PROD001: 38
+                        PROD002: 14
+                        PROD003: 39
+                        PROD004: 8
+                        PROD005: 44
+                        PROD006: 44
+                        PROD007: 17
+                        PROD008: 39
+                    matching: 319
+                    limit: 2
+                    offset: 0
+                    rows:
+                    - orderId: 59b1ba45-e1ce-4ffe-af90-f65e4e625586
+                      customerId: CUST009
+                      customer: Hilltop General Store
+                      product: 3 baskets (Winter Wonderland Grand Basket and more)
+                      products:
+                      - product: PROD007
+                        name: Winter Wonderland Grand Basket
+                        quantity: 1
+                      - product: PROD003
+                        name: Chocolate Deluxe Basket
+                        quantity: 1
+                      - product: PROD005
+                        name: Nutcracker Nut Sampler
+                        quantity: 1
+                      quantity: 3
+                      revenue: 199.97
+                      placedDate: '2026-12-09'
+                      promiseDate: '2027-01-23'
+                      deliveryDate: '2027-01-25'
+                      verdict: SHIPS_WHEN
+                      alreadyLate: false
+                      shipDate: '2026-12-12'
+                      daysAfterPromise: 0
+                      missesPromise: false
+                      limitingPart: null
+                      limitingPartName: null
+                      shortfall: null
+                      supplierId: SUP-0003
+                      supplier: Cocoa Ridge Chocolatiers
+                      purchaseOrder: 2f68421d-1b40-48d9-ad24-8b4606521a6e
+                    - orderId: 055e7221-e877-4844-9df6-867fa5f351be
+                      customerId: CUST005
+                      customer: Riverbend Pharmacy
+                      product: 3 baskets (Winter Wonderland Grand Basket and more)
+                      products:
+                      - product: PROD007
+                        name: Winter Wonderland Grand Basket
+                        quantity: 1
+                      - product: PROD005
+                        name: Nutcracker Nut Sampler
+                        quantity: 1
+                      - product: PROD003
+                        name: Chocolate Deluxe Basket
+                        quantity: 1
+                      quantity: 3
+                      revenue: 199.97
+                      placedDate: '2026-12-09'
+                      promiseDate: '2027-01-19'
+                      deliveryDate: '2027-01-27'
+                      verdict: SHIPS_WHEN
+                      alreadyLate: false
+                      shipDate: '2026-12-12'
+                      daysAfterPromise: 0
+                      missesPromise: false
+                      limitingPart: null
+                      limitingPartName: null
+                      shortfall: null
+                      supplierId: SUP-0003
+                      supplier: Cocoa Ridge Chocolatiers
+                      purchaseOrder: 2f68421d-1b40-48d9-ad24-8b4606521a6e
+                verdicts:
+                  summary: ?view=verdicts (two entries of 504 shown)
+                  value:
+                    asOf: '2026-12-11'
+                    verdicts:
+                      6b5b39c2-515d-4611-a47b-e6fb13c4052d: SHIPS_NOW
+                      ad061191-222e-43c2-9e75-a5d703dac452: SHIPS_NOW
+        '400':
+          description: A parameter is not valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: verdict must be SHIPS_NOW, SHIPS_WHEN or BLOCKED
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /orders/{orderId}:
+    get:
+      summary: One store order with its full evidence
+      operationId: storeOrder
+      tags:
+      - Orders
+      security:
+      - basicAuth: []
+      description: The row of /orders for one order, with the evidence lines behind the verdict (at most five) and
+        the figures they quote.
+      parameters:
+      - name: orderId
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The order id, or its first 6 or more characters when that is unique
+        example: 59b1ba45
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StoreOrderDetail'
+              example:
+                orderId: 59b1ba45-e1ce-4ffe-af90-f65e4e625586
+                customerId: CUST009
+                customer: Hilltop General Store
+                product: 3 baskets (Winter Wonderland Grand Basket and more)
+                products:
+                - product: PROD007
+                  name: Winter Wonderland Grand Basket
+                  quantity: 1
+                - product: PROD003
+                  name: Chocolate Deluxe Basket
+                  quantity: 1
+                - product: PROD005
+                  name: Nutcracker Nut Sampler
+                  quantity: 1
+                quantity: 3
+                revenue: 199.97
+                placedDate: '2026-12-09'
+                promiseDate: '2027-01-23'
+                deliveryDate: '2027-01-25'
+                verdict: SHIPS_WHEN
+                alreadyLate: false
+                shipDate: '2026-12-12'
+                daysAfterPromise: 0
+                missesPromise: false
+                limitingPart: null
+                limitingPartName: null
+                shortfall: null
+                supplierId: SUP-0003
+                supplier: Cocoa Ridge Chocolatiers
+                purchaseOrder: 2f68421d-1b40-48d9-ad24-8b4606521a6e
+                evidence:
+                - 'Order 59b1ba45 for Hilltop General Store (CUST009): 3 baskets, $199.97, placed 2026-12-09, promised
+                  to ship 2027-01-23.'
+                - Not everything is in usable stock today. It ships 2026-12-12 (1 day from now), when the last delivery
+                  it needs arrives.
+                - That delivery is 2 units of Candy Canes (12 ct) (PART001) from Cocoa Ridge Chocolatiers, purchase order
+                  2f68421d.
+                - It ships 42 days before its promise of 2027-01-23.
+                - 'Rule: orders are served by promise date, then order date, then order id. Held lots and lots with under
+                  21 days left on the ship day are not used.'
+                facts:
+                  baskets: 3
+                  revenue: 199.97
+                  daysToPromise: 43
+                  shipsAfterDays: 1
+        '400':
+          description: The start of an id matches more than one order
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: More than one open order starts with '6b5b39'. Use more characters of the id.
+        '404':
+          description: No store order has this id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: There is no open store order 'no-such-order'. It may be shipped already, or the id is not from
+                  the list at GET /monday-rush/orders.
         '500':
           description: The request failed. The detail is in the application error log of namespace SC.
           content:
@@ -3328,6 +3676,197 @@ components:
       - status
       - checks
       additionalProperties: true
+    OrderRow:
+      type: object
+      properties:
+        orderId:
+          type: string
+        customerId:
+          type: string
+        customer:
+          type: string
+        product:
+          type: string
+          description: The basket name, or a count of baskets when the order has several
+        products:
+          type: array
+          items:
+            type: object
+            properties:
+              product:
+                type: string
+              name:
+                type: string
+              quantity:
+                type: integer
+        quantity:
+          type: integer
+          description: Baskets still to ship
+        revenue:
+          type: number
+          description: Value of those baskets
+        placedDate:
+          type: string
+          format: date
+        promiseDate:
+          type: string
+          format: date
+          description: The committed ship date
+        deliveryDate:
+          type: string
+          format: date
+        verdict:
+          type: string
+          enum:
+          - SHIPS_NOW
+          - SHIPS_WHEN
+          - BLOCKED
+        alreadyLate:
+          type: boolean
+          description: The promised ship date is before the plan day
+        shipDate:
+          type: string
+          format: date
+          nullable: true
+          description: When everything it needs is in usable stock. null when BLOCKED.
+        daysAfterPromise:
+          type: integer
+          description: Days the ship date falls after the promise, 0 when it is in time
+        missesPromise:
+          type: boolean
+        limitingPart:
+          type: string
+          nullable: true
+          description: BLOCKED only, the part with the largest shortfall
+        limitingPartName:
+          type: string
+          nullable: true
+        shortfall:
+          type: number
+          nullable: true
+          description: BLOCKED only, units of the limiting part still missing after stock and every expected delivery
+        supplierId:
+          type: string
+          nullable: true
+          description: SHIPS_WHEN only, the supplier of the delivery that fixes the order
+        supplier:
+          type: string
+          nullable: true
+        purchaseOrder:
+          type: string
+          nullable: true
+      additionalProperties: true
+    StoreOrderDetail:
+      allOf:
+      - $ref: '#/components/schemas/OrderRow'
+      - type: object
+        properties:
+          evidence:
+            type: array
+            maxItems: 5
+            items:
+              type: string
+            description: Plain sentences, the same figures as the row
+          facts:
+            type: object
+            additionalProperties: true
+            description: The numbers the evidence quotes
+    OrderSummary:
+      type: object
+      properties:
+        asOf:
+          type: string
+          format: date
+        mode:
+          type: string
+        boundary:
+          type: string
+        minDays:
+          type: integer
+        orders:
+          type: integer
+          description: Open orders
+        baskets:
+          type: integer
+        revenue:
+          type: number
+        verdicts:
+          type: object
+          description: Orders, baskets and revenue for SHIPS_NOW, SHIPS_WHEN and BLOCKED
+          additionalProperties:
+            type: object
+            properties:
+              orders:
+                type: integer
+              baskets:
+                type: integer
+              revenue:
+                type: number
+        alreadyLate:
+          type: object
+          description: Orders already past their promise, and how many of those can still ship
+          additionalProperties: true
+        missPromise:
+          type: object
+          description: Orders that will ship after their promise, today or later
+          additionalProperties: true
+        topBlockedParts:
+          type: array
+          description: The parts that hold up the most revenue, largest first, at most five
+          items:
+            type: object
+            additionalProperties: true
+        shipsNowByProduct:
+          type: object
+          description: Baskets that ship now, by product id. Never more than the plan can pack.
+          additionalProperties:
+            type: integer
+      additionalProperties: true
+    StoreOrders:
+      type: object
+      properties:
+        summary:
+          $ref: '#/components/schemas/OrderSummary'
+        matching:
+          type: integer
+          description: Rows that match the filters
+        limit:
+          type: integer
+        offset:
+          type: integer
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderRow'
+      additionalProperties: true
+    OrderVerdicts:
+      type: object
+      properties:
+        asOf:
+          type: string
+          format: date
+        verdicts:
+          type: object
+          additionalProperties:
+            type: string
+    OrderChange:
+      type: object
+      properties:
+        orderId:
+          type: string
+        from:
+          type: string
+          enum:
+          - SHIPS_NOW
+          - SHIPS_WHEN
+          - BLOCKED
+        to:
+          type: string
+          enum:
+          - SHIPS_NOW
+          - SHIPS_WHEN
+          - BLOCKED
+      description: A store order whose verdict is not the same after a change as before
     Impact:
       type: object
       properties:
@@ -3373,6 +3912,11 @@ components:
                 type: string
             additionalProperties: true
           - type: string
+        ordersChanged:
+          type: array
+          description: The store orders whose verdict is not the same with the change (up to 1,000)
+          items:
+            $ref: '#/components/schemas/OrderChange'
       additionalProperties: true
       description: What a change does to the plan, compared with the plan as it stands
     SlackSupplier:
@@ -3481,6 +4025,14 @@ components:
         firstFailingBasket:
           type: object
           additionalProperties: true
+        ordersChanged:
+          type: array
+          description: The store orders whose verdict is not the same with this delay
+          items:
+            $ref: '#/components/schemas/OrderChange'
+        ordersShipLater:
+          type: integer
+          description: Store orders that keep their verdict but ship on a later day with this delay
       additionalProperties: true
       description: One supplier shifted by a number of days
     Hold:

@@ -136,3 +136,67 @@ checks that for every action type.
 **What changed.** "Mark as reviewed" keeps the last ten snapshots in `^MondayRush("snapshot")`: time,
 `asOf`, packable baskets, revenue at risk, action ids with severity and decision, held lots and open
 humidity alerts. `GET /changes` compares the plan now with the last snapshot. Nothing in SCO is written.
+
+## Store orders
+
+Sam's second Monday question: of the store orders waiting, which can still ship, which are stuck, and
+why? The order desk answers it per order with one fixed rule. This section was written before the code.
+
+**What the data says.** A sales order has lines of one basket each (`PROD001` to `PROD008`, quantity 1
+in the contest data). A basket is made of parts through the bill of materials, the same one the plan
+uses. Each order carries a placed date, a committed ship date and a committed delivery date. What is
+already shipped is in the shipment lines (`quantityShipped` per order line, with the ship date of the
+shipment). Orders with status `Closed` or `FullShip` have every line shipped; `PartialShip` orders have
+some lines shipped.
+
+**In scope.** An order line is open when its quantity minus what the shipments dated up to the end of
+`asOf` carried is above zero. An order is on the desk when at least one of its lines is open. Shipped and
+delivered lines are not listed and do not count. This does not use the order status, so changing `asOf`
+shows the desk as it stood on that day. On 11 December 2026 it is 504 orders and 916 baskets.
+
+**Promise date.** The committed ship date. It is the date Sam can still keep or miss. The committed
+delivery date is shown too, but the verdict is about shipping. An order is **already late** when its
+promise date is before `asOf`.
+
+**Order of allocation.** Orders are served by promise date (earliest first), then by the date they were
+placed, then by order id; lines inside an order by line number. Each line takes its parts from stock in
+this order:
+
+1. Lots on quality hold are not stock at all (the same rule as everywhere else).
+2. A lot is usable for a ship day when it is not expired on `asOf` and has at least `minDays` days left
+   on the ship day. The `boundary` setting decides a lot that is exactly `minDays` out, as in the plan.
+3. Inside a part, the lot that expires first goes first (FEFO), then incoming deliveries by arrival.
+
+**Verdicts.** Every order gets exactly one:
+
+| Verdict | Meaning |
+|---|---|
+| `SHIPS_NOW` | every open line is covered by usable lots today (`asOf`) |
+| `SHIPS_WHEN` | not all today, but covered once open deliveries arrive. Gives the ship date (when the last needed delivery arrives) and the supplier of that delivery |
+| `BLOCKED` | not covered even when every open delivery has arrived. Names the limiting part, the fewest baskets it covers, and the shortfall in units |
+
+`alreadyLate` is a flag next to the verdict. An order **misses its promise** when it is blocked, or ships
+after its promise date, or is already late.
+
+**Incoming deliveries** use the arrival the plan already uses: the shipment ETA or the requested date,
+past dates moved to `asOf` plus 1, and the supplier's usual delay when the planning mode is
+`riskAdjusted`. The slack what-if moves one supplier's deliveries by `d` more days and re-runs the desk.
+
+**The ship day of a line** is the first day, `asOf` or an arrival day of one of its parts, on which every
+part has enough usable stock plus deliveries that arrived by then. The order ships when its last line
+can: an order is judged on its worst line. An order that is blocked reserves no stock; the lines of an
+order that ships all take their parts, even those that ship later, so a later order cannot take them.
+
+**How it relates to the basket plan.** The two views answer different questions on the same stock. The
+plan serves the demand forecast of the whole season (10,577 baskets in weekly tranches, 7,202 can be
+packed). The desk serves only orders already placed (916 baskets of open lines), and does not hold stock
+back for the forecast. The data has no link from a forecast tranche to an order, so the plan does not
+count the orders and the desk does not subtract the plan. They cannot contradict each other in one way
+that matters: the baskets that ship now cannot be more, product by product and in total, than the
+baskets the plan can pack, and `verify` checks this. The difference is the forecast baskets that have no
+order yet.
+
+**Limits.** A basket is not split: no partial shipping of one basket. One flat allocation order, no
+priorities by customer. One warehouse, so no split between sites. Lots are not reserved against the
+plan. An order with several lines is judged on its worst line. Alternates are not swapped (the plan does
+not either).

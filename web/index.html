@@ -104,6 +104,31 @@
       </table>
     </section>
 
+    <section id="orders" class="panel" aria-label="Store orders">
+      <h2>Store orders <span class="count">which waiting orders can still ship, and why</span></h2>
+      <ul id="orders-strip" class="strip" aria-label="Store orders by verdict"></ul>
+      <p id="orders-note" role="status" aria-live="polite" hidden></p>
+      <form id="orders-controls" class="controls" aria-label="Filter the store orders">
+        <span id="orders-filters" role="group" aria-label="Verdict">
+          <button type="button" data-filter="all" aria-pressed="true">All</button>
+          <button type="button" data-filter="SHIPS_NOW" aria-pressed="false">Ships now</button>
+          <button type="button" data-filter="SHIPS_WHEN" aria-pressed="false">Ships when</button>
+          <button type="button" data-filter="BLOCKED" aria-pressed="false">Blocked</button>
+          <button type="button" data-filter="LATE" aria-pressed="false">Already late</button>
+        </span>
+        <label>Search <input type="search" name="q" placeholder="order id or basket" autocomplete="off"></label>
+      </form>
+      <div class="scroll" id="orders-scroll">
+        <table>
+          <thead><tr>
+            <th>Order</th><th>Store</th><th>Basket</th><th class="num">Promised</th><th>Verdict</th><th class="num">Ships</th><th>Held up by</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="orders-more" class="sub"></p>
+    </section>
+
     <section id="sales" class="panel">
       <h2>Revenue by product</h2>
       <ul id="revenue" class="bars"></ul>

@@ -34,7 +34,7 @@ halt
 
 ## Guided tour for visitors
 
-Send visitors to `/monday-rush/?tour=1`, or tell them to press **Tour** in the header: eight steps, about
+Send visitors to `/monday-rush/?tour=1`, or tell them to press **Tour** in the header: nine steps, about
 three minutes, over the real page. It only looks; it presses nothing and saves nothing.
 
 ## WhatsApp on a shared demo

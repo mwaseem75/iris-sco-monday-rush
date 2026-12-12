@@ -39,7 +39,7 @@ after the API accepted a message, the retry sends it twice.
 | `template` | name of an approved template with one body value; pushed messages then use it |
 
 **Commands:** `BRIEF`, `ACTIONS`, `APPROVE 1`, `DISMISS 2`, `SNOOZE 3` (3 days) or `SNOOZE 3 7`,
-`CHANGES` and `HELP`. A number means a line of the list last sent to that chat, and every list ends with a tag
+`CHANGES`, `ORDERS`, `ORDER 6b5b39c2` and `HELP`. A number means a line of the list last sent to that chat, and every list ends with a tag
 such as `List 7`. Add it to be safe: `APPROVE 2 L7` does nothing if another list has arrived since,
 and the current one is sent instead. Without a tag the number is taken from the current list, and
 the answer names the action.
@@ -52,6 +52,26 @@ with those characters (at least 6) on quality hold and `RELEASE 7af6f84a` lifts 
 lines: what happened to the lot, and what it did to the plan. Holding a held lot or releasing a lot that
 is not held says so and changes nothing. They are in `HELP`, and they change the plan for everyone, just
 as the Hold button on the page does.
+
+**Store orders:** `ORDERS` answers in four lines: how many open orders there are and their revenue, how many
+ship now, ship later or are blocked, how many are already late and how many will miss their promise, and
+(when something is blocked) the part that holds up the most revenue. `ORDER 59b1ba45` takes the first 6 or more
+characters of an order id and answers in three lines: the verdict with the ship date, the promised date, and
+the reason (the delivery it waits for, or the part it is short of). An id that matches nothing, or more than
+one order, gets a one-line answer. Both stay well under 1,000 characters. On the contest data:
+
+```
+Store orders on 11 Dec 2026: 504 open, $46,321.
+Ships now 185, ships later 319, blocked 0.
+82 already late, 85 will miss their promise.
+ORDER <id> explains one.
+
+Order 59b1ba45, Hilltop General Store: ships 12 Dec 2026.
+Promised 23 Jan 2027.
+Waiting for a delivery from Cocoa Ridge Chocolatiers.
+```
+
+The rule behind the verdicts is in [PLANNING.md](PLANNING.md), under "Store orders".
 
 **What changed:** `CHANGES` compares the plan with the one saved by "Mark as reviewed" on the page
 (or `POST /monday-rush/reviewed`) and answers in two or three lines: packable baskets and revenue at risk

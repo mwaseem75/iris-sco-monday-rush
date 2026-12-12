@@ -77,13 +77,14 @@ ClassMethod Steps(pMoved As %Boolean) As %Status
     return sc
 }
 
-/// the readiness report and the action list for the saved settings, into PlanCache
+/// the readiness report, the action list and the store order desk for the saved settings, into PlanCache
 ClassMethod WarmPlan()
 {
     set model = ##class(MondayRush.PlanData).Load(##class(MondayRush.Config).GetAsOf(), ##class(MondayRush.Config).GetMinDays())
     set mode = ##class(MondayRush.Config).GetMode()
     do ##class(MondayRush.Readiness).Report(model, mode)
     do ##class(MondayRush.Actions).Build(model, mode)
+    do ##class(MondayRush.StoreOrders).ForModel(model, mode)
 }
 
 /// the delivery slack of every supplier, and what the holds change. Slower, so it comes after the plan

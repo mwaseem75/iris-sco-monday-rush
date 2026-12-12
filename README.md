@@ -4,9 +4,10 @@
 **TL;DR**
 - An add-on for InterSystems Supply Chain Orchestrator (SCO) CE: a Monday morning decision list for Sam, who packs holiday gift baskets.
 - Suppliers: on-time KPI `MR_SupplierOnTimePct`, lateness KPIs, and a supplier table with a reliability score (Embedded Python, `python/mondayrush/lead_times.py`).
+- Store orders: every open store order gets a verdict, ships now, ships when a delivery arrives, or blocked (with the part it waits for), on the page, at `GET /monday-rush/orders` and by WhatsApp `ORDERS`.
 - Expiring stock: the next lot to pack (`GET /monday-rush/lots/next?item=PART004`), expiry KPIs, and "use first" and write-off actions.
 - Humidity: an adapter reads a weather feed and keeps one SCO issue open per location while it is damp.
-- Dashboard: `http://localhost:52773/monday-rush/`, an IRIS Analytics dashboard and an optional Workbench layout; the REST API is described in `docs/openapi.yaml` with an interactive page at `/monday-rush/api-docs`, and `/monday-rush/selfcheck` runs 16 quick checks.
+- Dashboard: `http://localhost:52773/monday-rush/`, an IRIS Analytics dashboard and an optional Workbench layout; the REST API is described in `docs/openapi.yaml` with an interactive page at `/monday-rush/api-docs`, and `/monday-rush/selfcheck` runs 17 quick checks.
 - WhatsApp: Sam gets the briefing and alerts and decides by reply, implementing the idea [DPI-I-882](https://ideas.intersystems.com/ideas/DPI-I-882) ([try it](#whatsapp-for-sam)).
 - Extras: the `frost-week` dataset, a Power BI project in `bi/powerbi`, an IPM module (`monday-rush`) and an optional Superset report.
 - Run it with Docker: `docker compose up -d --build --wait`, then open `http://localhost:52773/monday-rush/` (sign in `superuser` / `SYS`).
@@ -35,11 +36,12 @@
 2. In "What to do first" read the first action, "Reorder 11,136 Dark Chocolate Santas", with the money at stake and the reason.
 3. Press **Approve** on that action.
 4. Open `http://localhost:52773/api/SC/scdata/v1/issues/MR-REORDER-PART008` to see the SCO issue with the status "workflow action triggered".
-5. Open `http://localhost:52773/monday-rush/api-docs` for the interactive API page, or `http://localhost:52773/monday-rush/selfcheck` for the sixteen checks of the running app.
+5. Open `http://localhost:52773/monday-rush/api-docs` for the interactive API page, or `http://localhost:52773/monday-rush/selfcheck` for the seventeen checks of the running app.
 6. In "Delivery slack" read how many days each supplier can run late before a basket fails (Ribbon & Box Packaging: 2), then move the slider for Harvest Hollow Nut Co. to 2 days: 127 baskets are lost.
 7. In "Lots expiring first" press **Hold** on a lot (try `df50ef52`, 130 Dark Chocolate Santas): the banner says the plan changed by -43 baskets; **Release** puts the numbers back. Or send `HOLD df50ef52` in the WhatsApp stand-in.
-8. Press **Tour** (or open `http://localhost:52773/monday-rush/?tour=1`): eight steps, about three minutes, walk over the question, the top action and its "Why this action?" evidence, the supplier to call, a hold, the delivery slack, the humidity alert, WhatsApp and the API and self-check pages. Arrow keys move, Esc closes, nothing is changed. Then press **Mark as reviewed**, put a lot on hold, and read "What changed since I last looked". **Print Monday sheet** gives one page for the printer.
-9. The Humidity panel plays a real recorded week by default: set the date to 2026-12-08 on the page and the warehouse is at 92 %, with an SCO issue open ([data/weather](data/weather/README.md)).
+8. In "Store orders" read the strip (185 ship now, 319 ship when a delivery arrives, 0 blocked, 82 already late), open any row for "Why this verdict", then put the lot from step 7 on hold again: the panel says "18 orders changed verdict" and links to them. `ORDERS` and `ORDER 59b1ba45` answer the same in the WhatsApp stand-in.
+9. Press **Tour** (or open `http://localhost:52773/monday-rush/?tour=1`): nine steps, about three minutes, walk over the question, the top action and its "Why this action?" evidence, the store orders and which of them can still ship, the supplier to call, a hold, the delivery slack, the humidity alert, WhatsApp and the API and self-check pages. Arrow keys move, Esc closes, nothing is changed. Then press **Mark as reviewed**, put a lot on hold, and read "What changed since I last looked". **Print Monday sheet** gives one page for the printer.
+10. The Humidity panel plays a real recorded week by default: set the date to 2026-12-08 on the page and the warehouse is at 92 %, with an SCO issue open ([data/weather](data/weather/README.md)).
 
 ## Sam's Monday
 
@@ -281,7 +283,7 @@ production. Details: [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed 
 
 ## Endpoints
 
-All under `/monday-rush`, with basic auth. [docs/openapi.yaml](docs/openapi.yaml) describes every endpoint (OpenAPI 3.0, with examples); the running app serves it as `/monday-rush/openapi.yaml` and as an interactive page at `/monday-rush/api-docs` (Swagger UI, bundled, works offline). `/monday-rush/selfcheck` (page) and `/monday-rush/selfcheck.json` run 16 quick checks of the running app. A short list is in [docs/API.md](docs/API.md). POSTs
+All under `/monday-rush`, with basic auth. [docs/openapi.yaml](docs/openapi.yaml) describes every endpoint (OpenAPI 3.0, with examples); the running app serves it as `/monday-rush/openapi.yaml` and as an interactive page at `/monday-rush/api-docs` (Swagger UI, bundled, works offline). `/monday-rush/selfcheck` (page) and `/monday-rush/selfcheck.json` run 17 quick checks of the running app. A short list is in [docs/API.md](docs/API.md). POSTs
 need a JSON object with `Content-Type: application/json`, or they answer 400. Settings are shared
 by all users; changing the date or day limit rebuilds cubes (up to about 30 s).
 
@@ -305,7 +307,7 @@ outside this repository. `python -m unittest` in `tools/weather-feed` runs 11 fe
 
 - SCO rounds KPI percentages up. Workbench "Load sample data" fails on the contest files.
 - Planning is a greedy rule you can check by hand, not an optimizer.
-- The page counts late store orders (delivered late, and open and overdue) and says which baskets cannot be packed and which part limits them, but it does not list single store orders as "can still ship" or "cannot": the plan works per basket, not per order.
+- The store order desk gives each open order one verdict from one flat rule (promise date, then order date, then order id). It never ships part of an order, never splits stock between warehouses, and it only knows the deliveries on the purchase orders; [docs/PLANNING.md](docs/PLANNING.md) has the rule and its limits.
 - One warehouse, one shared login. Tested on Windows with Docker Desktop only.
 - Each Analytics Portal session holds a Community Edition licence slot until sign-out.
 - After an SCO upgrade, run `scripts/weather-setup` to restore the production items.

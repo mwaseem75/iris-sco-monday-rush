@@ -29,7 +29,7 @@
 
   function fill(node, children) {
     node.textContent = '';
-    children.forEach(function (child) { node.appendChild(child); });
+    children.forEach(function (child) { node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child); });
   }
 
   /* formatting */
@@ -297,6 +297,195 @@
     }));
   }
 
+  /* store orders: which waiting orders can still ship */
+
+  var ORDER_PAGE = 25;
+  var VERDICT_WORDS = { SHIPS_NOW: 'Ships now', SHIPS_WHEN: 'Ships when', BLOCKED: 'Blocked' };
+  var VERDICT_MARKS = { SHIPS_NOW: '\u2713', SHIPS_WHEN: '\u2192', BLOCKED: '\u2715' };
+  var VERDICT_CLASS = { SHIPS_NOW: 'now', SHIPS_WHEN: 'when', BLOCKED: 'blocked' };
+  var orders = { filter: 'all', q: '', only: null, shown: 0, matching: 0, verdicts: null, loading: 0 };
+
+  function ordersPath(offset) {
+    var parts = ['limit=' + ORDER_PAGE, 'offset=' + offset];
+    if (orders.only) {
+      parts.push('ids=' + encodeURIComponent(orders.only.join(',')));
+    } else {
+      if (orders.filter === 'LATE') parts.push('alreadyLate=true');
+      else if (orders.filter !== 'all') parts.push('verdict=' + orders.filter);
+      if (orders.q) parts.push('q=' + encodeURIComponent(orders.q));
+    }
+    return 'orders?' + parts.join('&');
+  }
+
+  function verdictNode(row) {
+    var node = el('span', { class: 'verdict ' + VERDICT_CLASS[row.verdict], title: VERDICT_WORDS[row.verdict] },
+      el('span', { class: 'mark', 'aria-hidden': 'true' }, VERDICT_MARKS[row.verdict]), VERDICT_WORDS[row.verdict]);
+    if (row.alreadyLate) node.appendChild(el('span', { class: 'late-flag', title: 'Its promised ship date has passed' }, 'already late'));
+    return node;
+  }
+
+  function heldUpBy(row) {
+    if (row.verdict === 'BLOCKED') return row.limitingPartName + ', short ' + count(row.shortfall);
+    if (row.verdict === 'SHIPS_WHEN') return row.supplier ? 'delivery from ' + row.supplier : 'a delivery';
+    return 'nothing';
+  }
+
+  function orderRows(rows) {
+    var nodes = [];
+    rows.forEach(function (row) {
+      var open = el('button', { type: 'button', 'aria-expanded': 'false', title: 'Why this verdict' }, row.orderId.slice(0, 8));
+      var line = el('tr', { class: 'order-row' },
+        el('td', {}, open),
+        el('td', { 'data-label': 'Store' }, row.customer || row.customerId),
+        el('td', { 'data-label': 'Basket', title: row.product }, row.product),
+        el('td', { class: 'num', 'data-label': 'Promised' }, day(row.promiseDate)),
+        el('td', { 'data-label': 'Verdict' }, verdictNode(row)),
+        el('td', { class: 'num', 'data-label': 'Ships' }, row.shipDate ? day(row.shipDate) : 'not covered'),
+        el('td', { 'data-label': 'Held up by' }, heldUpBy(row)));
+      function toggle() {
+        var next = line.nextSibling;
+        if (next && next.classList && next.classList.contains('evidence-row')) {
+          next.remove();
+          open.setAttribute('aria-expanded', 'false');
+          return;
+        }
+        open.setAttribute('aria-expanded', 'true');
+        var holder = el('tr', { class: 'evidence-row' }, el('td', { colspan: '7' }, 'Loading...'));
+        line.parentNode.insertBefore(holder, line.nextSibling);
+        call('orders/' + encodeURIComponent(row.orderId)).then(function (full) {
+          fill(holder.firstChild, [el('strong', {}, 'Why this verdict'), el('ul', {}, ...full.evidence.map(function (text) { return el('li', {}, text); }))]);
+        }).catch(function (error) {
+          fill(holder.firstChild, [el('span', { class: 'error' }, error.message)]);
+        });
+      }
+      open.addEventListener('click', function (event) { event.stopPropagation(); toggle(); });
+      line.addEventListener('click', toggle);
+      nodes.push(line);
+    });
+    return nodes;
+  }
+
+  function showOrders(data, append) {
+    last.orders = data;
+    var summary = data.summary, verdicts = summary.verdicts;
+    fill($('#orders-strip'), [
+      el('li', { class: 'verdict now' }, el('span', { class: 'mark', 'aria-hidden': 'true' }, VERDICT_MARKS.SHIPS_NOW), el('strong', {}, count(verdicts.SHIPS_NOW.orders)), ' ships now'),
+      el('li', { class: 'verdict when' }, el('span', { class: 'mark', 'aria-hidden': 'true' }, VERDICT_MARKS.SHIPS_WHEN), el('strong', {}, count(verdicts.SHIPS_WHEN.orders)), ' ships when a delivery arrives'),
+      el('li', { class: 'verdict blocked' }, el('span', { class: 'mark', 'aria-hidden': 'true' }, VERDICT_MARKS.BLOCKED), el('strong', {}, count(verdicts.BLOCKED.orders)), ' blocked'),
+      el('li', {}, el('strong', {}, count(summary.alreadyLate.orders)), ' already late (' + count(summary.alreadyLate.stillShip.orders) + ' of them can still ship)'),
+      el('li', { class: 'sub' }, count(summary.orders) + ' open orders, ' + count(summary.baskets) + ' baskets, ' + money(summary.revenue))]);
+    var body = $('#orders tbody');
+    var nodes = orderRows(data.rows);
+    if (!append) fill(body, nodes.length ? nodes : [el('tr', {}, el('td', { colspan: '7', class: 'empty' }, 'No order matches.'))]);
+    else nodes.forEach(function (node) { body.appendChild(node); });
+    orders.shown = (append ? orders.shown : 0) + data.rows.length;
+    orders.matching = data.matching;
+    var more = $('#orders-more');
+    more.textContent = '';
+    if (orders.shown < orders.matching) {
+      var button = el('button', { type: 'button' }, 'Show ' + Math.min(ORDER_PAGE, orders.matching - orders.shown) + ' more');
+      button.addEventListener('click', function () {
+        button.disabled = true;
+        call(ordersPath(orders.shown)).then(function (next) { showOrders(next, true); })
+          .catch(function (error) { button.disabled = false; notice(error.message, true); });
+      });
+      more.appendChild(document.createTextNode('Showing ' + count(orders.shown) + ' of ' + count(orders.matching) + '. '));
+      more.appendChild(button);
+    } else if (orders.matching) {
+      more.textContent = 'Showing all ' + count(orders.matching) + '.';
+    }
+  }
+
+  function loadOrders() {
+    var mine = ++orders.loading;
+    return call(ordersPath(0)).then(function (data) {
+      if (mine === orders.loading) showOrders(data, false);
+      return data;
+    });
+  }
+
+  function showOnly(ids) {
+    orders.only = ids;
+    orders.filter = 'all';
+    orders.q = '';
+    if (orders.note) orderNote(orders.note.text, orders.note.ids, orders.note.kind);
+    $('#orders-controls').elements.q.value = '';
+    syncFilterButtons();
+    loadOrders().catch(function (error) { notice(error.message, true); });
+    $('#orders').scrollIntoView({ block: 'nearest' });
+  }
+
+  function syncFilterButtons() {
+    document.querySelectorAll('#orders-filters button').forEach(function (node) {
+      node.setAttribute('aria-pressed', String(!orders.only && node.getAttribute('data-filter') === orders.filter));
+    });
+  }
+
+  // the note under the strip: orders that changed verdict, from a hold, a date change or a what-if
+  function orderNote(text, ids, kind) {
+    var note = $('#orders-note');
+    if (!text) {
+      if (kind && note.getAttribute('data-kind') !== kind) return;
+      orders.note = null;
+      note.hidden = true;
+      note.textContent = '';
+      note.removeAttribute('data-kind');
+      return;
+    }
+    orders.note = { text: text, ids: ids, kind: kind };
+    var nodes = [text + ' '];
+    if (ids && ids.length) {
+      var show = el('button', { type: 'button', class: 'link' }, 'Show them');
+      show.addEventListener('click', function () { showOnly(ids); });
+      nodes.push(show);
+    }
+    if (orders.only) {
+      var all = el('button', { type: 'button', class: 'link' }, 'Show all orders');
+      all.addEventListener('click', function () { orders.only = null; syncFilterButtons(); loadOrders(); orderNote(orders.note.text, orders.note.ids, orders.note.kind); });
+      nodes.push(' ', all);
+    }
+    var dismiss = el('button', { type: 'button', class: 'link', title: 'Hide this note' }, 'Dismiss');
+    dismiss.addEventListener('click', function () { orderNote('', null, null); });
+    nodes.push(' ', dismiss);
+    fill(note, nodes);
+    note.setAttribute('data-kind', kind || 'change');
+    note.hidden = false;
+  }
+
+  function noteVerdictChanges(before, after) {
+    if (!before) return;
+    var ids = Object.keys(after).filter(function (id) { return before[id] && before[id] !== after[id]; });
+    // a load that finds nothing new leaves the last note where it is, until it is dismissed or something else changes
+    if (ids.length) orderNote(count(ids.length) + (ids.length === 1 ? ' order' : ' orders') + ' changed verdict.', ids, 'change');
+  }
+
+  function noteWhatIf(result) {
+    var changed = result.ordersChanged || [];
+    if (!(result.days > 0)) return orderNote('', null, 'whatif');
+    var text = 'If ' + result.name + ' is ' + result.days + (result.days === 1 ? ' day' : ' days') + ' late: ' + count(changed.length)
+      + (changed.length === 1 ? ' order changes' : ' orders change') + ' verdict, ' + count(result.ordersShipLater || 0) + ' ship later. Nothing is saved.';
+    orderNote(text, changed.map(function (item) { return item.orderId; }), 'whatif');
+  }
+
+  document.querySelectorAll('#orders-filters button').forEach(function (node) {
+    node.addEventListener('click', function () {
+      orders.filter = node.getAttribute('data-filter');
+      orders.only = null;
+      syncFilterButtons();
+      loadOrders().catch(function (error) { notice(error.message, true); });
+    });
+  });
+
+  var ordersTimer;
+  $('#orders-controls').addEventListener('input', function (event) {
+    orders.q = event.target.value.trim();
+    orders.only = null;
+    syncFilterButtons();
+    clearTimeout(ordersTimer);
+    ordersTimer = setTimeout(function () { loadOrders().catch(function (error) { notice(error.message, true); }); }, 250);
+  });
+  $('#orders-controls').addEventListener('submit', function (event) { event.preventDefault(); });
+
   /* what changed since the plan was last marked as reviewed */
 
   function timeOf(stamp) { return day(stamp) + ' ' + String(stamp).slice(11, 16) + ' UTC'; }
@@ -393,6 +582,7 @@
           + first.basket + ' on ' + day(first.needDate) + ', short of ' + first.limitingPartName + '.'
         : 'No basket gets worse.'));
       fill(box, nodes);
+      noteWhatIf(result);
     }).catch(function (error) {
       if (mine === whatIfNumber) fill(box, [el('p', { class: 'error' }, error.message)]);
     });
@@ -603,7 +793,18 @@
     var changes = call('changes').then(current(showChanges),
       failed(function (error) { sectionError($('#changes-body'), 'what changed', error); }));
 
-    return Promise.all([plan, summary, suppliers, actions, weather, holds, expiring, slack, whatsapp, changes]).then(function () {
+    var desk = loadOrders().then(function (data) { last.orders = data; },
+      failed(function (error) { failTable('#orders tbody', 'the store orders', error); }));
+
+    // the verdict of every order, to tell the person which ones moved since the last time
+    var verdicts = call('orders?view=verdicts').then(current(function (data) {
+      noteVerdictChanges(orders.verdicts, data.verdicts);
+      orders.verdicts = data.verdicts;
+    }), function () {});
+
+    var misses = call('orders?missesPromise=true&sort=-revenue&limit=10').then(current(function (data) { last.misses = data; }), function () {});
+
+    return Promise.all([plan, summary, suppliers, actions, weather, holds, expiring, slack, whatsapp, changes, desk, verdicts, misses]).then(function () {
       if (mine === loadNumber) {
         $('#refreshed').textContent = 'refreshed ' + new Date().toLocaleTimeString();
         writeSheet();
@@ -745,6 +946,19 @@
 
     var calls = last.plan.suppliers.filter(function (supplier) { return supplier.overdueShipments > 0; })
       .sort(function (a, b) { return b.revenueLostIfNeverArrive - a.revenueLostIfNeverArrive || b.overdueShipments - a.overdueShipments; }).slice(0, 5);
+    nodes.push(el('h2', {}, 'Orders that will miss their promise'));
+    if (last.orders && last.misses) {
+      var miss = last.orders.summary.missPromise, desk = last.orders.summary;
+      nodes.push(el('p', {}, count(miss.orders) + ' of ' + count(desk.orders) + ' open store orders will miss their promised ship date (' + money(miss.revenue) + '). '
+        + count(desk.verdicts.SHIPS_NOW.orders) + ' ship now, ' + count(desk.verdicts.SHIPS_WHEN.orders) + ' ship when a delivery arrives, ' + count(desk.verdicts.BLOCKED.orders) + ' are blocked. Largest ten:'));
+      nodes.push(el('ul', {}, ...last.misses.rows.map(function (order) {
+        return el('li', {}, order.orderId.slice(0, 8) + ' ' + (order.customer || order.customerId) + ', ' + count(order.quantity) + (order.quantity === 1 ? ' basket, ' : ' baskets, ') + money(order.revenue) + ': promised '
+          + day(order.promiseDate) + ', ' + (order.shipDate ? 'ships ' + day(order.shipDate) : 'blocked, short of ' + order.limitingPartName) + (order.alreadyLate ? ' (already late)' : ''));
+      })));
+    } else {
+      nodes.push(el('p', {}, 'The store orders did not load.'));
+    }
+
     nodes.push(el('h2', {}, 'Suppliers to call'));
     if (calls.length) {
       nodes.push(el('table', {}, el('thead', {}, el('tr', {}, el('th', {}, 'Supplier'), el('th', {}, 'Reliability (0 to 100)'), el('th', {}, 'Shipments past ETA'), el('th', {}, 'Revenue lost if they never arrive'))),
@@ -792,7 +1006,7 @@
     window.print();
   });
 
-  /* the guided tour: eight steps over the real page. It only looks, nothing here changes data */
+  /* the guided tour: nine steps over the real page. It only looks, nothing here changes data */
 
   var TOUR_STEPS = [
     { target: '#headlines', title: 'The Monday question',
@@ -806,6 +1020,14 @@
       },
       before: function () { var first = $('#todo .evidence'); if (first) first.open = true; },
       after: function () { var first = $('#todo .evidence'); if (first) first.open = false; } },
+    { target: '#orders', title: 'Store orders: which can still ship',
+      text: function () {
+        var summary = last.orders ? last.orders.summary : null;
+        if (!summary) return 'Every open store order gets a verdict: ships now, ships when a delivery arrives, or blocked.';
+        return 'Of ' + count(summary.orders) + ' open store orders, ' + count(summary.verdicts.SHIPS_NOW.orders) + ' can ship now, ' + count(summary.verdicts.SHIPS_WHEN.orders)
+          + ' ship once a delivery arrives and ' + count(summary.verdicts.BLOCKED.orders) + ' are blocked. ' + count(summary.alreadyLate.orders)
+          + ' are already past their promised date. A row opens "Why this verdict", and a hold or a date change shows how many orders changed.';
+      } },
     { target: '#suppliers', title: 'The supplier to call',
       text: function () {
         return 'Reliability is a score from 0 to 100 built from how often and how badly a supplier is late. "Overdue" counts shipments past their estimated arrival and "Lost if never" is the revenue that would be at risk if they never come. The most overdue supplier is the call to make first.';
@@ -828,7 +1050,7 @@
       } },
     { target: 'footer', title: 'The API page and the self-check',
       text: function () {
-        return 'Every call is described on the API page, where it can be tried. The self-check page runs about sixteen checks in under a second and says what each one found. That is the end of the tour. Close it, or go back to any step.';
+        return 'Every call is described on the API page, where it can be tried. The self-check page runs about seventeen checks in under a second and says what each one found. That is the end of the tour. Close it, or go back to any step.';
       } }
   ];
 
