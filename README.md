@@ -35,7 +35,7 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 
 ## Install
 
-You need Docker with Compose v2 (4 GB of memory for Docker is enough), free ports 52773, 1973 and 8089, and internet for the first build. Windows, Linux and macOS work the same. One command, in a terminal in the repository folder:
+You need Docker with Compose v2 (4 GB of memory for Docker is enough), about 6 GB of free disk space, free ports 52773, 1973 and 8089, and internet for the first build, which takes about 3 to 6 minutes. Windows, Linux and macOS work the same. One command, in a terminal in the repository folder:
 
 ```bash
 git clone https://github.com/mwaseem75/iris-sco-monday-rush.git
