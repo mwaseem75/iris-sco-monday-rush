@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Walks the real Monday page in a headless Edge or Chrome and checks what a person would see:
+the hero sentence, Sam's phone beside the board,
 the evidence under an action, the guided tour (every step, keys, the ?tour=1 address), the
 "What changed" panel with a hold, holds and slack, and the one-page print sheet.
 
@@ -9,9 +10,10 @@ written here. Needs a running stack (docker compose up -d --wait) and Edge, Chro
     python scripts/browser-check.py
 
 MR_BASE_URL (default http://localhost:52773), SCO_USER and SCO_PASSWORD (superuser / SYS, the
-local development login) and MR_BROWSER (path of the browser) can be set. Exit code 0 = all passed.
+local development login), WHATSAPP_MOCK_PORT (8089) and MR_BROWSER (path of the browser) can be set. Exit code 0 = all passed.
 The check leaves holds and snapshots as it found them: it releases its holds and clears nothing it
-did not make, except that "Mark as reviewed" adds one snapshot (the last ten are kept).
+did not make, except that "Mark as reviewed" adds one snapshot (the last ten are kept). The action
+approved from the phone is reset, the stand-in chat is emptied and the WhatsApp mode put back.
 """
 import base64
 import json
@@ -31,6 +33,7 @@ BASE = os.environ.get("MR_BASE_URL", "http://localhost:52773").rstrip("/")
 USER = os.environ.get("SCO_USER", "superuser")
 PASSWORD = os.environ.get("SCO_PASSWORD", "SYS")
 AUTH = "Basic " + base64.b64encode((USER + ":" + PASSWORD).encode()).decode()
+MOCK = "http://localhost:%s" % (os.environ.get("WHATSAPP_MOCK_PORT") or "8089")
 
 CANDIDATES = [
     os.environ.get("MR_BROWSER", ""),
@@ -200,6 +203,14 @@ def api(path, body=None, method=None):
         return json.loads(reply.read().decode())
 
 
+def mock(path, body=None):
+    """the WhatsApp stand-in: /api/reply types as Sam, which posts to the webhook"""
+    request = urllib.request.Request(MOCK + path, data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return json.loads(reply.read().decode())
+
+
 results = []
 
 
@@ -249,6 +260,59 @@ def main():
             print("The sync task could not be resumed. Run scripts/sync-task.sh resume.")
 
 
+def check_phone(browser):
+    """Sam's phone beside the board: an APPROVE typed in the stand-in chat reaches the list without a
+    reload. Puts the decision, the chat and the channel back."""
+    mode_before = api("whatsapp/status")["mode"]
+    approved = []
+    try:
+        browser.open("/monday-rush/")
+        browser.wait("/refreshed/.test(document.querySelector('#refreshed').textContent)", 120)
+        browser.js("window.__sameLoad = true; document.querySelector('#hero-phone').click()")
+        shown = browser.wait("!document.querySelector('#phone').hidden && document.body.classList.contains('phone-open')", 60)
+        src = browser.js("document.querySelector('#phone-frame').getAttribute('src')") or ""
+        loaded = False
+        for _ in range(40):
+            # the chat is another origin: the browser shows it as a frame of the page or as its own target.
+            # its title tells a loaded chat from an error page
+            targets = browser.send("Target.getTargets")["targetInfos"]
+            loaded = any(t["type"] == "iframe" and t["url"].startswith(MOCK) and "phone" in t["title"] for t in targets)
+            tree = browser.send("Page.getFrameTree")["frameTree"]
+            loaded = loaded or any(c["frame"]["url"].startswith(MOCK) for c in tree.get("childFrames", []))
+            if loaded:
+                break
+            time.sleep(0.25)
+        check("Open Sam's phone shows the phone and loads the chat", shown and src.endswith(":8089/") and loaded, src)
+
+        mock("/api/clear", {})
+        before = [a["id"] for a in api("actions")["actions"] if a["decision"]["state"] == "approved"]
+        # the numbers of a reply refer to the last list sent
+        mock("/api/reply", {"text": "ACTIONS"})
+        for _ in range(60):
+            if any(m["direction"] == "toSam" for m in mock("/api/messages")):
+                break
+            time.sleep(0.5)
+        count_before = browser.js("document.querySelector('#approved-count').textContent")
+        start = time.time()
+        mock("/api/reply", {"text": "APPROVE 1"})
+        moved = browser.wait("document.querySelector('#approved-count').textContent === '(%d)'" % (len(before) + 1), 6)
+        took = time.time() - start
+        approved = [a for a in api("actions")["actions"] if a["decision"]["state"] == "approved" and a["id"] not in before]
+        listed = len(approved) == 1 and approved[0]["title"] in browser.js("document.querySelector('#approved').textContent")
+        check("APPROVE from the chat shows under Approved within 6 s, without a reload",
+              moved and listed and browser.js("window.__sameLoad === true"),
+              "%s to %s in %.1f s" % (count_before, browser.js("document.querySelector('#approved-count').textContent"), took))
+
+        browser.js("document.querySelector('#phone-close').click()")
+        check("Close hides the phone and gives the board its width back",
+              browser.js("document.querySelector('#phone').hidden && !document.body.classList.contains('phone-open')"))
+    finally:
+        for action in approved:
+            api("actions/%s/decision" % action["id"], {"decision": "reset"})
+        mock("/api/clear", {})
+        api("whatsapp/settings", {"mode": mode_before})
+
+
 def run_checks():
     settled()
     held_before = api("holds")["count"]
@@ -260,6 +324,13 @@ def run_checks():
         base_numbers = browser.js("[...document.querySelectorAll('#headlines .big')].map(n => n.textContent).join(' | ')")
         base_sub = browser.js("document.querySelector('#card-baskets .sub').textContent")
 
+        # ---- the one-sentence start of the page, on the default date
+        browser.wait("/actions/.test(document.querySelector('#hero-line').textContent)", 60)
+        hero = browser.js("document.querySelector('#hero-line').textContent")
+        check("the hero sentence has the baskets and the actions", "7,202" in hero and "52 actions" in hero, hero)
+        check("the first action's evidence is open on load",
+              browser.wait("document.querySelector('#todo details.evidence') && document.querySelector('#todo details.evidence').open", 30))
+
         # ---- the evidence under an action
         evidence = browser.js("document.querySelectorAll('#todo details.evidence').length")
         check("every action in the list has a Why with evidence", evidence == browser.js("document.querySelectorAll('#todo > li:not(.empty)').length") and evidence > 0, evidence)
@@ -268,9 +339,8 @@ def run_checks():
         first = [a for a in top["actions"] if a["id"] == first_id][0]
         shown_why = browser.js("document.querySelector('#todo li .why').textContent")
         check("the top action shows its one-line reason from the API", first["explain"]["why"][:25] in shown_why, shown_why[:80])
-        browser.js("document.querySelector('#todo details.evidence summary').click()")
         lines = browser.js("document.querySelectorAll('#todo details.evidence[open] li').length")
-        check("opening it lists the evidence, at most five lines", 1 <= lines <= 5 and lines == len(first["explain"]["lines"]), lines)
+        check("the open one lists the evidence, at most five lines", 1 <= lines <= 5 and lines == len(first["explain"]["lines"]), lines)
         text = browser.js("document.querySelector('#todo details.evidence[open]').textContent")
         check("the lines carry the numbers of the action", ("{:,.0f}".format(first["moneyAtStake"]) in text) or ("{:,}".format(int(first["moneyAtStake"])) in text), "money at stake %s" % first["moneyAtStake"])
         browser.js("document.querySelector('#todo details.evidence summary').click()")
@@ -424,6 +494,8 @@ def run_checks():
             pages = len(re.findall(rb"/Type\s*/Page(?![A-Za-z])", pdf))
             check("the sheet fits one %s page" % name, pages == 1, "%d page(s)" % pages)
         browser.send("Emulation.setEmulatedMedia", media="")
+
+        check_phone(browser)
     finally:
         browser.close()
         # leave the stack as it was found

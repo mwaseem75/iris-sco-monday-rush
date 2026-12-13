@@ -77,7 +77,8 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
 // not called Page: %CSP.Page already uses that name to run the request
 ClassMethod Home() As %Status
 {
-    return ..SendFile("index.html")
+    // the one frame the page may show is Sam's phone, the WhatsApp stand-in on this machine
+    return ..SendFile("index.html", "default-src 'self'; img-src 'self' data:; frame-src http://localhost:8089")
 }
 
 ClassMethod Asset(pFile As %String) As %Status

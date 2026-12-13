@@ -29,9 +29,10 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 1. Start it (see [Install](#install)), open http://localhost:52773/monday-rush/ and sign in as `superuser` / `SYS`. The page says 7,202 of 10,577 planned baskets can be packed.
 2. Under "Needs your decision", open **Why** on the first action, "Reorder 11,136 Dark Chocolate Santas": the money at stake and the evidence.
 3. Press **Approve**, then open http://localhost:52773/api/SC/scdata/v1/issues/MR-REORDER-PART008. SCO's issue has the status "workflow action triggered".
-4. In "Store orders", read the strip (185 ship now, 319 ship when a delivery arrives, 0 blocked, 82 already late) and open a row for "Why this verdict".
-5. Under "Next lot to pack", enter `PART008` and press **Hold** on lot `df50ef52`: the banner says the plan lost 43 baskets and the store orders panel says 18 orders changed verdict. **Release** puts everything back.
-6. Press **Tour** for nine steps over the same page, or open http://localhost:52773/monday-rush/api-docs for the API and http://localhost:52773/monday-rush/selfcheck for 17 checks of the running app.
+4. Press **Open Sam's phone** at the top. A WhatsApp test chat slides in beside the board. Type `ACTIONS`, then `APPROVE 1` (`HELP` lists the rest), and the action appears under "Approved" on the board within a few seconds.
+5. In "Store orders", read the strip (185 ship now, 319 ship when a delivery arrives, 0 blocked, 82 already late) and open a row for "Why this verdict".
+6. Under "Next lot to pack", enter `PART008` and press **Hold** on lot `df50ef52`: the banner says the plan lost 43 baskets and the store orders panel says 18 orders changed verdict. **Release** puts everything back.
+7. Press **Tour** for nine steps over the same page, or open http://localhost:52773/monday-rush/api-docs for the API and http://localhost:52773/monday-rush/selfcheck for 17 checks of the running app.
 
 ## Install
 

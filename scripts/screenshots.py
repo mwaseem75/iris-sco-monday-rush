@@ -140,18 +140,18 @@ def dark(s):
     s.scheme("light")
 
 
-def phone(s):
+def mobile(s):
     s.size(390, 844, mobile=True)
     s.open_ready()
     s.b.js("window.scrollTo(0, 0)")
     time.sleep(0.3)
-    s.save("monday-phone", {"x": 0, "y": 0, "width": 390, "height": 844})
+    s.save("monday-mobile", {"x": 0, "y": 0, "width": 390, "height": 844})
     s.size(1440, 900)
 
 
 def actions(s):
     s.open_ready()
-    s.b.js("document.querySelector('#todo details.evidence summary').click()")
+    s.b.wait("document.querySelector('#todo details.evidence').open", 30)
     s.region("actions-why", "#decisions", height=860)
 
 
@@ -267,6 +267,29 @@ def chat(s):
     s.size(1440, 900)
 
 
+def phone(s):
+    """Sam's phone beside the board, after one approval typed in the chat. Reset at the end."""
+    api("whatsapp/settings", {"mode": "mock"})
+    mock("/api/clear", {})
+    s.open_ready()
+    s.b.js("document.querySelector('#hero-phone').click()")
+    s.b.wait("!document.querySelector('#phone').hidden", 30)
+    mock("/api/reply", {"text": "ACTIONS"})
+    time.sleep(3)
+    mock("/api/reply", {"text": "APPROVE 1"})
+    s.b.wait("document.querySelector('#approved-count').textContent === '(1)'", 30)
+    # open the approved list, so the picture shows where the answer went
+    s.b.js("(document.querySelector('#approved').closest('details') || {}).open = true")
+    time.sleep(2)
+    # the window itself: the phone is fixed to it
+    s.save("monday-phone")
+    for action in api("actions")["actions"]:
+        if action["decision"]["state"] == "approved":
+            api("actions/%s/decision" % action["id"], {"decision": "reset"})
+    mock("/api/clear", {})
+    api("whatsapp/settings", {"mode": "off"})
+
+
 def humidity(s):
     """the recorded wet day: the page on 8 December, with the alert and its SCO issue open"""
     api("settings", {"asOf": "2026-12-08"})
@@ -280,7 +303,7 @@ def humidity(s):
     s.region("humidity-alert", "#humidity", pad=0, height=700)
 
 
-ALL = [("top", top), ("dark", dark), ("phone", phone), ("actions", actions), ("suppliers", suppliers),
+ALL = [("top", top), ("dark", dark), ("mobile", mobile), ("phone", phone), ("actions", actions), ("suppliers", suppliers),
        ("slack", slack), ("orders", orders), ("holds", holds), ("changes", changes), ("tour", tour),
        ("sheet", sheet), ("selfcheck", selfcheck), ("swagger", swagger), ("chat", chat),
        ("humidity", humidity)]

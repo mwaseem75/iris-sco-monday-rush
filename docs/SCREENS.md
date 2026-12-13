@@ -43,10 +43,14 @@ The humidity alert on 8 December: the alert is open, as an SCO issue.
 
 ![The humidity alert](img/humidity-alert.png)
 
+**Open Sam's phone**: the test chat beside the board, after one approval typed in it.
+
+![Sam's phone beside the board](img/monday-phone.png)
+
 Dark colours and a phone width.
 
 ![Dark mode](img/monday-dark.png)
-![Phone width](img/monday-phone.png)
+![Phone width](img/monday-mobile.png)
 
 ## Other pages
 

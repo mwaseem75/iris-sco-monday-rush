@@ -117,6 +117,17 @@
       : money(difference) + ' of it comes from supplier lateness';
   }
 
+  // the whole of Monday in one sentence, from the figures already on the page
+  function showHero() {
+    var plan = last.plan, data = lastActions;
+    if (!plan || !data) return;
+    var totals = plan.totals;
+    $('#hero-line').textContent = 'On ' + day(plan.asOf) + ' we can pack ' + count(totals.buildableBaskets) + ' of ' +
+      count(totals.plannedBaskets) + ' planned baskets (' + percent(totals.buildablePct) + '). ' +
+      'Of ' + plural(data.actions.length, 'action', 'actions') + ', ' + plural(data.decisionOrder.length, 'is', 'are') +
+      ' waiting for Sam, with ' + money(totals.revenueAtRisk) + ' at risk.';
+  }
+
   function showPlanCards(plan) {
     last.plan = plan;
     var totals = plan.totals;
@@ -124,6 +135,7 @@
       count(totals.buildableBaskets) + ' of ' + count(totals.plannedBaskets) + ' planned, ' + count(totals.shortfallBaskets) + ' short');
     card('#card-risk', money(totals.revenueAtRisk), latenessText(plan.supplierLatenessEffect, plan.mode),
       totals.revenueAtRisk > 0 ? 'risk' : '');
+    showHero();
   }
 
   function showSummaryCards(summary) {
@@ -205,6 +217,10 @@
 
     $('#open-count').textContent = '(' + waiting.length + ' open)';
     fill($('#todo'), shown.length ? shown.map(actionItem) : [el('li', { class: 'empty' }, 'Nothing is waiting on you.')]);
+    // the top action shows its evidence from the start: the numbers can be checked, not just trusted
+    var firstEvidence = $('#todo details.evidence');
+    if (firstEvidence) firstEvidence.open = true;
+    showHero();
 
     var more = $('#more');
     more.hidden = waiting.length <= TOP;
@@ -1142,6 +1158,66 @@
   }
 
   $('#tour-start').addEventListener('click', startTour);
+
+  /* Sam's phone: the stand-in chat beside the board */
+
+  var phoneTimer = null;
+
+  function phoneSignature(data) {
+    return data.decisionOrder.join(',') + '|' + data.actions.map(function (action) { return action.decision.state; }).join(',');
+  }
+
+  function approvedCount(data) {
+    return data.actions.filter(function (action) { return action.decision.state === 'approved'; }).length;
+  }
+
+  // while the phone is open, an answer typed there shows up in the list here
+  function phoneWatch() {
+    clearTimeout(phoneTimer);
+    if ($('#phone').hidden) return;
+    call('actions').then(function (data) {
+      if (!lastActions || phoneSignature(data) !== phoneSignature(lastActions)) {
+        var before = lastActions ? approvedCount(lastActions) : 0;
+        showActions(data);
+        if (approvedCount(data) > before) {
+          notice('Approved from the phone. It is now under "Approved, waiting for delivery".');
+          $('#approved').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setTimeout(function () { notice(''); }, 6000);
+        }
+        call('whatsapp/status').then(showWhatsApp, function () {});
+      }
+    }, function () {}).then(function () {
+      phoneTimer = setTimeout(phoneWatch, 3000);
+    });
+  }
+
+  function openPhone() {
+    var open = function () {
+      var frame = $('#phone-frame');
+      if (!frame.getAttribute('src')) frame.setAttribute('src', 'http://localhost:8089/');
+      $('#phone').hidden = false;
+      document.body.classList.add('phone-open');
+      phoneWatch();
+    };
+    if (saved.whatsapp === 'mock') { open(); return; }
+    notice('Switching the WhatsApp channel to the test phone...');
+    call('whatsapp/settings', { mode: 'mock' }).then(function () {
+      notice('');
+      open();
+      return call('whatsapp/status').then(showWhatsApp);
+    }, function (error) { notice(error.message, true); });
+  }
+
+  function closePhone() {
+    $('#phone').hidden = true;
+    document.body.classList.remove('phone-open');
+    clearTimeout(phoneTimer);
+  }
+
+  $('#hero-phone').addEventListener('click', openPhone);
+  $('#phone-close').addEventListener('click', closePhone);
+  $('#hero-tour').addEventListener('click', function () { $('#tour-start').click(); });
+
 
   // ?tour=1 starts the tour once the page has its figures, for the README and the video to link to
   load().then(function () {

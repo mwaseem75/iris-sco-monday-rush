@@ -51,6 +51,14 @@
     <button type="button" id="hold-release-all">Release all</button>
   </section>
 
+  <section id="hero" aria-label="Monday in one sentence">
+    <p id="hero-line">Loading Monday&hellip;</p>
+    <p class="hero-buttons">
+      <button type="button" id="hero-tour" class="primary">Start the three-minute tour</button>
+      <button type="button" id="hero-phone">Open Sam&#39;s phone</button>
+    </p>
+  </section>
+
   <main>
     <section id="headlines" aria-label="Headline numbers">
       <article id="card-baskets"><h2>Baskets we can pack</h2><p class="big">&hellip;</p><p class="sub"></p></article>
@@ -198,6 +206,15 @@
       <ul id="wa-log" class="done"></ul>
     </section>
   </main>
+
+  <aside id="phone" aria-label="Sam's phone" hidden>
+    <div class="phone-head">
+      <strong>Sam&#39;s phone</strong>
+      <button type="button" id="phone-close" aria-label="Close the phone">Close</button>
+    </div>
+    <iframe id="phone-frame" title="Sam's WhatsApp chat"></iframe>
+    <p id="phone-hint" class="sub">Type ACTIONS, then APPROVE 1. The board updates by itself.</p>
+  </aside>
 
   <section id="print-sheet" aria-label="Monday sheet for printing"></section>
 
