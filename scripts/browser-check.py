@@ -260,6 +260,9 @@ def main():
             print("The sync task could not be resumed. Run scripts/sync-task.sh resume.")
 
 
+OPEN_STATES = "[...document.querySelectorAll('#todo details.evidence')].map(d => d.open)"
+
+
 def check_phone(browser):
     """Sam's phone beside the board: an APPROVE typed in the stand-in chat reaches the list without a
     reload. Puts the decision, the chat and the channel back."""
@@ -303,6 +306,7 @@ def check_phone(browser):
               moved and listed and browser.js("window.__sameLoad === true"),
               "%s to %s in %.1f s" % (count_before, browser.js("document.querySelector('#approved-count').textContent"), took))
 
+        check("after the approval the new top three are open", browser.js(OPEN_STATES)[:3] == [True] * 3, browser.js(OPEN_STATES))
         browser.js("document.querySelector('#phone-close').click()")
         check("Close hides the phone and gives the board its width back",
               browser.js("document.querySelector('#phone').hidden && !document.body.classList.contains('phone-open')"))
@@ -328,8 +332,14 @@ def run_checks():
         browser.wait("/actions/.test(document.querySelector('#hero-line').textContent)", 60)
         hero = browser.js("document.querySelector('#hero-line').textContent")
         check("the hero sentence has the baskets and the actions", "7,202" in hero and "52 actions" in hero, hero)
-        check("the first action's evidence is open on load",
-              browser.wait("document.querySelector('#todo details.evidence') && document.querySelector('#todo details.evidence').open", 30))
+        browser.wait("document.querySelectorAll('#todo details.evidence').length > 3", 30)
+        opened_first = browser.js(OPEN_STATES)
+        check("top three evidence blocks are open on load", opened_first[:3] == [True] * 3 and not any(opened_first[3:]), opened_first)
+        if not api("changes")["hasSnapshot"]:
+            wording = "Nothing to compare with yet. Press Mark as reviewed to keep today's plan"
+            check("with no review yet, What changed says so in plain words",
+                  browser.wait("document.querySelector('#changes-body').textContent.indexOf(%s) === 0" % json.dumps(wording), 30),
+                  browser.js("document.querySelector('#changes-body').textContent"))
 
         # ---- the evidence under an action
         evidence = browser.js("document.querySelectorAll('#todo details.evidence').length")
@@ -339,9 +349,9 @@ def run_checks():
         first = [a for a in top["actions"] if a["id"] == first_id][0]
         shown_why = browser.js("document.querySelector('#todo li .why').textContent")
         check("the top action shows its one-line reason from the API", first["explain"]["why"][:25] in shown_why, shown_why[:80])
-        lines = browser.js("document.querySelectorAll('#todo details.evidence[open] li').length")
+        lines = browser.js("document.querySelectorAll('#todo > li:first-child details.evidence li').length")
         check("the open one lists the evidence, at most five lines", 1 <= lines <= 5 and lines == len(first["explain"]["lines"]), lines)
-        text = browser.js("document.querySelector('#todo details.evidence[open]').textContent")
+        text = browser.js("document.querySelector('#todo > li:first-child details.evidence').textContent")
         check("the lines carry the numbers of the action", ("{:,.0f}".format(first["moneyAtStake"]) in text) or ("{:,}".format(int(first["moneyAtStake"])) in text), "money at stake %s" % first["moneyAtStake"])
         browser.js("document.querySelector('#todo details.evidence summary').click()")
 
@@ -373,6 +383,11 @@ def run_checks():
         browser.js("(function(){var f=document.querySelector('#orders-controls');var i=f.elements.q;i.value='';i.dispatchEvent(new Event('input',{bubbles:true}));})()")
         browser.wait("document.querySelectorAll('#orders tbody .order-row').length > 1", 60)
         orders_before = browser.js("document.querySelector('#orders-strip').textContent")
+        cells = browser.js("""[...document.querySelectorAll('#orders tbody .order-row td:last-child')]
+            .map(td => [td.textContent, td.getAttribute('title')])""")
+        dashes = [c for c in cells if c[1] == "nothing"]
+        check("an order held up by nothing shows a dash, the word in the title",
+              dashes and all(c[0] == "\u2013" for c in dashes) and not any(c[0] == "nothing" for c in cells), "%d of %d" % (len(dashes), len(cells)))
         # docs/DEMO.md says so under "Why no order is blocked"
         check("no store order is blocked on the default data", want_summary["BLOCKED"]["orders"] == 0, want_summary["BLOCKED"]["orders"])
 
@@ -445,6 +460,7 @@ def run_checks():
                 browser.js("document.querySelector('#tour-card .next').click()")
                 browser.wait("/Step %d of/.test(document.querySelector('#tour-card .step').textContent)" % (number + 1), 10)
         check("every step highlights a panel on screen with a caption and the card clear of it", not problems and len(seen) == steps, "; ".join(problems) or ", ".join(seen))
+        check("the tour leaves the top three evidence blocks open", browser.js(OPEN_STATES)[:3] == [True] * 3, browser.js(OPEN_STATES))
         check("the last step says Finish", browser.js("document.querySelector('#tour-card .next').textContent") == "Finish")
         browser.js("document.querySelector('#tour-card .back').click()")
         check("Back goes to the step before", "Step %d of" % (steps - 1) in browser.js("document.querySelector('#tour-card .step').textContent"))

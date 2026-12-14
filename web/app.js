@@ -3,6 +3,7 @@
   'use strict';
 
   var TOP = 5;
+  var OPEN_EVIDENCE = 3;
   var SNOOZE_DAYS = 3;
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -217,9 +218,9 @@
 
     $('#open-count').textContent = '(' + waiting.length + ' open)';
     fill($('#todo'), shown.length ? shown.map(actionItem) : [el('li', { class: 'empty' }, 'Nothing is waiting on you.')]);
-    // the top action shows its evidence from the start: the numbers can be checked, not just trusted
-    var firstEvidence = $('#todo details.evidence');
-    if (firstEvidence) firstEvidence.open = true;
+    // the top actions show their evidence from the start: the numbers can be checked, not just trusted
+    Array.prototype.slice.call(document.querySelectorAll('#todo details.evidence'), 0, OPEN_EVIDENCE)
+      .forEach(function (details) { details.open = true; });
     showHero();
 
     var more = $('#more');
@@ -346,6 +347,13 @@
     return 'nothing';
   }
 
+  // most rows are held up by nothing: a dim dash, with the word in the title, keeps the others visible
+  function heldUpCell(row) {
+    var text = heldUpBy(row);
+    if (text !== 'nothing') return el('td', { 'data-label': 'Held up by' }, text);
+    return el('td', { 'data-label': 'Held up by', title: text }, el('span', { class: 'sub' }, '\u2013'));
+  }
+
   function orderRows(rows) {
     var nodes = [];
     rows.forEach(function (row) {
@@ -357,7 +365,7 @@
         el('td', { class: 'num', 'data-label': 'Promised' }, day(row.promiseDate)),
         el('td', { 'data-label': 'Verdict' }, verdictNode(row)),
         el('td', { class: 'num', 'data-label': 'Ships' }, row.shipDate ? day(row.shipDate) : 'not covered'),
-        el('td', { 'data-label': 'Held up by' }, heldUpBy(row)));
+        heldUpCell(row));
       function toggle() {
         var next = line.nextSibling;
         if (next && next.classList && next.classList.contains('evidence-row')) {
@@ -1032,10 +1040,9 @@
       } },
     { target: '#decisions', title: 'The top action, and why',
       text: function () {
-        return 'Actions are ranked by the money at stake. Each has a one-line reason, and "Why this action?" opens the evidence: the lots, suppliers, dates and quantities the plan used. Approve, snooze or dismiss is Sam\'s call; the tour will not press them.';
+        return 'Actions are ordered by priority first, then by the money at stake. Each has a one-line reason, and "Why this action?" opens the evidence: the lots, suppliers, dates and quantities the plan used. Approve, snooze or dismiss is Sam\'s call; the tour will not press them.';
       },
-      before: function () { var first = $('#todo .evidence'); if (first) first.open = true; },
-      after: function () { var first = $('#todo .evidence'); if (first) first.open = false; } },
+      before: function () { var first = $('#todo .evidence'); if (first) first.open = true; } },
     { target: '#orders', title: 'Store orders: which can still ship',
       text: function () {
         var summary = last.orders ? last.orders.summary : null;
@@ -1058,7 +1065,7 @@
       } },
     { target: '#humidity', title: 'The humidity alert',
       text: function () {
-        return 'Warehouse humidity above 75% raises a warning and 90% a critical alert, opens an issue in Supply Chain Orchestrator and flags the damp-sensitive parts stored there. The readings replay one recorded week of real weather, shifted to the date of the page.';
+        return 'Warehouse humidity above 75% raises a warning and 85% a critical alert, opens an issue in Supply Chain Orchestrator and flags the damp-sensitive parts stored there. The readings replay one recorded week of real weather, shifted to the date of the page.';
       } },
     { target: '#whatsapp', title: 'WhatsApp for Sam',
       text: function () {

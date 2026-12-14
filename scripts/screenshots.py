@@ -168,7 +168,7 @@ def slack(s):
 
 def orders(s):
     s.open_ready()
-    s.region("store-orders", "#orders", height=860)
+    s.region("monday-orders", "#orders", height=860)
 
 
 def holds(s):

@@ -101,7 +101,7 @@ ClassMethod Report() As %DynamicObject
     if then = "" {
         set none = {"hasSnapshot": 0}
         do none.%Set("hasSnapshot", 0, "boolean")
-        do none.%Set("message", "Nothing has been marked as reviewed yet, so there is nothing to compare with. Press Mark as reviewed (or POST /monday-rush/reviewed) to keep the plan as it is now.")
+        do none.%Set("message", "Nothing to compare with yet. Press Mark as reviewed to keep today's plan, and tomorrow this panel will show what changed.")
         do none.%Set("summary", "No review saved yet.")
         return none
     }

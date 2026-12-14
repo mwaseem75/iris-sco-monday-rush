@@ -8,7 +8,7 @@ Method TestNoSnapshotSaysSoAndHowToMakeOne()
     set report = ##class(MondayRush.Changes).Report()
     do $$$AssertEquals(report.hasSnapshot, 0, "no snapshot")
     do $$$AssertTrue(report.message [ "Mark as reviewed", "the message says how to make one")
-    do $$$AssertTrue(report.message [ "/monday-rush/reviewed", "and where the call is")
+    do $$$AssertTrue('(report.message [ "/monday-rush/"), "written for a person, with no address")
 }
 
 Method TestNothingChanged()

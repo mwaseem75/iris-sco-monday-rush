@@ -7,6 +7,13 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 
 <img src="docs/img/monday-top.png" width="900" alt="The Monday page on 11 December 2026: can we pack the plan, the first actions and the numbers">
 
+## Try it in three minutes
+
+1. `docker compose up -d --build --wait` (about 3 to 6 minutes the first time, 6 GB of disk).
+2. Open http://localhost:52773/monday-rush/ and sign in as `superuser` / `SYS`.
+3. Press **Open Sam's phone**, type `ACTIONS`, then `APPROVE 1`: the action moves to "Approved" on the board and SCO's issue changes status.
+4. Press **Tour** for nine steps over the page, or open http://localhost:52773/monday-rush/selfcheck for 17 checks.
+
 ## Bonus Table
 
 | Bonus Title | Proof | Added with "+" |

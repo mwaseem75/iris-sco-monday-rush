@@ -119,7 +119,15 @@ main {
 
 /* decisions */
 #decisions { display: flex; flex-direction: column; }
-#decisions .scroll { flex: 1 1 0; min-height: 300px; overflow: auto; }
+#decisions .scroll { flex: 1 1 0; min-height: 420px; overflow: auto; }
+/* beside the two tables: tall enough to read open evidence, and the tables spread their rows to match */
+@media (min-width: 1101px) {
+  #decisions .scroll { min-height: clamp(420px, calc(100vh - 220px), 680px); }
+  #baskets, #suppliers { display: flex; flex-direction: column; }
+  #baskets table, #suppliers table { flex: 1; }
+  /* the tour card has to fit above or below the panel it talks about */
+  #decisions.tour-target .scroll { min-height: 400px; }
+}
 .actions li { border-top: 1px solid var(--line); padding: 3px 0; }
 .actions .name { font-weight: 600; }
 .actions .why {
@@ -202,7 +210,7 @@ thead th { border-top: 0; vertical-align: bottom; }
 /* narrow laptop and tablet */
 @media (max-width: 1100px) {
   #decisions, #baskets, #suppliers, #orders, #sales, #humidity, #lots, #slack, #expiring, #whatsapp { grid-column: 1 / -1; grid-row: auto; }
-  #decisions .scroll { flex: none; max-height: 520px; }
+  #decisions .scroll { flex: none; max-height: max(420px, calc(100vh - 220px)); }
 }
 
 /* phone */
@@ -210,7 +218,7 @@ thead th { border-top: 0; vertical-align: bottom; }
   #headlines { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .big { font-size: 20px; }
   .refresh { margin-left: 0; }
-  #decisions .scroll { max-height: none; }
+  #decisions .scroll { min-height: 0; max-height: none; }
   .row .meta { flex-basis: 100%; }
   /* too many columns for a phone: each row becomes a small block with its labels */
   thead { display: none; }
@@ -243,6 +251,12 @@ body.recalculating main { opacity: 0.5; transition: opacity 0.2s; }
 #orders-filters button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 #orders-scroll { max-height: 240px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
 #orders-scroll thead th { position: sticky; top: 0; background: var(--panel); }
+/* on a wide screen the columns stay together: each takes what it needs, the last one takes the rest */
+@media (min-width: 1101px) {
+  #orders-scroll table { max-width: 1400px; }
+  #orders-scroll thead th, #orders-scroll tr.order-row td { width: 1%; white-space: nowrap; padding-right: 22px; }
+  #orders-scroll thead th:last-child, #orders-scroll tr.order-row td:last-child { width: auto; }
+}
 .verdict { white-space: nowrap; font-weight: 600; }
 .verdict .mark { display: inline-block; width: 1.2em; text-align: center; }
 .verdict.now { color: var(--accent); }

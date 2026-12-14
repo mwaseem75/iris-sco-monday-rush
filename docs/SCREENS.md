@@ -21,7 +21,7 @@ Delivery slack: how many days each supplier can be late before a basket fails.
 
 Store orders: a verdict for every open order.
 
-![Store orders](img/store-orders.png)
+![Store orders](img/monday-orders.png)
 
 Lot `df50ef52` on hold: the banner with the plan change and **Release**, and the store orders that moved.
 
