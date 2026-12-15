@@ -87,9 +87,10 @@ table Baskets
 	partition Baskets = m
 		mode: import
 		source =
-			let
-				Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
-				Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
-				Data = Schema{[Name = "BiBasketReadiness", Kind = "View"]}[Data]
-			in
-				Data
+				let
+					Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
+					Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
+					Data = Schema{[Name = "BiBasketReadiness", Kind = "View"]}[Data]
+				in
+					Data
+

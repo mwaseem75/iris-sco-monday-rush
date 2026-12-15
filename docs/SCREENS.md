@@ -66,6 +66,14 @@ WhatsApp for Sam in the local stand-in: the briefing, `APPROVE 1` and the answer
 
 ![The stand-in chat](img/whatsapp-chat.png)
 
+## Power BI
+
+Taken by hand in Power BI Desktop on the default date. The report file is `bi/MondayRush.pbix`.
+
+![Whom do I call?](img/powerbi-whom-to-call.png)
+![What expires soon?](img/powerbi-what-expires.png)
+![Can we pack the plan?](img/powerbi-can-we-pack.png)
+
 ## Not made by the script
 
 The Workbench layout and the optional Superset report need their own containers, so these two are older pictures.

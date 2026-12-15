@@ -4,5 +4,10 @@
   "displayName": "What expires soon?",
   "displayOption": "FitToPage",
   "height": 720,
-  "width": 1280
+  "width": 1280,
+  "pageBinding": {
+    "name": "2973de1175c4dbd52f4c",
+    "type": "Default",
+    "parameters": []
+  }
 }

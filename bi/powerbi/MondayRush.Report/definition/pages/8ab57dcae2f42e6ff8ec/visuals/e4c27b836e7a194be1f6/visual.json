@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "e4c27b836e7a194be1f6",
   "position": {
     "x": 20,
     "y": 80,
     "z": 2000,
-    "width": 260,
     "height": 625,
+    "width": 260,
     "tabOrder": 2000
   },
   "visual": {
@@ -27,7 +27,8 @@
                 }
               },
               "queryRef": "Lots.productName",
-              "nativeQueryRef": "productName"
+              "nativeQueryRef": "productName",
+              "active": true
             }
           ]
         }

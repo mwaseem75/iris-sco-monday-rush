@@ -2,3 +2,23 @@ relationship 4ebb4fc2-4aca-52de-83f7-e7d451352931
 	fromColumn: LateShipments.supplierId
 	toColumn: Suppliers.supplierId
 
+relationship c757ffcd-abbc-4b48-a2d2-c47432ebb454
+	joinOnDateBehavior: datePartOnly
+	fromColumn: LateShipments.requestedDate
+	toColumn: LocalDateTable_b7613198-89ad-4c04-8299-46e3850e8536.Date
+
+relationship a3c03816-d7f2-446d-83a8-9c75eb51e725
+	joinOnDateBehavior: datePartOnly
+	fromColumn: LateShipments.committedDate
+	toColumn: LocalDateTable_d105144a-6be5-43c7-8659-dba2e1066b3b.Date
+
+relationship 653630e8-c87b-4f72-9308-9a0135084fca
+	joinOnDateBehavior: datePartOnly
+	fromColumn: LateShipments.arrivalDate
+	toColumn: LocalDateTable_89c86fc3-786d-4b57-998b-61c9b7dd9a95.Date
+
+relationship 46b097b3-da04-48a0-9c51-b5910c22d5b2
+	joinOnDateBehavior: datePartOnly
+	fromColumn: Lots.expirationDate
+	toColumn: LocalDateTable_851837f3-d494-42d2-85ce-65c64abb7737.Date
+

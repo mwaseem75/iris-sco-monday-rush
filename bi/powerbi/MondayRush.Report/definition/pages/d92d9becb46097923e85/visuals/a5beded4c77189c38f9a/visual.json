@@ -1,12 +1,12 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.15.0/schema.json",
   "name": "a5beded4c77189c38f9a",
   "position": {
     "x": 940,
     "y": 385,
     "z": 9000,
-    "width": 320,
     "height": 320,
+    "width": 320,
     "tabOrder": 9000
   },
   "visual": {
@@ -27,7 +27,8 @@
                 }
               },
               "queryRef": "LateShipments.daysLate",
-              "nativeQueryRef": "daysLate"
+              "nativeQueryRef": "daysLate",
+              "active": true
             }
           ]
         },

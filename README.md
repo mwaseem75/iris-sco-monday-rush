@@ -19,7 +19,7 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 | Bonus Title | Proof | Added with "+" |
 |---|---|---|
 | Build Your Own Dataset | The `frost-week` scenario in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](#a-second-dataset-frost-week), [data/DATA.md](data/DATA.md)) | + |
-| Business Intelligence Visualization | Power BI only. A Power BI Project in [bi/powerbi](bi/powerbi) over read-only SQL views, with [docs/POWER_BI.md](docs/POWER_BI.md). Report built, file being added: `bi/MondayRush.pbix` and Power BI screenshots are not in the repository yet, so no "+" |  |
+| Business Intelligence Visualization | Power BI only. A Power BI Project in [bi/powerbi](bi/powerbi) over read-only SQL views, with [docs/POWER_BI.md](docs/POWER_BI.md). The report file is [bi/MondayRush.pbix](bi/MondayRush.pbix) (a PDF copy is [bi/MondayRush.pdf](bi/MondayRush.pdf)), three pages: [whom to call](docs/img/powerbi-whom-to-call.png), [what expires](docs/img/powerbi-what-expires.png), [can we pack](docs/img/powerbi-can-we-pack.png) | + |
 | Embedded Python | [python/mondayrush/lead_times.py](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table, in the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary`. 24 Python tests and 7 IRIS tests | + |
 | Docker Container Usage | [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](#install)) | + |
 | IPM Package Deployment | [module.xml](module.xml) and [docs/IPM.md](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([scripts/ipm-load.sh](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
@@ -165,7 +165,7 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 - The store order desk gives each open order one verdict from one flat rule. It never ships part of an order, never splits stock between warehouses, and only knows the deliveries on the purchase orders. The data does not link orders to baskets, so the desk does not add up to the basket plan; it only never promises more than the plan can pack.
 - One warehouse, one shared login. Tested on Windows with Docker Desktop and in WSL2 Ubuntu, not on a separate Linux machine.
 - Each Analytics Portal session holds a Community Edition licence slot until sign-out.
-- WhatsApp live mode and the IPM registry install were not tested, and the Power BI report file is not in the repository (see the Bonus Table).
+- WhatsApp live mode and the IPM registry install were not tested.
 - In SCO, deleting an issue with a queued analysis stalls later analyses. After an SCO upgrade run `scripts/weather-setup` to restore the production items.
 
 ## Credits and licences

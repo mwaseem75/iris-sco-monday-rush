@@ -32,6 +32,13 @@ table LateShipments
 		summarizeBy: none
 		sourceColumn: requestedDate
 
+		variation Variation
+			isDefault
+			relationship: c757ffcd-abbc-4b48-a2d2-c47432ebb454
+			defaultHierarchy: LocalDateTable_b7613198-89ad-4c04-8299-46e3850e8536.'Date Hierarchy'
+
+		annotation UnderlyingDateTimeDataType = Date
+
 	column committedDate
 		dataType: dateTime
 		formatString: yyyy-mm-dd
@@ -39,12 +46,26 @@ table LateShipments
 		summarizeBy: none
 		sourceColumn: committedDate
 
+		variation Variation
+			isDefault
+			relationship: a3c03816-d7f2-446d-83a8-9c75eb51e725
+			defaultHierarchy: LocalDateTable_d105144a-6be5-43c7-8659-dba2e1066b3b.'Date Hierarchy'
+
+		annotation UnderlyingDateTimeDataType = Date
+
 	column arrivalDate
 		dataType: dateTime
 		formatString: yyyy-mm-dd
 		lineageTag: 94d450c1-3be4-5ed4-885c-ef445c80818e
 		summarizeBy: none
 		sourceColumn: arrivalDate
+
+		variation Variation
+			isDefault
+			relationship: 653630e8-c87b-4f72-9308-9a0135084fca
+			defaultHierarchy: LocalDateTable_89c86fc3-786d-4b57-998b-61c9b7dd9a95.'Date Hierarchy'
+
+		annotation UnderlyingDateTimeDataType = Date
 
 	column arrivalIs
 		dataType: string
@@ -62,22 +83,27 @@ table LateShipments
 		dataType: double
 		formatString: \$#,0.00
 		lineageTag: 54bedad1-84b4-5e61-ba30-e7660cba5c35
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: shipmentValue
+
+		annotation SummarizationSetBy = Automatic
 
 	column daysLate
 		dataType: int64
 		formatString: 0
 		lineageTag: 426814bc-5891-5ca9-b946-bf7314821338
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: daysLate
+
+		annotation SummarizationSetBy = Automatic
 
 	partition LateShipments = m
 		mode: import
 		source =
-			let
-				Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
-				Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
-				Data = Schema{[Name = "BiLateShipments", Kind = "View"]}[Data]
-			in
-				Data
+				let
+					Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
+					Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
+					Data = Schema{[Name = "BiLateShipments", Kind = "View"]}[Data]
+				in
+					Data
+

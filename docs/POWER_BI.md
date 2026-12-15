@@ -9,14 +9,20 @@ same plan code the Monday page uses. Three pages:
 - **What expires:** a product slicer and the lots table, coloured by days left.
 - **Can we pack:** readiness by basket, with the part that runs short first.
 
-Power BI Desktop runs on Windows only. Screenshots of the report are not in the repository yet.
+Power BI Desktop runs on Windows only.
+
+![Whom do I call?](img/powerbi-whom-to-call.png)
+![What expires soon?](img/powerbi-what-expires.png)
+![Can we pack the plan?](img/powerbi-can-we-pack.png)
+
+The pictures show the report on the default date, 11 December 2026. In the first one the supplier Cocoa Ridge Chocolatiers is picked in the slicer.
 
 ## Open the report
 
 1. Start the stack: `docker compose up -d --build --wait`.
 2. Install the InterSystems IRIS ODBC driver on the PC if it is not there (64-bit, the entry
    "InterSystems IRIS ODBC35" in the ODBC Data Sources app).
-3. The report file will be `bi\MondayRush.pbix` (it is not in the repository yet). Open it in Power BI Desktop. It is built in Import
+3. The report file is `bi\MondayRush.pbix` (a PDF copy is `bi\MondayRush.pdf`). Open it in Power BI Desktop. It is built in Import
    mode, so it keeps a snapshot of the data and opens without the stack. **Refresh** on the Home
    tab reads the stack again.
 

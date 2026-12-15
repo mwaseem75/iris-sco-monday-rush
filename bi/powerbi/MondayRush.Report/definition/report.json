@@ -1,15 +1,30 @@
 {
-  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/3.3.0/schema.json",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/report/3.4.0/schema.json",
   "themeCollection": {
     "customTheme": {
       "name": "MondayRush.json",
       "reportVersionAtImport": {
-        "page": "2.1.0",
-        "report": "3.3.0",
-        "visual": "2.13.0"
+        "visual": "2.15.0",
+        "report": "3.4.0",
+        "page": "2.3.1"
       },
       "type": "RegisteredResources"
     }
+  },
+  "objects": {
+    "outspacePane": [
+      {
+        "properties": {
+          "expanded": {
+            "expr": {
+              "Literal": {
+                "Value": "false"
+              }
+            }
+          }
+        }
+      }
+    ]
   },
   "resourcePackages": [
     {
@@ -23,5 +38,10 @@
         }
       ]
     }
-  ]
+  ],
+  "settings": {
+    "useEnhancedTooltips": false,
+    "filterPaneHiddenInEditMode": true
+  },
+  "linguisticSchemaSyncVersion": 2
 }

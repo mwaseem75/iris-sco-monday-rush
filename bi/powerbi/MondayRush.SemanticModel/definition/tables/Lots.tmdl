@@ -52,8 +52,10 @@ table Lots
 		dataType: double
 		formatString: #,0
 		lineageTag: 3489af37-1ebf-5cfa-8d28-049d084f3858
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: quantity
+
+		annotation SummarizationSetBy = Automatic
 
 	column expirationDate
 		dataType: dateTime
@@ -62,12 +64,21 @@ table Lots
 		summarizeBy: none
 		sourceColumn: expirationDate
 
+		variation Variation
+			isDefault
+			relationship: 46b097b3-da04-48a0-9c51-b5910c22d5b2
+			defaultHierarchy: LocalDateTable_851837f3-d494-42d2-85ce-65c64abb7737.'Date Hierarchy'
+
+		annotation UnderlyingDateTimeDataType = Date
+
 	column daysToExpiry
 		dataType: int64
 		formatString: 0
 		lineageTag: a449f944-10ca-5931-8bb0-686de7ff447a
-		summarizeBy: none
+		summarizeBy: sum
 		sourceColumn: daysToExpiry
+
+		annotation SummarizationSetBy = Automatic
 
 	column status
 		dataType: string
@@ -78,9 +89,10 @@ table Lots
 	partition Lots = m
 		mode: import
 		source =
-			let
-				Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
-				Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
-				Data = Schema{[Name = "BiLots", Kind = "View"]}[Data]
-			in
-				Data
+				let
+					Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
+					Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
+					Data = Schema{[Name = "BiLots", Kind = "View"]}[Data]
+				in
+					Data
+

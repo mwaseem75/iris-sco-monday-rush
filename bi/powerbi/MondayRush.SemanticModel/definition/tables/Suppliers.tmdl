@@ -119,12 +119,51 @@ table Suppliers
 		summarizeBy: none
 		sourceColumn: expectedDelayDays
 
+	column reliabilityScore
+		dataType: double
+		lineageTag: 2ab15080-6094-4ad9-be74-d5961005a94d
+		summarizeBy: none
+		sourceColumn: reliabilityScore
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column p90DaysLate
+		dataType: double
+		lineageTag: 778487ff-1dd8-45b1-b972-9ee783f1d2c6
+		summarizeBy: none
+		sourceColumn: p90DaysLate
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column spreadDaysLate
+		dataType: double
+		lineageTag: 26ed2557-97cd-4df1-a5ec-adfc2172a61b
+		summarizeBy: none
+		sourceColumn: spreadDaysLate
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation PBI_FormatHint = {"isGeneralNumber":true}
+
+	column explanation
+		dataType: string
+		lineageTag: ade2cef8-25c5-463a-bd07-bc2932202d62
+		summarizeBy: none
+		sourceColumn: explanation
+
+		annotation SummarizationSetBy = Automatic
+
 	partition Suppliers = m
 		mode: import
 		source =
-			let
-				Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
-				Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
-				Data = Schema{[Name = "BiSupplierSummary", Kind = "View"]}[Data]
-			in
-				Data
+				let
+					Source = Odbc.DataSource("Driver={InterSystems IRIS ODBC35};Server=localhost;Port=1973;Database=SC", [HierarchicalNavigation = true]),
+					Schema = Source{[Name = "MondayRush", Kind = "Schema"]}[Data],
+					Data = Schema{[Name = "BiSupplierSummary", Kind = "View"]}[Data]
+				in
+					Data
+
