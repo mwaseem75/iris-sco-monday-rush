@@ -1710,7 +1710,10 @@ try {
     Add-WaCheck 'an old list tag does nothing and brings the current list' "L$older against List $newer" (
         $older -and $newer -and $older -ne $newer -and $answer.StartsWith('The list changed') -and $answer.EndsWith("List $newer") -and (Get-OpenKey) -ceq $before)
 
-    # everything new goes out in rounds of five, then nothing
+    # everything new goes out in rounds of five, then nothing. Start from an empty record and an empty chat,
+    # so an earlier sync or an opened phone page cannot have sent these already
+    Invoke-IrisStep 'Forget the sent alerts' @('set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()') | Out-Null
+    Invoke-RestMethod -Method Post -Uri "$MockUrl/api/clear" -ContentType 'application/json' -Body '{}' -TimeoutSec 30 | Out-Null
     $rounds = 0
     do { $check = Invoke-Post 'whatsapp/alerts' @{}; $rounds++ } while ($check.sent -gt 0 -and $rounds -lt 10)
     $again = Invoke-Post 'whatsapp/alerts' @{}

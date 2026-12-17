@@ -57,6 +57,13 @@ ClassMethod CheckLocked() As %DynamicObject [ Private ]
     return result
 }
 
+/// for the checks: forgets what was already sent, so the next sync treats every severity 1 action as new
+ClassMethod ForgetSent() As %Status
+{
+    kill ^MondayRush("whatsapp", "sent", "live")
+    return $$$OK
+}
+
 /// severity 1 actions still waiting, plus open humidity alerts. also forgets what no longer applies
 ClassMethod Collect(pActions As %DynamicArray, pHumidity As %DynamicArray, pScope As %String = "live") As %DynamicArray
 {

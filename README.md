@@ -1,81 +1,110 @@
 # Monday Rush
 
+[![install-test](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml/badge.svg)](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+![Supply Chain Orchestrator 1.7.3](https://img.shields.io/badge/SCO-1.7.3-0b6b8a.svg)
+![Install: docker compose](https://img.shields.io/badge/install-docker%20compose-2496ed.svg)
+
 <!-- tldr:start -->
 **TL;DR**
-Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Community Edition. It answers one question for Sam, who packs holiday gift baskets: can we pack the plan, and what do I do first today? On the sample data it says that 7,202 of 10,577 planned baskets can be packed and lists 52 actions in order, each with its reason and the numbers behind it. It does the four contest tasks (a supplier on-time KPI, the next lot to pack that skips expired and soon-to-expire lots, humidity alerts that open SCO issues, and a warehouse dashboard) and adds a verdict for every open store order (ships now, ships when a delivery arrives, or blocked), delivery slack per supplier, quality holds on lots, a "what changed" view, a one-page print sheet, a guided tour, WhatsApp for Sam, a REST API with an OpenAPI page, a Power BI project and an IPM module. Install with Docker: `docker compose up -d --build --wait`, then open http://localhost:52773/monday-rush/ and sign in as superuser / SYS. Source and documentation: https://github.com/mwaseem75/iris-sco-monday-rush
+Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Community Edition. It answers one question for Sam, who packs holiday gift baskets: can we pack the plan, and what do I do first today? On the sample data, 7,202 of 10,577 planned baskets can be packed, $190,716 of revenue is at risk, and 52 ranked actions say what to do first, each with its reason and the numbers behind it.
+- The four contest tasks: a supplier on-time KPI, the next lot to pack (skips expired and soon-to-expire lots), humidity alerts that open SCO issues, and a warehouse dashboard.
+- More: a verdict for every open store order, delivery slack per supplier, quality holds on lots, a "what changed" view, a print sheet, a guided tour, and approve or dismiss from a phone with WhatsApp (idea DPI-I-882).
+- Also: a REST API with an OpenAPI page, a Power BI project, an IPM module, Embedded Python, and a self-check page.
+- Install with Docker: `docker compose up -d --build --wait`, then open http://localhost:52773/monday-rush/ and sign in as superuser / SYS.
+- Source and documentation: https://github.com/mwaseem75/iris-sco-monday-rush
 <!-- tldr:end -->
 
-<img src="docs/img/monday-top.png" width="900" alt="The Monday page on 11 December 2026: can we pack the plan, the first actions and the numbers">
+<p align="center"><img src="docs/img/monday-top.png" width="900" alt="The Monday page on 11 December 2026: can we pack the plan, the first actions and the numbers"></p>
+
+[Try it](#try-it-in-three-minutes) · [Features](#features) · [What Sam sees](#what-sam-sees) · [The four contest tasks](#the-four-contest-tasks) · [Bonus Table](#bonus-table) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
+
+## Why Monday Rush is different
+
+1. **It says what to do first, not only what is wrong.** 52 actions, ranked by severity and then by the money at stake. Each one has a reason and up to five lines of evidence that you can open.
+2. **Sam can decide from his phone.** A WhatsApp adapter, operation and service (idea DPI-I-882). Type `APPROVE 1` in the chat and the action moves to "Approved" on the board. The chat in this repository is a local stand-in; live mode needs a Meta business account and was not tested.
+3. **It writes back to SCO.** Approve, snooze and dismiss change the action's SCO issue, so SCO stays the place where the decision is recorded.
+4. **Every figure can be checked.** `verify` recomputes the numbers from the CSV files with separate code and compares them with the app, and the app has a 17-check self-check page. The plan is a greedy rule you can follow by hand. There is no model in the loop.
+5. **It goes past the four tasks.** Every open store order gets a verdict (ships now, ships when a delivery arrives, or blocked), each supplier gets a delivery slack in days, and a lot can be put on quality hold.
+6. **One command, on the real SCO image.** The data and the app are inside the image. A GitHub workflow runs the install and the checks on every push.
+
+## Features
+
+Each row says what the feature does in a line or two, and where to read more.
+
+**The four contest tasks**
+
+| Feature | What it does | Read more |
+|---|---|---|
+| Supplier on-time KPI | On-time delivery by supplier and carrier, from purchase orders and supply shipments. Overall 82.8%; Ribbon & Box Packaging is best, Prairie Crunch Snacks worst. | [the four contest tasks](#the-four-contest-tasks) |
+| Next lot to pack | `GET /monday-rush/lots/next?item=PART004` returns the lot that expires next and skips empty, expired and too-soon lots, with the reason when nothing qualifies. | [task 2](#the-four-contest-tasks), [API](docs/API.md) |
+| Humidity alerts | An Interoperability production reads a weather feed and keeps one SCO issue open per location while humidity is high. Replay, live and storm modes. | [task 3](#the-four-contest-tasks) |
+| Warehouse dashboard | Expiring stock, late sales orders and revenue by product on the Monday page, an IRIS Analytics dashboard and a Workbench layout. | [task 4](#the-four-contest-tasks), [screens](docs/SCREENS.md) |
+
+**What Sam gets beyond the tasks**
+
+| Feature | What it does | Read more |
+|---|---|---|
+| Basket readiness plan | Can we pack the plan? Serves demand by need date from stock and open deliveries, first expiry first, and adds each supplier's usual delay. | [docs/PLANNING.md](docs/PLANNING.md) |
+| Ranked actions with Why | 52 actions (reorder, expedite, call supplier, use first, sell off, write off), ranked by severity and money at stake, each with its evidence. | [docs/PLANNING.md](docs/PLANNING.md) |
+| Write-back to SCO | Approve, snooze and dismiss change the action's SCO issue, so SCO stays the record of the decision. | [more than the four tasks](#more-than-the-four-tasks) |
+| Store order desk | Every open store order gets a verdict: ships now, ships when a delivery arrives, or blocked. | [store orders](docs/PLANNING.md#store-orders) |
+| Delivery slack | How many days each supplier can be late before baskets are lost. | [docs/PLANNING.md](docs/PLANNING.md) |
+| Quality holds | Take one lot out of the plan after a failed inspection, and release it later. | [more than the four tasks](#more-than-the-four-tasks) |
+| What changed, print sheet, tour | Compare today with the plan Sam last reviewed, print a one-page Monday sheet, or take a nine-step tour of the page. | [more than the four tasks](#more-than-the-four-tasks) |
+
+**Channels and reports**
+
+| Feature | What it does | Read more |
+|---|---|---|
+| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone. | [docs/WHATSAPP.md](docs/WHATSAPP.md) |
+| REST API and OpenAPI | 38 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
+| Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [docs/POWER_BI.md](docs/POWER_BI.md) |
+| Superset (optional) | An Apache Superset dashboard over the same views, started with `-Bi` / `--bi`. An extra, not the BI bonus. | [install options](#install) |
+
+**Engineering**
+
+| Feature | What it does | Read more |
+|---|---|---|
+| Checks you can run | `verify` recomputes the numbers from the CSV files with separate code; a self-check page runs 17 checks in about a second. | [how to verify](#how-to-verify) |
+| IPM module | `module.xml`, module `monday-rush` 1.0.0, loaded in the running container with one script. | [docs/IPM.md](docs/IPM.md) |
+| Embedded Python | A supplier reliability score and a plain sentence per supplier, from its delivery history. | [more than the four tasks](#more-than-the-four-tasks) |
+| Second dataset | Install `frost-week` to see the plan, actions and supplier table change. | [frost-week](#a-second-dataset-frost-week) |
+| One-command install | Data and app are in the image; a GitHub workflow runs the install and the checks on every push. | [install](#install) |
 
 ## Try it in three minutes
 
-1. `docker compose up -d --build --wait` (about 3 to 6 minutes the first time, 6 GB of disk).
+1. `docker compose up -d --build --wait` (about 4 minutes the first time, plus the download of the 3.9 GB SCO image if you do not have it yet; 6 GB of disk).
 2. Open http://localhost:52773/monday-rush/ and sign in as `superuser` / `SYS`.
 3. Press **Open Sam's phone**, type `ACTIONS`, then `APPROVE 1`: the action moves to "Approved" on the board and SCO's issue changes status.
 4. Press **Tour** for nine steps over the page, or open http://localhost:52773/monday-rush/selfcheck for 17 checks.
 
-## Bonus Table
+## What Sam sees
 
-| Bonus Title | Proof | Added with "+" |
-|---|---|---|
-| Build Your Own Dataset | The `frost-week` scenario in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](#a-second-dataset-frost-week), [data/DATA.md](data/DATA.md)) | + |
-| Business Intelligence Visualization | Power BI only. A Power BI Project in [bi/powerbi](bi/powerbi) over read-only SQL views, with [docs/POWER_BI.md](docs/POWER_BI.md). The report file is [bi/MondayRush.pbix](bi/MondayRush.pbix) (a PDF copy is [bi/MondayRush.pdf](bi/MondayRush.pdf)), three pages: [whom to call](docs/img/powerbi-whom-to-call.png), [what expires](docs/img/powerbi-what-expires.png), [can we pack](docs/img/powerbi-can-we-pack.png) | + |
-| Embedded Python | [python/mondayrush/lead_times.py](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table, in the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary`. 24 Python tests and 7 IRIS tests | + |
-| Docker Container Usage | [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](#install)) | + |
-| IPM Package Deployment | [module.xml](module.xml) and [docs/IPM.md](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([scripts/ipm-load.sh](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
-| Online Demo | in progress |  |
-| Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [src/MondayRush/WhatsApp](src/MondayRush/WhatsApp), used by the briefing and the alerts ([docs/WHATSAPP.md](docs/WHATSAPP.md)) | + |
-| Find a Bug in Supply Chain Orchestrator | in progress |  |
-| Complete the Survey | in progress |  |
-| First Article on Developer Community | in progress |  |
-| Second Article on Developer Community | in progress |  |
-| Video | in progress |  |
+<p align="center"><img src="docs/img/monday-phone.png" width="900" alt="Sam's phone beside the board, after one approval typed in the chat"></p>
 
-## Three-minute tour for reviewers
+<p align="center"><em>Sam's phone beside the board. One <code>APPROVE 1</code> in the chat, and the action is under "Approved".</em></p>
 
-1. Start it (see [Install](#install)), open http://localhost:52773/monday-rush/ and sign in as `superuser` / `SYS`. The page says 7,202 of 10,577 planned baskets can be packed.
-2. Under "Needs your decision", open **Why** on the first action, "Reorder 11,136 Dark Chocolate Santas": the money at stake and the evidence.
-3. Press **Approve**, then open http://localhost:52773/api/SC/scdata/v1/issues/MR-REORDER-PART008. SCO's issue has the status "workflow action triggered".
-4. Press **Open Sam's phone** at the top. A WhatsApp test chat slides in beside the board. Type `ACTIONS`, then `APPROVE 1` (`HELP` lists the rest), and the action appears under "Approved" on the board within a few seconds.
-5. In "Store orders", read the strip (185 ship now, 319 ship when a delivery arrives, 0 blocked, 82 already late) and open a row for "Why this verdict".
-6. Under "Next lot to pack", enter `PART008` and press **Hold** on lot `df50ef52`: the banner says the plan lost 43 baskets and the store orders panel says 18 orders changed verdict. **Release** puts everything back.
-7. Press **Tour** for nine steps over the same page, or open http://localhost:52773/monday-rush/api-docs for the API and http://localhost:52773/monday-rush/selfcheck for 17 checks of the running app.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/img/actions-why.png" alt="An action with its evidence"><br><sub><b>Why this action.</b> The reason, the money and the evidence lines.</sub></td>
+    <td width="50%"><img src="docs/img/monday-orders.png" alt="Store orders with a verdict for each"><br><sub><b>Store orders.</b> A verdict for every open order, with the date and what it waits for.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/delivery-slack.png" alt="Delivery slack per supplier"><br><sub><b>Delivery slack.</b> How many days each supplier can be late before a basket fails.</sub></td>
+    <td width="50%"><img src="docs/img/lots-hold.png" alt="A lot on hold and the plan change"><br><sub><b>Quality hold.</b> One lot out of the plan, and the orders that moved.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/humidity-alert.png" alt="The humidity alert as an SCO issue"><br><sub><b>Humidity alert.</b> The reading crosses the limit and an SCO issue opens.</sub></td>
+    <td width="50%"><img src="docs/img/print-sheet.png" alt="The one-page print sheet"><br><sub><b>Print sheet.</b> One page for the warehouse wall.</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/img/powerbi-whom-to-call.png" alt="Power BI: whom do I call?"><br><sub><b>Power BI.</b> Pick a supplier, see its late shipments, decide whom to call.</sub></td>
+    <td width="50%"><img src="docs/img/api-docs.png" alt="The API page"><br><sub><b>REST API.</b> Swagger page served by the app, works offline.</sub></td>
+  </tr>
+</table>
 
-## Install
-
-You need Docker with Compose v2 (4 GB of memory for Docker is enough), about 6 GB of free disk space, free ports 52773, 1973 and 8089, and internet for the first build, which takes about 3 to 6 minutes. Windows, Linux and macOS work the same. One command, in a terminal in the repository folder:
-
-```bash
-git clone https://github.com/mwaseem75/iris-sco-monday-rush.git
-cd iris-sco-monday-rush
-docker compose up -d --build --wait
-```
-
-> [!IMPORTANT]
-> **Linux:** `docker` needs `sudo` unless your user is in the `docker` group. Either write `sudo docker compose up -d --build --wait`, or add yourself once with `sudo usermod -aG docker $USER` and log in again. On Windows and macOS no `sudo` is needed.
-
-Then open http://localhost:52773/monday-rush/ (keep the last slash) and sign in as `superuser` / `SYS`. That login is the local development default of the SCO image; keep the stack off networks you do not trust.
-
-The build starts from the pinned SCO image, downloads the 17 contest CSV files (commit `90f15b9`, each checked against `scripts/dataset.sha256`), loads them and sets up the app, cubes, KPIs, weather and WhatsApp. The data is inside the image and nothing is mounted. `.env.example` lists the ports you can change.
-
-**Options.** The scripts run the same command, add what you ask for and run the checks (about 3 minutes more):
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1    # Windows PowerShell
-```
-
-```bash
-bash scripts/install.sh                                         # Git Bash, Linux, macOS
-```
-
-| Option (PowerShell / bash) | Adds |
-|---|---|
-| `-Scenario frost-week` / `--scenario frost-week` | [the second dataset](#a-second-dataset-frost-week); or `SCENARIO=frost-week docker compose up -d --build --wait` |
-| `-Workbench` / `--workbench` | [SCO Workbench](https://github.com/intersystems-community/sco-workbench) at commit `552b3cc` on http://localhost:3000/workbench?view=dashboard, with `dashboards/monday-rush.json` |
-| `-Bi` / `--bi` | the optional Superset report (below) |
-| `-Ipm` / `--ipm` | loads the app as an IPM module ([docs/IPM.md](docs/IPM.md)) |
-
-**Stop and reset.** `docker compose stop` keeps the data; `docker compose down -v` returns to the data in the image. A second copy needs its own `COMPOSE_PROJECT_NAME`. For a single container: `docker build -t monday-rush . && docker run -d -p 52773:52773 -e EMBED_FEEDS=1 monday-rush` ([docs/DEMO.md](docs/DEMO.md#one-container)). The SCO portal is at http://localhost:52773/csp/sys/UtilHome.csp. Apple Silicon: only amd64 was tested.
+More pictures: [docs/SCREENS.md](docs/SCREENS.md).
 
 ## The four contest tasks
 
@@ -120,6 +149,81 @@ More pictures: [docs/SCREENS.md](docs/SCREENS.md).
 
 Synthetic rows in the contest CSV format in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py): a supplier (Mistletoe Imports) with 12 purchase orders and shipments, 9 lots of PART001, PART004 and PART008, and 8 late sales orders. Install it with `-Scenario frost-week` / `--scenario frost-week`; the image is rebuilt, and an install without the option goes back. Then Mistletoe Imports tops the supplier table (70.0% late), the top reorder drops to 10,386 Chocolate Santas, and 7,490 baskets can be packed. Before and after: [data/DATA.md](data/DATA.md#what-it-changes).
 
+## Bonus Table
+
+| Bonus Title | Proof | Added with "+" |
+|---|---|---|
+| Build Your Own Dataset | The `frost-week` scenario in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](#a-second-dataset-frost-week), [data/DATA.md](data/DATA.md)) | + |
+| Business Intelligence Visualization | Power BI only. A Power BI Project in [bi/powerbi](bi/powerbi) over read-only SQL views, with [docs/POWER_BI.md](docs/POWER_BI.md). The report file is [bi/MondayRush.pbix](bi/MondayRush.pbix) (a PDF copy is [bi/MondayRush.pdf](bi/MondayRush.pdf)), three pages: [whom to call](docs/img/powerbi-whom-to-call.png), [what expires](docs/img/powerbi-what-expires.png), [can we pack](docs/img/powerbi-can-we-pack.png) | + |
+| Embedded Python | [python/mondayrush/lead_times.py](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table, in the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary`. 24 Python tests and 7 IRIS tests | + |
+| Docker Container Usage | [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](#install)) | + |
+| IPM Package Deployment | [module.xml](module.xml) and [docs/IPM.md](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([scripts/ipm-load.sh](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
+| Online Demo | in progress |  |
+| Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [src/MondayRush/WhatsApp](src/MondayRush/WhatsApp), used by the briefing and the alerts ([docs/WHATSAPP.md](docs/WHATSAPP.md)) | + |
+| Find a Bug in Supply Chain Orchestrator | in progress |  |
+| Complete the Survey | in progress |  |
+| First Article on Developer Community | in progress |  |
+| Second Article on Developer Community | in progress |  |
+| Video | in progress |  |
+
+## Three-minute tour for reviewers
+
+1. Start it (see [Install](#install)), open http://localhost:52773/monday-rush/ and sign in as `superuser` / `SYS`. The page says 7,202 of 10,577 planned baskets can be packed.
+2. Under "Needs your decision", open **Why** on the first action, "Reorder 11,136 Dark Chocolate Santas": the money at stake and the evidence.
+3. Press **Approve**, then open http://localhost:52773/api/SC/scdata/v1/issues/MR-REORDER-PART008. SCO's issue has the status "workflow action triggered".
+4. Press **Open Sam's phone** at the top. A WhatsApp test chat slides in beside the board. Type `ACTIONS`, then `APPROVE 1` (`HELP` lists the rest), and the action appears under "Approved" on the board within a few seconds.
+5. In "Store orders", read the strip (185 ship now, 319 ship when a delivery arrives, 0 blocked, 82 already late) and open a row for "Why this verdict".
+6. Under "Next lot to pack", enter `PART008` and press **Hold** on lot `df50ef52`: the banner says the plan lost 43 baskets and the store orders panel says 18 orders changed verdict. **Release** puts everything back.
+7. Press **Tour** for nine steps over the same page, or open http://localhost:52773/monday-rush/api-docs for the API and http://localhost:52773/monday-rush/selfcheck for 17 checks of the running app.
+
+## Install
+
+You need Docker with Compose v2 (4 GB of memory for Docker is enough), about 6 GB of free disk space, free ports 52773, 1973 and 8089, and internet for the first build. The build takes about 4 minutes once the 3.9 GB SCO image is on your machine; downloading that image the first time depends on your connection. Windows, Linux and macOS work the same. One command, in a terminal in the repository folder:
+
+```bash
+git clone https://github.com/mwaseem75/iris-sco-monday-rush.git
+cd iris-sco-monday-rush
+docker compose up -d --build --wait
+```
+
+> [!IMPORTANT]
+> **Linux:** `docker` needs `sudo` unless your user is in the `docker` group. Either write `sudo docker compose up -d --build --wait`, or add yourself once with `sudo usermod -aG docker $USER` and log in again. On Windows and macOS no `sudo` is needed.
+
+Then open http://localhost:52773/monday-rush/ (keep the last slash) and sign in as `superuser` / `SYS`. That login is the local development default of the SCO image; keep the stack off networks you do not trust.
+
+The build starts from the pinned SCO image, downloads the 17 contest CSV files (commit `90f15b9`, each checked against `scripts/dataset.sha256`), loads them and sets up the app, cubes, KPIs, weather and WhatsApp. The data is inside the image and nothing is mounted. `.env.example` lists the ports you can change.
+
+**Options.** The scripts run the same command, add what you ask for and run the checks (about 3 minutes more):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1    # Windows PowerShell
+```
+
+```bash
+bash scripts/install.sh                                         # Git Bash, Linux, macOS
+```
+
+| Option (PowerShell / bash) | Adds |
+|---|---|
+| `-Scenario frost-week` / `--scenario frost-week` | [the second dataset](#a-second-dataset-frost-week); or `SCENARIO=frost-week docker compose up -d --build --wait` |
+| `-Workbench` / `--workbench` | [SCO Workbench](https://github.com/intersystems-community/sco-workbench) at commit `552b3cc` on http://localhost:3000/workbench?view=dashboard, with `dashboards/monday-rush.json` |
+| `-Bi` / `--bi` | the optional Superset report (below) |
+| `-Ipm` / `--ipm` | loads the app as an IPM module ([docs/IPM.md](docs/IPM.md)) |
+
+**Stop and reset.** `docker compose stop` keeps the data; `docker compose down -v` returns to the data in the image. A second copy needs its own `COMPOSE_PROJECT_NAME`. For a single container: `docker build -t monday-rush . && docker run -d -p 52773:52773 -e EMBED_FEEDS=1 monday-rush` ([docs/DEMO.md](docs/DEMO.md#one-container)). The SCO portal is at http://localhost:52773/csp/sys/UtilHome.csp. Apple Silicon: only amd64 was tested.
+
+## Troubleshooting
+
+| What you see | Likely cause | What to do |
+|---|---|---|
+| `port is already allocated` | Another program uses 52773, 1973 or 8089 | Stop it, or copy `.env.example` to `.env` and change the ports |
+| `permission denied` from `docker` on Linux | Your user is not in the `docker` group | Use `sudo`, or add yourself once (see the note under [Install](#install)) |
+| A second copy of the stack replaces the first | Both use the same Compose project name and ports | Give the second copy its own `COMPOSE_PROJECT_NAME` and its own ports in `.env` |
+| The phone panel is empty or says WhatsApp is off | WhatsApp is off after install | Press **Open Sam's phone**; it switches the channel to the local stand-in |
+| The numbers differ from this README | The date or settings were changed | Set the date back to 11 Dec 2026 and 21 days, or run `docker compose down -v` to return to the data in the image |
+| The Analytics Portal asks you to sign in again | Each portal session holds a Community Edition licence slot until sign-out | Sign out of the portal when you are done |
+| Humidity alerts stop working after an SCO upgrade | The production items were replaced | Run `scripts/weather-setup` |
+
 ## How to verify
 
 Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash scripts/<name>.sh`, with the stack up. Scripts that change settings put them back. `verify`, `test` and the browser check also pause the 10 minute sync task while they run and resume it; `scripts/sync-task` shows or sets that by hand.
@@ -139,11 +243,43 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 
 ## Architecture
 
+```
+ contest CSV files ──► SC_Data tables in SCO (read only)
+                              │
+       ┌──────────────────────┼─────────────────────────┐
+       ▼                      ▼                         ▼
+ SCO cubes and KPIs     MondayRush.Engine        SCO production (Interoperability)
+ (IRIS Analytics)       plan, actions, store     ├─ weather feed  ◄── weather-feed container
+                        orders, slack, holds     └─ WhatsApp      ◄─► whatsapp-mock container
+       │                      │                         │
+       └──────────────► REST API  /monday-rush ◄────────┘
+                              │
+     Monday page · print sheet · WhatsApp · Power BI (SQL views) · SCO issues (write-back)
+```
+
 - **Data:** SCO's own tables (`SC_Data`), loaded from the contest CSV files. The app only reads them. Its own state (settings, decisions, holds, snapshots) is in the global `^MondayRush`.
 - **Plan engine:** `MondayRush.Engine`, `PlanRules`, `StoreOrders`, `Slack`, `Holds`: one plan, cached by settings, recomputed in the background after a change.
 - **SCO side:** cubes and KPIs (`kpi/`), a custom object and an Interoperability production for weather and WhatsApp, issues through SCO's data API, a Task Manager job every 10 minutes (`SyncTask`).
 - **Outside SCO's code:** `python/mondayrush` (Embedded Python), `tools/weather-feed` and `tools/whatsapp-mock` (small standard library Python containers).
 - **Interfaces:** the Monday page (`web/`), the REST API (`MondayRush.Api`), WhatsApp, SQL views for Power BI and Superset.
+
+## Repository layout
+
+```
+Dockerfile, docker-compose.yml   one image with the data and the app, plus two small stand-in containers
+module.xml                       the IPM module
+src/MondayRush/                  ObjectScript: plan engine, REST API, weather and WhatsApp (WhatsApp/)
+python/                          Embedded Python (mondayrush/) and its tests
+web/                             the Monday page, the tour and the bundled Swagger UI
+kpi/, dashboards/                SCO KPI definitions and the Workbench layout
+bi/                              the Power BI project (powerbi/) and the report file
+data/                            the frost-week scenario and the recorded weather
+tools/                           weather-feed, whatsapp-mock and the optional Superset report
+docker/                          build and start scripts used inside the image
+scripts/                         install, verify, test, screenshots, link check
+tests/                           ObjectScript unit tests and the tests of the frost-week files
+docs/                            the notes listed under Documentation, openapi.yaml and the pictures
+```
 
 ## Documentation
 

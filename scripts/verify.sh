@@ -13,13 +13,14 @@ status=0
 if [ -n "$ACTIVE_SCENARIO" ]; then echo "Scenario $ACTIVE_SCENARIO: comparing with the merged files in $DATA_DIR"; fi
 
 # relative paths work for both Windows and Unix builds of Python
-MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" MR_PLAN_LIMIT="${MR_PLAN_LIMIT:-5}" MR_SETTINGS_LIMIT="${MR_SETTINGS_LIMIT:-3}" MR_REFRESH_LIMIT="${MR_REFRESH_LIMIT:-10}" MR_OPENAPI="$OPENAPI_FILE" \
+MR_ROOT="$ROOT" MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" MR_PLAN_LIMIT="${MR_PLAN_LIMIT:-5}" MR_SETTINGS_LIMIT="${MR_SETTINGS_LIMIT:-3}" MR_REFRESH_LIMIT="${MR_REFRESH_LIMIT:-10}" MR_OPENAPI="$OPENAPI_FILE" \
 "$PYTHON" -I - <<'PY' || status=1
 import base64
 import csv
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -1788,7 +1789,13 @@ try:
                  older != "" and newer != "" and older != newer and answer.startswith("The list changed")
                  and answer.endswith("List " + newer) and open_key() == before)
 
-    # everything new goes out in rounds of five, then nothing
+    # everything new goes out in rounds of five, then nothing. Start from an empty record and an empty chat,
+    # so an earlier sync or an opened phone page cannot have sent these already
+    forget = subprocess.run(["docker", "compose", "exec", "-T", "sco", "sh", "-c", "tr -d '\\r' | iris session iris -U SC"], cwd=os.environ["MR_ROOT"], capture_output=True, timeout=300,
+                            input=b'set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()\nwrite !,$select($system.Status.IsOK(sc):"MR-OK",1:"MR-FAIL"),!\nhalt\n')
+    if b"MR-OK" not in forget.stdout:
+        raise SystemExit("could not forget the sent alerts: " + forget.stdout.decode(errors="replace"))
+    mock("/api/clear", {})
     rounds = 0
     while rounds < 10:
         sent = post("whatsapp/alerts", {})["sent"]
