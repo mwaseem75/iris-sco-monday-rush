@@ -137,6 +137,29 @@ checks that for every action type.
 `asOf`, packable baskets, revenue at risk, action ids with severity and decision, held lots and open
 humidity alerts. `GET /changes` compares the plan now with the last snapshot. Nothing in SCO is written.
 
+## Decide by
+
+Only `REORDER`, `EXPEDITE` and `USE_FIRST` carry `decideBy` (a date) and `decideByText` (what it means),
+shown on the action row and as a line of its own under the evidence (not one of the five evidence lines). Both come from numbers the plan already has, and
+both follow `asOf`, not the clock. A date that has passed shows as `asOf`, "today". `dueDate` is a separate,
+older field and is not changed.
+
+| Action | decideBy |
+|---|---|
+| `REORDER` | the first shortage date minus the shortest median days from order to delivery among the part's suppliers, so a new order lands on the day the part runs short. Today when that day has passed. No date when no supplier has a lead time. |
+| `EXPEDITE` | the first shortage date the part can still be helped with: the delivery has to land by then. |
+| `USE_FIRST` | the last usable day of the lot: expiry date minus the minimum days (and the boundary setting). Today when that has passed. |
+| `WRITE_OFF_OR_SELL` | none. Nothing in the data says when surplus has to be sold or written off, and no date is made up. |
+| `LATE_SHIPMENT` | none, for the same reason. |
+
+## Decisions and undo
+
+Approve, dismiss and snooze are written to `^MondayRush("decisionlog")` with the time, the action, the channel
+(`page` or `phone`) and whether the decision was undone. The last 200 are kept, and the demo reset empties them.
+Undo is the same step as `reset`: the stored decision goes and the issue sync runs again, so a decision that
+had closed or advanced the issue puts it back the way the plan alone would have it. Nothing in SCO is written
+by hand.
+
 ## Store orders
 
 Sam's second Monday question: of the store orders waiting, which can still ship, which are stuck, and

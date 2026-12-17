@@ -12,6 +12,7 @@
   var last = {};
   var showAll = false;
   var lastActions = null;
+  var LOG_LINES = 5;
   var loadNumber = 0;
 
   function $(selector) { return document.querySelector(selector); }
@@ -177,8 +178,17 @@
     var explain = action.explain;
     if (!explain) return null;
     var list = el('ul', { class: 'evidence-lines' }, ...explain.lines.map(function (line) { return el('li', {}, readable(line)); }));
-    var box = el('details', { class: 'evidence', 'data-action': action.id }, el('summary', {}, 'Why this action? Show the evidence'), list);
+    // the decide-by date is not one of the evidence lines, so it gets a line of its own under them
+    var decideBy = action.decideByText ? el('p', { class: 'decide-by' }, readable(action.decideByText)) : null;
+    var box = el('details', { class: 'evidence', 'data-action': action.id }, el('summary', {}, 'Why this action? Show the evidence'), list, decideBy);
     return box;
+  }
+
+  // "decide by 14 Dec 2026", or "today" on the plan's own date; nothing when the action has no honest date
+  function decideByText(action) {
+    if (!action.decideBy) return '';
+    var asOf = lastActions ? lastActions.asOf : '';
+    return ', decide by ' + (action.decideBy === String(asOf).slice(0, 10) ? 'today' : day(action.decideBy));
   }
 
   function actionItem(action) {
@@ -190,7 +200,7 @@
       why,
       evidenceNode(action),
       el('div', { class: 'row' },
-        el('span', { class: 'meta' }, action.suggestedOwner + ', due ' + day(action.dueDate) + ', ' + money(action.moneyAtStake) + ' at stake'),
+        el('span', { class: 'meta', title: action.decideByText || '' }, action.suggestedOwner + ', due ' + day(action.dueDate) + decideByText(action) + ', ' + money(action.moneyAtStake) + ' at stake'),
         button('Approve', action, 'approve', 'Approve'),
         button('Snooze ' + SNOOZE_DAYS + ' days', action, 'snooze', 'Snooze ' + SNOOZE_DAYS + ' days'),
         button('Dismiss', action, 'dismiss', 'Dismiss')));
@@ -202,10 +212,59 @@
     return item;
   }
 
+  // takes the decision back through the server, so the log and the issue follow
+  function undo(id, title, buttonNode) {
+    buttonNode.disabled = true;
+    notice('Undoing...');
+    call('decisions/undo', { id: id })
+      .then(function (result) { return loadActions().then(function () { notice(result.message); }); })
+      .catch(function (error) {
+        buttonNode.disabled = false;
+        notice('Not undone. ' + error.message, true);
+      });
+  }
+
+  function undoButton(id, title) {
+    var node = el('button', { type: 'button', 'aria-label': 'Undo: ' + title }, 'Undo');
+    node.addEventListener('click', function () { undo(id, title, node); });
+    return node;
+  }
+
   function doneItem(action) {
     var decision = action.decision;
     var state = decision.state === 'snoozed' ? 'snoozed until ' + day(decision.until) : decision.state;
-    return el('li', {}, el('span', {}, action.title + ' (' + state + ')'), button('Undo', action, 'reset', 'Undo'));
+    return el('li', {}, el('span', {}, action.title + ' (' + state + ')'), undoButton(action.id, action.title));
+  }
+
+  /* decisions today */
+
+  function logItem(entry, canUndo) {
+    var word = entry.decision.charAt(0).toUpperCase() + entry.decision.slice(1);
+    var text = entry.time.slice(11, 16) + ' ' + word + ': ' + entry.action + ' (' + (entry.channel === 'phone' ? 'phone' : 'page') + ')';
+    var item = el('li', entry.undone ? { class: 'undone' } : {}, el('span', {}, text + (entry.undone ? ', undone' : '')));
+    if (!entry.undone && canUndo) item.appendChild(undoButton(entry.actionId, entry.action));
+    return item;
+  }
+
+  function showLog(data) {
+    // the times are UTC, so the day is too, and the phone's LOG says the same
+    var today = new Date().toISOString().slice(0, 10);
+    var seen = {};
+    var entries = data.decisions.filter(function (entry) { return entry.time.slice(0, 10) === today; });
+    $('#log-count').textContent = '(' + entries.length + ')';
+    // newest first, so the first live entry of an action is the one an undo takes back
+    var items = entries.map(function (entry) {
+      var canUndo = !entry.undone && !seen[entry.actionId];
+      if (!entry.undone) seen[entry.actionId] = true;
+      return logItem(entry, canUndo);
+    });
+    // the newest few are shown, the box does not scroll
+    if (items.length > LOG_LINES) items = items.slice(0, LOG_LINES).concat(el('li', { class: 'empty' }, (entries.length - LOG_LINES) + ' older not shown.'));
+    fill($('#log'), items.length ? items : [el('li', { class: 'empty' }, 'No decisions yet today.')]);
+  }
+
+  function loadLog() {
+    return call('decisions?limit=50').then(showLog, function (error) { sectionError($('#log'), 'the decisions', error); });
   }
 
   function showActions(data) {
@@ -233,6 +292,7 @@
 
     $('#aside-count').textContent = '(' + data.hidden.length + ')';
     fill($('#aside'), data.hidden.length ? data.hidden.map(doneItem) : [el('li', { class: 'empty' }, 'None.')]);
+    loadLog();
   }
 
   function loadActions() {
@@ -1040,7 +1100,7 @@
       } },
     { target: '#decisions', title: 'The top action, and why',
       text: function () {
-        return 'Actions are ordered by priority first, then by the money at stake. Each has a one-line reason, and "Why this action?" opens the evidence: the lots, suppliers, dates and quantities the plan used. Approve, snooze or dismiss is Sam\'s call; the tour will not press them.';
+        return 'Actions are ordered by priority first, then by the money at stake. "Why this action?" opens the evidence, and every action with a deadline says "decide by". Approve, snooze or dismiss is Sam\'s call, and Undo takes it back; the tour will not press them.';
       },
       before: function () { var first = $('#todo .evidence'); if (first) first.open = true; } },
     { target: '#orders', title: 'Store orders: which can still ship',
@@ -1069,7 +1129,7 @@
       } },
     { target: '#whatsapp', title: 'WhatsApp for Sam',
       text: function () {
-        return 'Sam gets the briefing on WhatsApp and can answer with APPROVE 1, WHATIF Ribbon 3, HOLD, RELEASE or CHANGES. The test phone opens from here, so the whole conversation can be tried without a real number.';
+        return 'Sam gets the briefing on WhatsApp and can answer with APPROVE 1, UNDO, LOG, WHATIF Ribbon 3, HOLD, RELEASE or CHANGES. The test phone opens from here, so the whole conversation can be tried without a real number.';
       } },
     { target: 'footer', title: 'The API page and the self-check',
       text: function () {

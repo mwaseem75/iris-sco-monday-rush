@@ -20,6 +20,7 @@ Method OnAfterOneTest(pTestName As %String) As %Status
 Method Clean() As %Status
 {
     kill ^MondayRush("decision", ..#SCOPE)
+    do ##class(MondayRush.DecisionLog).Clear(..#SCOPE)
     set rows = ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Data.Issue WHERE source = ?", ##class(MondayRush.Workflow).Source(..#SCOPE))
     if rows.%SQLCODE < 0 return $$$ERROR($$$GeneralError, "cleanup SQL "_rows.%SQLCODE)
     return $$$OK
@@ -149,6 +150,81 @@ Method TestSnoozeEndsOnItsDate()
     do $$$AssertEquals(##class(MondayRush.Workflow).Apply(actions, ..Day + 3, ..#SCOPE).visible.%Size(), 1, "back on the date")
     do ##class(MondayRush.Workflow).Sync(actions, ..Day + 3, ..#SCOPE)
     do $$$AssertEquals(..Issue("A").status, "open")
+}
+
+// an undo is a reset and a sync: the issue goes back to what the plan alone gives it
+Method TestUndoApproveGivesTheIssueStatusBack()
+{
+    set actions = [(..Fake("A", 1))]
+    do ..Sync(actions)
+    do $$$AssertEquals(..Issue("A").status, "open")
+    do ..Decide("A", "approve", "ordered by phone")
+    do ..Sync(actions)
+    do $$$AssertEquals(..Issue("A").status, "workflow action triggered")
+    do ..Decide("A", "reset", "")
+    do ..AssertSync(actions, 0, 1, 0, "the undo")
+    set issue = ..Issue("A")
+    do $$$AssertEquals(issue.status, "open")
+    do $$$AssertEquals(issue.resolutionUser, "", "nobody has resolved it")
+    do $$$AssertEquals(##class(MondayRush.Workflow).Apply(actions, ..Day, ..#SCOPE).visible.%Get(0).decision.state, "undecided")
+}
+
+Method TestUndoDismissAndSnoozeBringTheActionBack()
+{
+    set actions = [(..Fake("A", 1)), (..Fake("B", 1))]
+    do ..Sync(actions)
+    do ..Decide("A", "dismiss", "")
+    do $$$AssertStatusOK(##class(MondayRush.Workflow).Record("B", "snooze", "", 3, ..Day, ..#SCOPE))
+    do ..AssertSync(actions, 0, 0, 2, "both closed")
+    do ..Decide("A", "reset", "")
+    do ..Decide("B", "reset", "")
+    do ..AssertSync(actions, 0, 2, 0, "both reopened")
+    do $$$AssertEquals(..Issue("A").status, "open")
+    do $$$AssertEquals(..Issue("B").status, "open")
+    do $$$AssertEquals($data(^MondayRush("decision", ..#SCOPE, "B")), 0, "the snooze date is gone with the decision")
+    set decision = ##class(MondayRush.Workflow).DecisionFor("B", ..Day, ..#SCOPE)
+    do $$$AssertEquals(decision.state, "undecided")
+    do $$$AssertEquals(decision.%IsDefined("until"), 0, "no snooze date")
+}
+
+Method TestDecisionLogNewestFirstWithALimit()
+{
+    for i = 1:1:4 do ##class(MondayRush.DecisionLog).Add("A"_i, "Title "_i, "approved", $select(i # 2: "page", 1: "phone"), $select(i = 2: 7, 1: ""), ..#SCOPE)
+    set list = ##class(MondayRush.DecisionLog).List(0, ..#SCOPE)
+    do $$$AssertEquals(list.%Size(), 4)
+    do $$$AssertEquals(list.%Get(0).actionId, "A4", "newest first")
+    do $$$AssertEquals(list.%Get(3).actionId, "A1")
+    do $$$AssertEquals(list.%Get(0).channel, "phone")
+    do $$$AssertEquals(list.%Get(1).channel, "page")
+    do $$$AssertEquals(list.%Get(2).number, 7, "the phone list number is kept")
+    do $$$AssertEquals(list.%Get(0).undone, 0)
+    do $$$AssertEquals(##class(MondayRush.DecisionLog).List(2, ..#SCOPE).%Size(), 2, "the limit")
+    do $$$AssertEquals(##class(MondayRush.DecisionLog).List(2, ..#SCOPE).%Get(1).actionId, "A3")
+}
+
+Method TestDecisionLogKeepsTheLastTwoHundred()
+{
+    for i = 1:1:205 do ##class(MondayRush.DecisionLog).Add("A"_i, "Title", "dismissed", "page", "", ..#SCOPE)
+    set list = ##class(MondayRush.DecisionLog).List(0, ..#SCOPE)
+    do $$$AssertEquals(list.%Size(), 200)
+    do $$$AssertEquals(list.%Get(0).actionId, "A205")
+    do $$$AssertEquals(list.%Get(199).actionId, "A6", "the first five are gone")
+}
+
+Method TestDecisionLogMarksUndoneAndFindsTheNewestLiveOne()
+{
+    do ##class(MondayRush.DecisionLog).Add("A", "Title A", "approved", "page", "", ..#SCOPE)
+    do ##class(MondayRush.DecisionLog).Add("B", "Title B", "snoozed", "phone", 2, ..#SCOPE)
+    do ##class(MondayRush.DecisionLog).Add("A", "Title A", "dismissed", "page", "", ..#SCOPE)
+    do $$$AssertEquals(##class(MondayRush.DecisionLog).Get(##class(MondayRush.DecisionLog).LastLive("", ..#SCOPE), ..#SCOPE).decision, "dismissed")
+    do ##class(MondayRush.DecisionLog).MarkUndone("A", ..#SCOPE)
+    do $$$AssertEquals(##class(MondayRush.DecisionLog).Get(##class(MondayRush.DecisionLog).LastLive("", ..#SCOPE), ..#SCOPE).actionId, "B", "the next one that is not undone")
+    do $$$AssertEquals(##class(MondayRush.DecisionLog).LastLive("A", ..#SCOPE), "", "nothing left for A")
+    do $$$AssertEquals(##class(MondayRush.DecisionLog).List(0, ..#SCOPE).%Get(0).undone, 1, "kept in the list, marked")
+    do ##class(MondayRush.DecisionLog).MarkUndone("B", ..#SCOPE)
+    do $$$AssertEquals(##class(MondayRush.DecisionLog).LastLive("", ..#SCOPE), "", "twice is nothing to undo")
+    do ##class(MondayRush.DecisionLog).Clear(..#SCOPE)
+    do $$$AssertEquals(##class(MondayRush.DecisionLog).List(0, ..#SCOPE).%Size(), 0, "cleared")
 }
 
 // a mode change can drop an action and bring it back; the decision has to survive that

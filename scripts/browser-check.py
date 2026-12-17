@@ -307,6 +307,27 @@ def check_phone(browser):
               "%s to %s in %.1f s" % (count_before, browser.js("document.querySelector('#approved-count').textContent"), took))
 
         check("after the approval the new top three are open", browser.js(OPEN_STATES)[:3] == [True] * 3, browser.js(OPEN_STATES))
+
+        # with the phone open the board makes room: no table runs under the drawer
+        under = browser.js("(function () { var left = document.querySelector('#phone').getBoundingClientRect().left; return ['#suppliers', '#baskets', '#orders', '#headlines', '#decisions'].filter(function (s) { return document.querySelector(s).getBoundingClientRect().right > left + 1; }); })()")
+        check("with the phone open no panel runs under it", under == [], under)
+
+        # the decision log under the list: the phone approval, then Undo from there
+        title = approved[0]["title"] if approved else ""
+        in_log = browser.wait("(document.querySelector('#log').textContent || '').indexOf(%s) >= 0 && document.querySelector('#log').textContent.indexOf('(phone)') >= 0" % json.dumps(title), 20)
+        log_text = browser.js("document.querySelector('#log').textContent")
+        check("Decisions today shows the phone approval with its word and channel", in_log and "Approved" in log_text, log_text[:100])
+        newest = api("decisions?limit=1")["decisions"][0]
+        shape = browser.js("(function () { var l = document.querySelector('#log'); return [document.querySelector('#decision-log h3').textContent, getComputedStyle(l).overflowY, l.scrollHeight <= l.clientHeight + 1]; })()")
+        check("the log says its times are UTC, shows the stored time and has no scroll of its own",
+              "times in UTC" in shape[0] and shape[1] == "visible" and shape[2] and log_text.startswith(newest["time"][11:16]), "%s, %s" % (log_text[:30], shape))
+        browser.js("[...document.querySelectorAll('#log li button')][0].click()")
+        reverted = browser.wait("document.querySelector('#approved-count').textContent === '(%d)'" % len(before), 20)
+        marked = browser.wait("/undone/.test(document.querySelector('#log').textContent)", 20)
+        waiting_again = title in browser.js("document.querySelector('#todo').textContent") or browser.wait("document.querySelector('#todo').textContent.indexOf(%s) >= 0" % json.dumps(title), 10)
+        check("Undo in the log puts the action back to waiting and marks the entry undone",
+              reverted and marked and waiting_again and "Undone:" in browser.js("document.querySelector('#notice').textContent"),
+              browser.js("document.querySelector('#notice').textContent")[:80])
         browser.js("document.querySelector('#phone-close').click()")
         check("Close hides the phone and gives the board its width back",
               browser.js("document.querySelector('#phone').hidden && !document.body.classList.contains('phone-open')"))
@@ -353,6 +374,17 @@ def run_checks():
         check("the open one lists the evidence, at most five lines", 1 <= lines <= 5 and lines == len(first["explain"]["lines"]), lines)
         text = browser.js("document.querySelector('#todo > li:first-child details.evidence').textContent")
         check("the lines carry the numbers of the action", ("{:,.0f}".format(first["moneyAtStake"]) in text) or ("{:,}".format(int(first["moneyAtStake"])) in text), "money at stake %s" % first["moneyAtStake"])
+        meta = browser.js("document.querySelector('#todo > li:first-child .row .meta').textContent")
+        meta_title = browser.js("document.querySelector('#todo > li:first-child .row .meta').title")
+        want_when = "today" if first["decideBy"] == top["asOf"] else None
+        check("the first action row says when to decide, in words, and the title says what it means",
+              ", decide by " in meta and (want_when is None or ("decide by " + want_when) in meta) and meta_title == first["decideByText"] and first["decideByText"][:20] in text,
+              meta)
+        calls = browser.js("[...document.querySelectorAll('#todo > li')].filter(li => /past their ETA/.test(li.textContent)).map(li => li.querySelector('.meta').textContent)")
+        sells = browser.js("[...document.querySelectorAll('#todo > li')].filter(li => /Sell off or write off/.test(li.textContent)).map(li => li.querySelector('.meta').textContent)")
+        check("a call, a sell off and a write off show no decide-by", not any("decide by" in c for c in calls + sells), "%d calls, %d surplus on the page" % (len(calls), len(sells)))
+        own = browser.js("(function () { var d = document.querySelector('#todo > li:first-child details.evidence'); var p = d.querySelector('.decide-by'); return [!!p, p ? p.parentNode === d : false, d.querySelectorAll('li').length]; })()")
+        check("the decide-by line sits under the evidence, outside its lines", own[0] and own[1] and own[2] == len(first["explain"]["lines"]) and not any(first["decideByText"][:20] in l for l in first["explain"]["lines"]), own)
         browser.js("document.querySelector('#todo details.evidence summary').click()")
 
         # ---- store orders: the panel, the filter, the search, the evidence
@@ -434,7 +466,7 @@ def run_checks():
         check("Tour opens a card on step 1", opened and "Step 1 of" in browser.js("document.querySelector('#tour-card .step').textContent"))
         steps = int(re.search(r"of (\d+)", browser.js("document.querySelector('#tour-card .step').textContent")).group(1))
         check("the tour has nine steps, one of them the store orders", steps == 9, steps)
-        seen, problems = [], []
+        seen, problems, texts = [], [], {}
         for number in range(1, steps + 1):
             info = browser.js("""(function(){
                 var card = document.querySelector('#tour-card'), target = document.querySelector('.tour-target');
@@ -448,6 +480,7 @@ def run_checks():
                 problems.append("step %d has no highlighted panel" % number)
             else:
                 seen.append(info["title"])
+                texts[number] = info["text"]
                 if not info["inView"]:
                     problems.append("step %d: panel not on screen" % number)
                 if not info["cardInside"]:
@@ -460,6 +493,8 @@ def run_checks():
                 browser.js("document.querySelector('#tour-card .next').click()")
                 browser.wait("/Step %d of/.test(document.querySelector('#tour-card .step').textContent)" % (number + 1), 10)
         check("every step highlights a panel on screen with a caption and the card clear of it", not problems and len(seen) == steps, "; ".join(problems) or ", ".join(seen))
+        check("the tour mentions decide by and undo on step 2, UNDO and LOG on step 8",
+              "decide by" in texts.get(2, "") and "Undo" in texts.get(2, "") and "UNDO" in texts.get(8, "") and "LOG" in texts.get(8, ""), "%s | %s" % (texts.get(2, "")[:60], texts.get(8, "")[:60]))
         check("the tour leaves the top three evidence blocks open", browser.js(OPEN_STATES)[:3] == [True] * 3, browser.js(OPEN_STATES))
         check("the last step says Finish", browser.js("document.querySelector('#tour-card .next').textContent") == "Finish")
         browser.js("document.querySelector('#tour-card .back').click()")

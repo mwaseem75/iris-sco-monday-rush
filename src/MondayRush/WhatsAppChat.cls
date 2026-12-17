@@ -13,13 +13,15 @@ Parameter TEMPLATETOP = 3;
 // the page snoozes for the same number of days
 Parameter SNOOZEDAYS = 3;
 
+Parameter LOGLINES = 5;
+
 /// "" for anything not understood. pNumber, pDays and pTag only for the decision words
 ClassMethod Command(pText As %String, Output pNumber As %Integer, Output pDays As %Integer, Output pTag As %Integer, Output pArgument As %String) As %String
 {
     set pNumber = "", pDays = "", pTag = "", pArgument = ""
     set text = $zconvert($zstrip($translate(pText, $char(9, 10, 13), "   "), "<=>W"), "U")
     set word = $piece(text, " ", 1), count = $length(text, " ")
-    if (word = "BRIEF") || (word = "ACTIONS") || (word = "HELP") || (word = "CHANGES") || (word = "ORDERS") return $select(count = 1: word, 1: "")
+    if (word = "BRIEF") || (word = "ACTIONS") || (word = "HELP") || (word = "CHANGES") || (word = "ORDERS") || (word = "UNDO") || (word = "LOG") return $select(count = 1: word, 1: "")
     // what-if and holds take free text, so a missing or odd argument gets its own friendly answer
     if (word = "WHATIF") || (word = "HOLD") || (word = "RELEASE") || (word = "ORDER") {
         set pArgument = $zstrip($extract(text, $length(word) + 2, *), "<>W")
@@ -56,6 +58,8 @@ ClassMethod Help() As %String
         _"ORDER 6b5b39c2: one order, its verdict and why"_$char(10)
         _"WHATIF Ribbon 3: what happens to the plan if that supplier runs 3 days late"_$char(10)
         _"HOLD 7af6f84a: stop using a lot, RELEASE 7af6f84a: use it again"_$char(10)
+        _"UNDO: take back the last decision, from the phone or the page"_$char(10)
+        _"LOG: the last "_..#LOGLINES_" decisions"_$char(10)
         _"HELP: this text"_$char(10)
         _"Numbers refer to the list last sent to this chat."
 }
@@ -82,14 +86,36 @@ ClassMethod Handle(pChat As %String, pText As %String, Output pList As %DynamicA
     if command = "HELP" return ..Help()
     if command = "CHANGES" return ..Changes()
     if command = "ORDERS" return ..Orders()
+    if command = "UNDO" return ..Undo()
+    if command = "LOG" return ..Log()
     if command = "ORDER" return ..Order(argument)
     if command = "WHATIF" return ..WhatIf(argument)
     if command = "HOLD" return ..Hold(argument)
     if command = "RELEASE" return ..Release(argument)
     if command = "BRIEF" return ..Briefing(.pList, .pTag)
     if command = "ACTIONS" return ..Actions(.pList, .pTag)
-    if command = "" return "Not understood. Reply BRIEF, ACTIONS, CHANGES, ORDERS, ORDER, APPROVE 1, SNOOZE 1, DISMISS 1, WHATIF, HOLD or HELP."
+    if command = "" return "Not understood. Reply BRIEF, ACTIONS, CHANGES, ORDERS, ORDER, APPROVE 1, SNOOZE 1, DISMISS 1, UNDO, LOG, WHATIF, HOLD or HELP."
     return ..Decide(pChat, command, number, days, tag)
+}
+
+/// one line: what was taken back, or why nothing was
+ClassMethod Undo() As %String
+{
+    set result = ##class(MondayRush.ActionSync).Undo("", .code, .error)
+    if code '= 200 return error
+    return result.message
+}
+
+/// the last decisions, newest first, one line each. Times are UTC
+ClassMethod Log() As %String
+{
+    set list = ##class(MondayRush.DecisionLog).List(..#LOGLINES)
+    if list.%Size() = 0 return "No decisions yet."
+    set text = "Last decisions (UTC):", iterator = list.%GetIterator()
+    while iterator.%GetNext(.key, .entry) {
+        set text = text_$char(10)_$extract(entry.time, 12, 16)_" "_$zconvert(entry.decision, "W")_", "_..Shorten(entry.action, 60)_" ("_entry.channel_")"_$select(entry.undone: ", undone", 1: "")
+    }
+    return text
 }
 
 /// two or three lines: what is different since the plan was last marked as reviewed
@@ -316,7 +342,7 @@ ClassMethod Decide(pChat As %String, pCommand As %String, pNumber As %Integer, p
     if (pTag '= "") && (pTag '= current) return "The list changed, nothing was done. The current one:"_$char(10)_..Current(pChat)
     if id = "" return "There is no number "_pNumber_" in List "_current_". It has 1 to "_size_"."
     set decision = $zconvert(pCommand, "L")
-    set result = ##class(MondayRush.ActionSync).Decide(id, decision, "By WhatsApp", pDays, .code, .error)
+    set result = ##class(MondayRush.ActionSync).Decide(id, decision, "By WhatsApp", pDays, .code, .error, "phone", pNumber)
     if code = 404 return "Number "_pNumber_" is no longer in the action list. Reply ACTIONS for a new one."
     if code '= 200 return "Not done: "_error
     if decision = "snooze" {

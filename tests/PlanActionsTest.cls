@@ -13,6 +13,33 @@ Method TestReorder()
     do $$$AssertEquals(action.moneyAtStake, 1000)
     do $$$AssertEquals(action.suggestedOwner, "Buyer")
     do $$$AssertEquals(action.dueDate, "2026-12-15", "order in time to land by the shortage")
+    do $$$AssertEquals(action.decideBy, "2026-12-15", "the first shortage minus the 5 day lead time")
+    do $$$AssertTrue(action.decideByText [ "Order by 2026-12-15", action.decideByText)
+}
+
+// the shortage is closer than the lead time: today, never a date in the past
+Method TestReorderDecideByIsNeverBeforeAsOf()
+{
+    set model = ##class(MondayRush.Tests.PlanModel).New()
+    do ##class(MondayRush.Tests.PlanModel).Demand(model, "r1", "2026-12-13", 10)
+    set action = ..Find(model, "REORDER-X")
+    return:action=""
+    do $$$AssertEquals(action.decideBy, model.asOf, "today")
+    do $$$AssertTrue(action.decideByText [ "Order today", action.decideByText)
+}
+
+// a call to a supplier has no date in the data, so it gets none
+Method TestCallHasNoDecideBy()
+{
+    set model = ##class(MondayRush.Tests.PlanModel).New()
+    do ##class(MondayRush.Tests.PlanModel).Demand(model, "r1", "2026-12-20", 10)
+    set line = ##class(MondayRush.Tests.PlanModel).Line(model, "L", "2026-12-05", 6)
+    for i = 1:1:5 do ##class(MondayRush.Tests.PlanModel).Shipment(line, "Q"_i, 1, "2026-12-05", "2026-12-05")
+    set action = ..Find(model, "LATE_SHIPMENT-S")
+    return:action=""
+    do $$$AssertEquals(action.decideBy, "")
+    do $$$AssertEquals(action.decideByText, "")
+    do $$$AssertEquals(action.%GetTypeOf("decideBy"), "null", "present, and null")
 }
 
 // only the big line, due last, wins it all back
@@ -150,6 +177,7 @@ Method TestUseFirst()
     do $$$AssertEquals(action.evidence.plannedQuantity, 6)
     do $$$AssertEquals(action.evidence.packByDate, "2026-12-25", "expiry date less 21 days")
     do $$$AssertEquals(action.moneyAtStake, 60)
+    do $$$AssertEquals(action.decideBy, "2026-12-25", "the last usable day")
     do $$$AssertEquals(action.suggestedOwner, "Warehouse lead")
 }
 
@@ -165,6 +193,8 @@ Method TestWriteOffOrSell()
     do $$$AssertEquals(action.evidence.unusedQuantity, 7, "stock good beyond the plan is not surplus yet")
     do $$$AssertEquals(action.evidence.alreadyExpiredQuantity, 5)
     do $$$AssertEquals(action.moneyAtStake, 70)
+    do $$$AssertEquals(action.decideBy, "", "no honest date for a write-off")
+    do $$$AssertEquals(action.%GetTypeOf("decideBy"), "null")
     do $$$AssertEquals(action.suggestedOwner, "Sales")
 }
 

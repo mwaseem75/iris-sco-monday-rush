@@ -45,11 +45,12 @@ $calls = [ordered]@{
     'selfcheck.json' = 'status passed failed seconds limitSeconds checks[].name checks[].result checks[].detail'
     'readiness' = 'asOf minDays mode totals.buildablePct totals.buildableBaskets totals.plannedBaskets totals.shortfallBaskets totals.revenueAtRisk supplierLatenessEffect.difference baskets[].name baskets[].planned baskets[].buildable baskets[].buildablePct baskets[].revenueAtRisk baskets[].limitingParts suppliers[].supplierId suppliers[].delayUsedDays suppliers[].reliability suppliers[].p90DaysLate suppliers[].explanation suppliers[].overdueShipments suppliers[].revenueLostIfNeverArrive parts[].part parts[].name parts[].humidityRisk'
     'kpis/summary' = 'minDays lateSalesOrders.count lateSalesOrders.pct lateSalesOrders.totalOrders lateSalesOrders.deliveredLate lateSalesOrders.openOverdue expiry.expiring.pct expiry.expired.pct expiry.expired.quantity suppliers.list[].supplierId suppliers.list[].onTimeVsRequested.pct suppliers.list[].lateVsRequested.pct suppliers.list[].lateVsCommitted.pct revenue.byProduct[].name revenue.byProduct[].revenue revenue.byProduct[].pctOfLargest kpiStatus[].label kpiStatus[].pct kpiStatus[].status kpiStatus[].watchingThreshold kpiStatus[].warningThreshold'
-    'actions' = 'decisionOrder hidden actions[].explain.why actions[].explain.lines actions[].explain.facts.moneyAtStake actions[].explain.facts.daysUntil actions[].id actions[].title actions[].why actions[].severity actions[].suggestedOwner actions[].dueDate actions[].moneyAtStake actions[].decision.state'
+    'actions' = 'decisionOrder hidden actions[].explain.why actions[].explain.lines actions[].explain.facts.moneyAtStake actions[].explain.facts.daysUntil actions[].id actions[].title actions[].why actions[].severity actions[].suggestedOwner actions[].dueDate actions[].moneyAtStake actions[].decision.state actions[].decideBy actions[].decideByText'
     'weather/latest' = 'mode baseMode stormLocation thresholds.warning thresholds.critical readings[].locationId readings[].relativeHumidity readings[].readingTime readings[].source readings[].level readings[].issueOpen replaySource attribution'
     'whatsapp/status' = 'mode samNumber messages received.ignored received.badSignature'
     'slack' = 'asOf maxDays today.planned today.packable weakest summary suppliers[].supplierId suppliers[].name suppliers[].openDeliveries suppliers[].slackDays suppliers[].slackAtLeast suppliers[].zeroSlack suppliers[].basketsLostByDay suppliers[].weakest'
     'changes' = 'hasSnapshot'
+    'decisions' = 'decisions count'
     'holds' = 'count holds impact.basketsChange impact.revenueNewlyAtRisk impact.firstFailingBasket impact.ordersChanged'
     'orders?limit=5' = 'summary.orders summary.verdicts.SHIPS_NOW.orders summary.verdicts.SHIPS_WHEN.orders summary.verdicts.BLOCKED.orders summary.alreadyLate.stillShip.orders summary.missPromise.orders summary.topBlockedParts matching rows[].orderId rows[].customer rows[].product rows[].promiseDate rows[].verdict rows[].shipDate rows[].limitingPart rows[].alreadyLate'
     'lots/expiring?limit=8' = 'asOf lots[].uid lots[].part lots[].partName lots[].quantity lots[].expirationDate lots[].daysToExpiry lots[].held'
@@ -66,7 +67,7 @@ foreach ($path in $calls.Keys) {
 
 # the page posts JSON. anything else must be turned away before it changes something
 $actions = (Get-Answer 'actions').Content | ConvertFrom-Json
-$posts = @('settings', 'reviewed', 'holds', 'weather/mode', 'weather/storm', 'whatsapp/settings', 'whatsapp/briefing', 'whatsapp/alerts', "actions/$(@($actions.actions)[0].id)/decision")
+$posts = @('settings', 'reviewed', 'holds', 'weather/mode', 'weather/storm', 'whatsapp/settings', 'whatsapp/briefing', 'whatsapp/alerts', 'decisions/undo', "actions/$(@($actions.actions)[0].id)/decision")
 foreach ($path in $posts) {
     $code = try {
         (Invoke-WebRequest -UseBasicParsing -Method Post -Uri "$BaseUrl/monday-rush/$path" -Headers $AuthHeader -ContentType 'text/plain' -Body '{"reset":true}' -TimeoutSec 60).StatusCode

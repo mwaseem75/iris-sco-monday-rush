@@ -13,6 +13,7 @@ ClassMethod Reset() As %Status
             kill ^MondayRush(key)
         }
         kill ^MondayRush("decision", "live")
+        do ##class(MondayRush.DecisionLog).Clear()
         kill ^MondayRush("weather", "storm"), ^MondayRush("weather", "mode"), ^MondayRush("weather", "lastError"), ^MondayRush("weather", "source")
         // quality holds are part of the plan, so a reset takes them off
         do ##class(MondayRush.Holds).Clear()

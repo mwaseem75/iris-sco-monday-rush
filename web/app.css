@@ -122,11 +122,11 @@ main {
 #decisions .scroll { flex: 1 1 0; min-height: 420px; overflow: auto; }
 /* beside the two tables: tall enough to read open evidence, and the tables spread their rows to match */
 @media (min-width: 1101px) {
-  #decisions .scroll { min-height: clamp(420px, calc(100vh - 220px), 680px); }
+  #decisions .scroll { min-height: clamp(285px, calc(100vh - 355px), 545px); }
   #baskets, #suppliers { display: flex; flex-direction: column; }
   #baskets table, #suppliers table { flex: 1; }
   /* the tour card has to fit above or below the panel it talks about */
-  #decisions.tour-target .scroll { min-height: 400px; }
+  #decisions.tour-target .scroll { min-height: 265px; }
 }
 .actions li { border-top: 1px solid var(--line); padding: 3px 0; }
 .actions .name { font-weight: 600; }
@@ -143,6 +143,7 @@ main {
 .actions .evidence { margin: 1px 0; font-size: 12px; }
 .actions .evidence summary { cursor: pointer; color: var(--accent); }
 .actions .evidence-lines { margin: 2px 0 2px 16px; padding: 0; color: var(--soft); }
+.actions .evidence .decide-by { margin: 2px 0 2px 16px; font-weight: 600; }
 .actions .evidence-lines li { border: 0; padding: 1px 0; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 1px; }
 .row .meta { margin-right: auto; }
@@ -151,6 +152,8 @@ main {
 .done li { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; }
 .done li span { margin-right: auto; }
 .done button { min-height: 22px; padding: 0 8px; }
+#decision-log { border-top: 1px solid var(--line); margin-top: 6px; }
+#log li.undone span { color: var(--soft); text-decoration: line-through; }
 
 /* tables */
 table { width: 100%; border-collapse: collapse; }
@@ -338,9 +341,13 @@ footer.tour-target { background: var(--panel); padding: 8px 12px; }
 #hero-line { flex: 1 1 360px; font-size: 16px; font-weight: 600; line-height: 1.35; }
 .hero-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 
+/* the tables of a narrower board scroll on their own, rather than run under the phone */
+#suppliers, #baskets { overflow-x: auto; }
+#suppliers th, #suppliers td { padding-right: 4px; }
+
 /* Sam's phone, slid in from the right */
-/* beside the board only on a wide screen, otherwise it floats over it */
-@media (min-width: 1700px) { body.phone-open { padding-right: 372px; } }
+/* beside the board whenever there is room; on a narrow screen it fills the window */
+@media (min-width: 901px) { body.phone-open { padding-right: 372px; } }
 #phone {
   position: fixed;
   top: 0;

@@ -49,6 +49,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/briefing" Method="GET" Call="Briefing"/>
   <Route Url="/actions/sync" Method="POST" Call="SyncActions"/>
   <Route Url="/actions/:id/decision" Method="POST" Call="Decide"/>
+  <Route Url="/decisions" Method="GET" Call="Decisions"/>
+  <Route Url="/decisions/undo" Method="POST" Call="Undo"/>
   <Route Url="/weather/latest" Method="GET" Call="WeatherLatest"/>
   <Route Url="/weather/poll" Method="POST" Call="WeatherPoll"/>
   <Route Url="/weather/mode" Method="POST" Call="WeatherMode"/>
@@ -522,6 +524,45 @@ ClassMethod Decide(pId As %String) As %Status
             return $$$OK
         }
         set result = ##class(MondayRush.ActionSync).Decide(pId, body.decision, body.note, body.days, .code, .error)
+        if code '= 200 {
+            do ..Send(code, {"error": (error)})
+            return $$$OK
+        }
+        do ..Send(200, result)
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+ClassMethod Decisions() As %Status
+{
+    try {
+        set limit = $get(%request.Data("limit", 1))
+        if (limit '= "") && '((limit ? 1.3N) && (limit >= 1) && (limit <= ##class(MondayRush.DecisionLog).#KEEP)) {
+            do ..Send(400, {"error": ("limit must be a whole number from 1 to "_##class(MondayRush.DecisionLog).#KEEP)})
+            return $$$OK
+        }
+        set list = ##class(MondayRush.DecisionLog).List(+limit)
+        do ..Send(200, {"decisions": (list), "count": (list.%Size())})
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+/// the body is optional: {"id": "<action id>"} undoes that action's decision, no body the newest one.
+/// The JSON content type is still needed, like for every other POST
+ClassMethod Undo() As %Status
+{
+    try {
+        if $zconvert($zstrip($piece(%request.ContentType, ";", 1), "<>W"), "L") '= "application/json" {
+            do ..NoBody()
+            return $$$OK
+        }
+        set body = ..Body()
+        set id = $select($isobject(body): body.id, 1: "")
+        set result = ##class(MondayRush.ActionSync).Undo(id, .code, .error)
         if code '= 200 {
             do ..Send(code, {"error": (error)})
             return $$$OK

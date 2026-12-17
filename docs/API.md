@@ -13,10 +13,12 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 | `GET /suppliers/performance` | lateness by supplier |
 | `GET /kpis/summary` | late orders, expiry, revenue, suppliers, KPI status |
 | `GET /readiness` | the plan; `mode`, `asOf`, `minDays`, `spread`, `includePast` as what-if |
-| `GET /actions` | action list, same parameters; each action has `explain` with a one-line `why`, at most five evidence `lines` and the `facts` they use |
+| `GET /actions` | action list, same parameters; each action has `explain` with a one-line `why`, at most five evidence `lines` and the `facts` they use, and `decideBy` with `decideByText` (the last day to decide and what it means; both null for a sell off, a write off and a call to a supplier, which have no honest date. Rules in [PLANNING.md](PLANNING.md)) |
 | `GET /briefing` | the morning text |
 | `POST /actions/sync` | update SCO issues; says what got none and why |
 | `POST /actions/{id}/decision` | `{"decision":"approve"}`, `dismiss`, `snooze` (with `days`) or `reset`; optional `note` |
+| `GET /decisions` | the decision log, newest first: `time`, `actionId`, `action`, `decision`, `channel` (`page` or `phone`) and `undone`. The last 200 are kept; `?limit=` is 1 to 200. Cleared by the demo reset |
+| `POST /decisions/undo` | takes back a decision: the action waits for Sam again and its SCO issue goes back the way it was; a snooze date is cleared. `{}` (the JSON content type is needed, as for every POST) takes back the newest decision that is not undone, from any channel; `{"id":"REORDER-PART008"}` that action's. Answers 200 with `undone: false` and a one-line `message` when there is nothing to undo, and 404 when the action is no longer on the list (nothing changes) |
 | `GET /weather/latest` | readings and open alerts |
 | `POST /weather/poll` | poll now |
 | `POST /weather/mode` | `{"mode":"replay"}` or `{"mode":"live"}`; `{"source":"recorded"}` or `{"source":"synthetic"}` picks what replay plays (the answer has `replaySource` and, for the recorded one, the credit line `attribution`) |
@@ -33,7 +35,7 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 | `POST /whatsapp/briefing` | send the briefing now, `{}` |
 | `POST /whatsapp/alerts` | run the alert check now, `{}` |
 
-The POSTs to `settings`, `weather/mode`, `weather/storm`, `whatsapp/...` and `actions/{id}/decision` need a JSON
+The POSTs to `settings`, `weather/mode`, `weather/storm`, `whatsapp/...`, `decisions/undo` and `actions/{id}/decision` need a JSON
 object with `Content-Type: application/json`, or they answer 400 (which also blocks form posts from
 other sites). Settings are shared by all users. A change is saved and answered in well under a second; the cubes and plan figures are then rebuilt in the background (3 to 5 s for a date change on a quiet machine). Requests for the plan wait for that (up to 40 s, then 503), so a read after a change never returns old figures; `GET /settings` says `recalculating` until it is done.
 

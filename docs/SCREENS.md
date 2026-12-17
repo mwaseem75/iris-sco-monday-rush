@@ -11,6 +11,10 @@ The first action with its **Why** open: the reason, the money and the evidence l
 
 ![An action with its evidence](img/actions-why.png)
 
+Decisions today: an approval typed on the phone, a dismissal that was taken back with **Undo**, and a snooze. Each line says what was decided, where, and whether it was undone; times are UTC.
+
+![The decisions panel](img/decisions-today.png)
+
 Suppliers, with on-time share, reliability score and the days to plan for in a bad week.
 
 ![The Suppliers table](img/suppliers.png)

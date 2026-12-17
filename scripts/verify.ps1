@@ -747,6 +747,28 @@ foreach ($mode in 'riskAdjusted', 'promised') {
     $wrongArrival = @($reorders | Where-Object { (Format-Day $_.evidence.earliestRealisticArrival) -ne $arrival }).Count
     Add-PlanCheck "$mode`: reorder arrival = asOf + shortest median lead" "$arrival, $wrongArrival of $($reorders.Count) differ" ($wrongArrival -eq 0)
 
+    # decide-by dates, worked out again from the csv files. A call to a supplier has none, and none is made up
+    $dated = 0; $undated = 0; $wrongDate = 0
+    foreach ($a in $every) {
+        $want = $null
+        if ($a.type -eq 'REORDER') {
+            $want = [datetime]::ParseExact((Format-Day $a.evidence.firstShortDate), 'yyyy-MM-dd', $culture).AddDays(-$shortestLead)
+        } elseif ($a.type -eq 'EXPEDITE') {
+            $want = [datetime]::ParseExact((Format-Day $a.evidence.firstFixableShortDate), 'yyyy-MM-dd', $culture)
+        } elseif ($a.type -eq 'USE_FIRST') {
+            $want = [datetime]::ParseExact($lotById[$a.links.lotUids[0]].ExpirationDate.Substring(0, 10), 'yyyy-MM-dd', $culture).AddDays(-($days + $Edge))
+        }
+        if ($null -eq $want) {
+            $undated++
+            if ($a.decideBy -or $a.decideByText) { $wrongDate++ }
+            continue
+        }
+        $dated++
+        if ($want -lt $dayDate) { $want = $dayDate }
+        if ($a.decideBy -ne $want.ToString('yyyy-MM-dd', $culture) -or -not $a.decideByText -or @($a.explain.lines) -ccontains $a.decideByText) { $wrongDate++ }
+    }
+    Add-PlanCheck "$mode`: decide-by dates match the csv files, none for sell off, write off or a call" "$dated dated, $undated without, $wrongDate wrong" ($dated -gt 0 -and $wrongDate -eq 0)
+
     $calls = @($every | Where-Object { $_.type -eq 'LATE_SHIPMENT' })
     $haveQuiet = @($calls | ForEach-Object { "$($_.links.supplierIds[0])=$($_.evidence.shipmentsPastEta)" } | Sort-Object) -join ' '
     Add-PlanCheck "$mode`: one supplier call per supplier with 5 or more past ETA" "$($calls.Count) suppliers" ($haveQuiet -eq $wantQuiet)
@@ -799,6 +821,19 @@ function Invoke-Post {
     return $reply
 }
 
+function Get-App { param([string]$Path) Invoke-RestMethod -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -TimeoutSec 120 }
+function Get-Status {
+    # the HTTP status of a call, whatever it answers
+    param([string]$Method, [string]$Path, $Body = $null)
+    try {
+        $parameters = @{ Method = $Method; Uri = "$BaseUrl/monday-rush/$Path"; Headers = $AuthHeader; ContentType = 'application/json'; TimeoutSec = 120 }
+        if ($null -ne $Body) { $parameters.Body = ($Body | ConvertTo-Json -Compress) }
+        $reply = Invoke-RestMethod @parameters
+        return @{ Code = 200; Body = $reply }
+    } catch {
+        return @{ Code = [int]$_.Exception.Response.StatusCode; Body = $null }
+    }
+}
 function Get-OpenIssues {
     $all = @(); $page = 0
     do {
@@ -879,6 +914,76 @@ if ($subject) {
         try { Invoke-Post $try[0] @{ decision = $try[1] } | Out-Null; 200 } catch { [int]$_.Exception.Response.StatusCode }
     }
     Add-PlanCheck 'unknown action 404, unknown decision 400' ($codes -join ' and ') (($codes -join ' ') -eq '404 400')
+
+    # undo: the action waits again and its issue is back where it was
+    $statusFirst = (Get-Issue $subject.id).status
+    $newest = @((Get-App 'decisions?limit=1').decisions)
+    $mark = if ($newest.Count) { [int]$newest[0].entry } else { 0 }
+    try {
+        Invoke-Post $path @{ decision = 'approve'; note = 'verify undo' } | Out-Null
+        $undone = Invoke-Post 'decisions/undo' @{ id = $subject.id }
+        $brief = Get-Plan 'briefing'
+        Add-PlanCheck 'undo: approve then undo gives back the issue status and the waiting list' $subject.id (
+            $undone.undone -and $undone.message.StartsWith('Undone: Approved') -and (Get-Issue $subject.id).status -eq $statusFirst -and
+            @($brief.needsDecision | Where-Object { $_.id -eq $subject.id }).Count -eq 1 -and @($brief.approved | Where-Object { $_.id -eq $subject.id }).Count -eq 0 -and
+            (Get-OpenKey) -ceq $before)
+
+        Invoke-Post $path @{ decision = 'dismiss'; note = 'verify undo' } | Out-Null
+        $undone = Invoke-Post 'decisions/undo' @{ id = $subject.id }
+        $after = Get-Plan 'actions'
+        Add-PlanCheck 'undo: dismiss then undo' $subject.id (
+            $undone.undone -and $undone.message.StartsWith('Undone: Dismissed') -and (Get-Issue $subject.id).status -eq $statusFirst -and
+            @($after.actions | Where-Object { $_.id -eq $subject.id }).Count -eq 1 -and @($after.hidden | Where-Object { $_.id -eq $subject.id }).Count -eq 0 -and
+            (Get-OpenKey) -ceq $before)
+
+        Invoke-Post $path @{ decision = 'snooze'; note = 'verify undo'; days = 3 } | Out-Null
+        $hiddenNow = @((Get-Plan 'actions').hidden | Where-Object { $_.id -eq $subject.id }).Count -eq 1
+        $undone = Invoke-Post 'decisions/undo' @{ id = $subject.id }
+        $back = @((Get-Plan 'actions').actions | Where-Object { $_.id -eq $subject.id })
+        Add-PlanCheck 'undo: snooze then undo clears the snooze date' $subject.id (
+            $hiddenNow -and $undone.undone -and $undone.message.StartsWith('Undone: Snoozed') -and $back.Count -eq 1 -and $back[0].decision.state -eq 'undecided' -and
+            -not $back[0].decision.until -and -not $back[0].decision.snoozeEnded -and (Get-Issue $subject.id).status -eq $statusFirst -and (Get-OpenKey) -ceq $before)
+
+        $nothing = Invoke-Post 'decisions/undo' @{ id = $subject.id }
+        Add-PlanCheck 'undo twice: the second says there is nothing to undo' $nothing.message (
+            $nothing.undone -eq $false -and $nothing.message -ceq 'There is nothing to undo.' -and (Get-OpenKey) -ceq $before)
+
+        # the log holds the three decisions above, newest first, all from the page and all undone
+        $entries = @((Get-App 'decisions').decisions | Where-Object { $_.entry -gt $mark })
+        $kinds = ($entries | ForEach-Object { $_.decision }) -join ' '
+        $times = @($entries | ForEach-Object { $_.time })
+        $sorted = @($times | Sort-Object -Descending)
+        Add-PlanCheck 'decision log: newest first, with channel and undone' $kinds (
+            $kinds -eq 'snoozed dismissed approved' -and @($entries | Where-Object { $_.channel -eq 'page' -and $_.undone -eq $true -and $_.actionId -ceq $subject.id -and $_.action -ceq $subject.title }).Count -eq 3 -and
+            ($times -join ' ') -ceq ($sorted -join ' '))
+        $one = @((Get-App 'decisions?limit=1').decisions)
+        $two = @((Get-App 'decisions?limit=2').decisions)
+        $badLimits = foreach ($limit in '0', '201', 'abc') { (Get-Status 'GET' "decisions?limit=$limit").Code }
+        Add-PlanCheck 'decision log: the limit works and a bad one is refused' "1, 2, $($badLimits -join ' ')" (
+            $one.Count -eq 1 -and $one[0].entry -eq $entries[0].entry -and $two.Count -eq 2 -and $two[1].entry -eq $entries[1].entry -and ($badLimits -join ' ') -eq '400 400 400')
+    } finally {
+        Invoke-Post $path @{ decision = 'reset' } | Out-Null
+    }
+
+    # an action that has left the plan cannot be undone, and nothing changes. A held lot takes its use-first action out of the plan
+    $leaving = @($current | Where-Object { $_.type -eq 'USE_FIRST' -and $_.decision.state -eq 'undecided' })[0]
+    if ($leaving) {
+        $leavingLot = $leaving.links.lotUids[0]
+        try {
+            Invoke-Post "actions/$($leaving.id)/decision" @{ decision = 'approve'; note = 'verify undo' } | Out-Null
+            Get-Status 'POST' 'holds' @{ lotId = $leavingLot; reason = 'verify undo' } | Out-Null
+            $listedNow = Get-Plan 'actions'
+            $gone = @($listedNow.actions | Where-Object { $_.id -eq $leaving.id }).Count -eq 0 -and @($listedNow.hidden | Where-Object { $_.id -eq $leaving.id }).Count -eq 0
+            $keyHeld = Get-OpenKey
+            $refused = Get-Status 'POST' 'decisions/undo' @{ id = $leaving.id }
+            $newest = @((Get-App 'decisions?limit=1').decisions)[0]
+            Add-PlanCheck 'undo: an action that left the plan is refused and nothing changes' "HTTP $($refused.Code)" (
+                $gone -and $refused.Code -eq 404 -and (Get-OpenKey) -ceq $keyHeld -and $newest.actionId -ceq $leaving.id -and $newest.undone -eq $false)
+        } finally {
+            Get-Status 'DELETE' "holds/$leavingLot" | Out-Null
+            Invoke-Post "actions/$($leaving.id)/decision" @{ decision = 'reset' } | Out-Null
+        }
+    }
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -1089,20 +1194,7 @@ $coldTimes = foreach ($path in 'readiness?minDays=23', 'actions?minDays=23') {
 Add-PlanCheck ('a first planning call, in no cache, answers within {0:N0}s' -f $coldLimit) ('readiness {0:N1}s, actions {1:N1}s' -f $coldTimes[0], $coldTimes[1]) (($coldTimes | Measure-Object -Maximum).Maximum -lt $coldLimit)
 
 # delivery slack: the plan run again with one supplier's open deliveries pushed back
-function Get-App { param([string]$Path) Invoke-RestMethod -Uri "$BaseUrl/monday-rush/$Path" -Headers $AuthHeader -TimeoutSec 120 }
 function Get-Slack { param([string]$Supplier, [int]$Late) Get-App "slack?supplier=$Supplier&days=$Late" }
-function Get-Status {
-    # the HTTP status of a call, whatever it answers
-    param([string]$Method, [string]$Path, $Body = $null)
-    try {
-        $parameters = @{ Method = $Method; Uri = "$BaseUrl/monday-rush/$Path"; Headers = $AuthHeader; ContentType = 'application/json'; TimeoutSec = 120 }
-        if ($null -ne $Body) { $parameters.Body = ($Body | ConvertTo-Json -Compress) }
-        $reply = Invoke-RestMethod @parameters
-        return @{ Code = 200; Body = $reply }
-    } catch {
-        return @{ Code = [int]$_.Exception.Response.StatusCode; Body = $null }
-    }
-}
 function Get-PlanTotals { $r = (Get-Plan 'readiness').totals; return "$($r.plannedBaskets)/$($r.buildableBaskets)/$($r.revenueAtRisk)" }
 
 $planNowTotals = (Get-Plan 'readiness').totals
@@ -1710,6 +1802,53 @@ try {
     Add-WaCheck 'an old list tag does nothing and brings the current list' "L$older against List $newer" (
         $older -and $newer -and $older -ne $newer -and $answer.StartsWith('The list changed') -and $answer.EndsWith("List $newer") -and (Get-OpenKey) -ceq $before)
 
+    # undo and the log from the phone. Start with an empty log, so nothing older can be taken back
+    Invoke-IrisStep 'Clear the decision log' @('do ##class(MondayRush.DecisionLog).Clear()', 'set sc=1') | Out-Null
+    function Get-Answer {
+        param([string]$Text)
+        $seen = @(Get-ToSam).Count
+        Send-AsSam $Text | Out-Null
+        return (Wait-ToSam ($seen + 1))[-1].text
+    }
+    $help = Get-Answer 'HELP'
+    Add-WaCheck 'HELP lists UNDO and LOG' "$($help.Length) characters" ($help.Contains('UNDO:') -and $help.Contains('LOG:'))
+    $keyBefore = Get-OpenKey
+    Get-Answer 'ACTIONS' | Out-Null
+    $approvedText = Get-Answer 'APPROVE 1'
+    $phoneId = if ($approvedText -match 'SCO issue MR-(\S+) is now') { $Matches[1] } else { '' }
+    $reverted = Get-Answer 'UNDO'
+    $waiting = @((Get-Plan 'briefing').needsDecision | Where-Object { $_.id -eq $phoneId }).Count
+    Add-WaCheck 'UNDO takes back a phone decision, in one line' $reverted.Substring(0, [math]::Min(60, $reverted.Length)) (
+        $phoneId -and $approvedText.StartsWith('Approved (1)') -and $reverted -match '^Undone: Approved \(1\) [^\n]+ is waiting again\.$' -and $waiting -eq 1 -and (Get-OpenKey) -ceq $keyBefore)
+    $nothing = Get-Answer 'UNDO'
+    Add-WaCheck 'UNDO with nothing to undo says so in one line' $nothing ($nothing -ceq 'There is nothing to undo.')
+    $pagePick = @((Get-Plan 'actions').actions | Where-Object { $_.decision.state -eq 'undecided' -and $_.severity -le 3 -and $_.type -ne 'WRITE_OFF_OR_SELL' })[0]
+    $keyPage = Get-OpenKey
+    Invoke-Post "actions/$($pagePick.id)/decision" @{ decision = 'approve'; note = 'verify phone undo' } | Out-Null
+    $fromPhone = Get-Answer 'UNDO'
+    Add-WaCheck 'UNDO from the phone takes back a decision made on the page' $fromPhone.Substring(0, [math]::Min(60, $fromPhone.Length)) (
+        $fromPhone -ceq "Undone: Approved $($pagePick.title) is waiting again." -and (Get-OpenKey) -ceq $keyPage)
+    $logText = Get-Answer 'LOG'
+    $logLines = @($logText -split "`n")
+    $logged = @((Get-App 'decisions?limit=2').decisions)
+    Add-WaCheck 'LOG shows the last decisions, newest first, in a few lines' "$($logLines.Count) lines" (
+        $logLines[0].StartsWith('Last decisions') -and $logLines.Count -eq 3 -and $logLines[1].Contains($pagePick.title.Substring(0, [math]::Min(40, $pagePick.title.Length))) -and $logLines[1].Contains('(page)') -and
+        $logLines[1].EndsWith('undone') -and $logLines[2].Contains('(phone)') -and $logLines[2].EndsWith('undone'))
+    Add-WaCheck 'decision log: page and phone decisions in order, with their channel' (($logged | ForEach-Object { $_.channel }) -join ' then ') (
+        $logged.Count -eq 2 -and $logged[0].channel -eq 'page' -and $logged[1].channel -eq 'phone' -and $logged[1].number -eq 1 -and @($logged | Where-Object { $_.undone -eq $true }).Count -eq 2)
+    $leaving = @((Get-Plan 'actions').actions | Where-Object { $_.type -eq 'USE_FIRST' -and $_.decision.state -eq 'undecided' })[0]
+    $leavingLot = $leaving.links.lotUids[0]
+    try {
+        Invoke-Post "actions/$($leaving.id)/decision" @{ decision = 'approve'; note = 'verify phone undo' } | Out-Null
+        Get-Status 'POST' 'holds' @{ lotId = $leavingLot; reason = 'verify phone undo' } | Out-Null
+        $keyHeld = Get-OpenKey
+        $gone = Get-Answer 'UNDO'
+        Add-WaCheck 'UNDO of an action that left the plan says so and changes nothing' $gone ($gone -ceq 'That action is no longer on the list.' -and (Get-OpenKey) -ceq $keyHeld)
+    } finally {
+        Get-Status 'DELETE' "holds/$leavingLot" | Out-Null
+        Invoke-Post "actions/$($leaving.id)/decision" @{ decision = 'reset' } | Out-Null
+    }
+
     # everything new goes out in rounds of five, then nothing. Start from an empty record and an empty chat,
     # so an earlier sync or an opened phone page cannot have sent these already
     Invoke-IrisStep 'Forget the sent alerts' @('set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()') | Out-Null
@@ -1735,6 +1874,12 @@ try {
     Send-AsSam 'ORDER zzzzzz' | Out-Null
     $unknown = (Wait-ToSam ($base + 3))[-1].text
     Add-WaCheck 'ORDER with an unknown id is answered in one line' "$($unknown.Length) characters" (@($unknown -split "`n").Count -eq 1 -and $unknown.Contains('zzzzzz') -and $unknown.Length -lt 1000)
+
+    # the demo reset empties the log. Last, because it puts the settings back to the defaults too
+    $loggedBefore = (Get-App 'decisions').count
+    Invoke-IrisStep 'Demo reset' @('set sc=##class(MondayRush.Demo).Reset()') | Out-Null
+    $loggedAfter = (Get-App 'decisions').count
+    Add-WaCheck 'the demo reset empties the decision log' "$loggedBefore entries, then $loggedAfter" ($loggedBefore -gt 0 -and $loggedAfter -eq 0)
 } catch {
     Add-WaCheck 'WhatsApp loop' $_.Exception.Message $false
 } finally {

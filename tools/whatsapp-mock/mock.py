@@ -131,7 +131,7 @@ form{display:flex;gap:8px;padding:10px 16px;background:#f6f4f0}input{flex:1;padd
 </style></head><body>
 <header><h1>Sam's phone (stand-in)</h1><p>Not WhatsApp. A local test page for the WhatsApp Business Cloud API calls of Monday Rush.</p></header>
 <div id="chat" aria-live="polite"></div>
-<div class="quick"><button type="button">BRIEF</button><button type="button">ACTIONS</button><button type="button">APPROVE 1</button><button type="button">HELP</button></div>
+<div class="quick"><button type="button">BRIEF</button><button type="button">ACTIONS</button><button type="button">APPROVE 1</button><button type="button">UNDO</button><button type="button">LOG</button><button type="button">HELP</button></div>
 <form id="say"><input id="text" autocomplete="off" aria-label="Reply as Sam" placeholder="Reply as Sam"><button>Send</button></form>
 <script src="chat.js"></script>
 </body></html>

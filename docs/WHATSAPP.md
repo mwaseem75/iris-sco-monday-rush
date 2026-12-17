@@ -39,10 +39,18 @@ after the API accepted a message, the retry sends it twice.
 | `template` | name of an approved template with one body value; pushed messages then use it |
 
 **Commands:** `BRIEF`, `ACTIONS`, `APPROVE 1`, `DISMISS 2`, `SNOOZE 3` (3 days) or `SNOOZE 3 7`,
-`CHANGES`, `ORDERS`, `ORDER 6b5b39c2` and `HELP`. A number means a line of the list last sent to that chat, and every list ends with a tag
+`CHANGES`, `ORDERS`, `ORDER 6b5b39c2`, `UNDO`, `LOG` and `HELP`. A number means a line of the list last sent to that chat, and every list ends with a tag
 such as `List 7`. Add it to be safe: `APPROVE 2 L7` does nothing if another list has arrived since,
 and the current one is sent instead. Without a tag the number is taken from the current list, and
 the answer names the action.
+
+**Undo and the log:** `UNDO` takes back the newest decision that is not undone, whether it was made on the
+phone or on the page. The action waits for Sam again, its SCO issue goes back the way it was, and a snooze
+date is cleared. The answer is one line, for example `Undone: Approved (1) Reorder 11,136 Dark Chocolate Santas
+(PART008) is waiting again.` Asking again says `There is nothing to undo.`, and an action that has left the plan since
+answers `That action is no longer on the list.` and changes nothing. `LOG` lists the last 5 decisions, newest first,
+one line each with the time (UTC), the decision, the action, the channel (`page` or `phone`) and `undone` where it applies.
+The page shows the same list under "Decisions today" (the newest five, times in UTC like the phone), and `GET /decisions` returns the last 200. The stand-in has quick buttons for `BRIEF`, `ACTIONS`, `APPROVE 1`, `UNDO`, `LOG` and `HELP`.
 
 **What-if and holds:** `WHATIF Ribbon 3` runs the plan with that supplier (an id such as `SUP-0004`,
 a name or part of one) 3 days late, from 0 to 14 days. The answer gives the baskets that can still be

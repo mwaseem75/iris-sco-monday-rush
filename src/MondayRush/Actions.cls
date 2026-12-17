@@ -176,7 +176,8 @@ ClassMethod AddExpedite(pModel As %DynamicObject, ByRef pSupply, ByRef pInfo, By
             _$select((count > 1) && (combined < best): "; doing them all wins less than the best one alone.", 1: ".")
 
         do ..Add(pActions, "EXPEDITE", part, stake, fixable - asOfDay, "Expedite "_name_" ("_part_")", why,
-            evidence, "Buyer", fixable, links)
+            evidence, "Buyer", fixable, links, fixable,
+            "The delivery has to land by "_$zdate(fixable, 3)_", the first shortage it can still fix.")
     }
 }
 
@@ -262,8 +263,17 @@ ClassMethod AddReorder(pModel As %DynamicObject, ByRef pPlan, ByRef pAlone, pAct
             tooLate < gap: ", and "_$fnumber(tooLate, ",")_" of that is needed before a new order could arrive",
             1: ", all of it needed before a new order could arrive, so first check whether those baskets can still ship late")
         set why = "Even if every open order arrives on time, "_name_" is still "_$fnumber(gap, ",")_" short from "_$zdate(firstShort, 3)_timing_"."
+        // no supplier with a lead time means no honest date
+        set decideDay = "", decideText = ""
+        if transit '= "" {
+            set decideDay = due
+            set decideText = $select(
+                firstShort - transit < asOfDay: "Order today. The first shortage on "_$zdate(firstShort, 3)_" is closer than the shortest lead time of "_transit_" days.",
+                firstShort - transit = asOfDay: "Order today to land by the first shortage on "_$zdate(firstShort, 3)_" (shortest lead time "_transit_" days).",
+                1: "Order by "_$zdate(due, 3)_" to land by the first shortage on "_$zdate(firstShort, 3)_" (shortest lead time "_transit_" days).")
+        }
         do ..Add(pActions, "REORDER", part, stake, firstShort - asOfDay, "Reorder "_$fnumber(gap, ",")_" "_name_" ("_part_")", why,
-            evidence, "Buyer", due, links)
+            evidence, "Buyer", due, links, decideDay, decideText)
     }
 }
 
@@ -293,8 +303,9 @@ ClassMethod AddUseFirst(pModel As %DynamicObject, ByRef pPlan, pActions As %Dyna
         set why = "The plan uses "_$fnumber(quantity, ",")_" of this lot, which expires on "_$extract(lot.expires, 1, 10)
             _" and can only serve baskets needed by "_$zdate(packBy, 3)
             _$select(packBy < asOfDay: ", a date already past, so pack it now or confirm those baskets still ship", 1: "")_"."
+        set decideDay = $select(packBy < asOfDay: asOfDay, 1: packBy)
         do ..Add(pActions, "USE_FIRST", lot.uid, value, packBy - asOfDay, "Use "_info.name_" lot expiring "_$extract(lot.expires, 1, 10)_" first",
-            why, evidence, "Warehouse lead", $select(packBy < asOfDay: asOfDay, 1: packBy), links)
+            why, evidence, "Warehouse lead", decideDay, links, decideDay, ..LastUsableText(packBy, asOfDay, lot.expires, minDays))
     }
 }
 
@@ -513,7 +524,7 @@ ClassMethod AddOnce(pList As %DynamicArray, pValue As %String) [ Private ]
 }
 
 // id = type + subject, so it is stable between runs
-ClassMethod Add(pActions As %DynamicArray, pType As %String, pKey As %String, pMoney As %Numeric, pDays As %Integer, pTitle As %String, pWhy As %String, pEvidence As %DynamicObject, pOwner As %String, pDueDay As %Integer, pLinks As %DynamicObject) [ Private ]
+ClassMethod Add(pActions As %DynamicArray, pType As %String, pKey As %String, pMoney As %Numeric, pDays As %Integer, pTitle As %String, pWhy As %String, pEvidence As %DynamicObject, pOwner As %String, pDueDay As %Integer, pLinks As %DynamicObject, pDecideDay As %Integer = "", pDecideText As %String = "") [ Private ]
 {
     set action = {"id": (pType_"-"_pKey), "type": (pType)}
     do action.%Set("severity", ##class(MondayRush.PlanRules).Severity(pMoney, pDays, pType), "number")
@@ -524,6 +535,14 @@ ClassMethod Add(pActions As %DynamicArray, pType As %String, pKey As %String, pM
     do action.%Set("evidence", pEvidence)
     do action.%Set("suggestedOwner", pOwner)
     do action.%Set("dueDate", $zdate(pDueDay, 3))
+    // the last day to decide, from the plan's own dates; empty when there is no honest date
+    if pDecideDay = "" {
+        do action.%Set("decideBy", "", "null")
+        do action.%Set("decideByText", "", "null")
+    } else {
+        do action.%Set("decideBy", $zdate(pDecideDay, 3))
+        do action.%Set("decideByText", pDecideText)
+    }
     do action.%Set("links", pLinks)
     do pActions.%Push(action)
 }
@@ -572,6 +591,14 @@ ClassMethod Rank(pActions As %DynamicArray) As %DynamicArray
         do action.%Set("rank", key + 1, "number")
     }
     return sorted
+}
+
+/// pLastDay = the expiry date minus the minimum days (and the boundary), "today" when that has passed
+ClassMethod LastUsableText(pLastDay As %Integer, pAsOfDay As %Integer, pExpires As %String, pMinDays As %Integer) As %String [ Private ]
+{
+    set expiry = $zdate(##class(MondayRush.PlanRules).DayOf(pExpires), 3)
+    if pLastDay < pAsOfDay return "Today. The last usable day, "_$zdate(pLastDay, 3)_" (expiry "_expiry_" minus "_pMinDays_" days), has passed."
+    return "Last usable day is "_$zdate(pLastDay, 3)_" (expiry "_expiry_" minus "_pMinDays_" days)."
 }
 
 ClassMethod IsShortage(pType As %String) As %Boolean

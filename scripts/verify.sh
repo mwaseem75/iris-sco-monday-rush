@@ -750,6 +750,29 @@ for mode in ("riskAdjusted", "promised"):
     add_plan_check(mode + ": reorder arrival = asOf + shortest median lead",
                    "%s, %d of %d differ" % (arrival, wrong_arrival, len(reorders)), wrong_arrival == 0)
 
+    # decide-by dates, worked out again from the csv files. A call to a supplier has none, and none is made up
+    dated = undated = wrong_date = 0
+    as_of_date = date.fromisoformat(day)
+    for a in everything:
+        want = None
+        if a["type"] == "REORDER":
+            want = date.fromisoformat(a["evidence"]["firstShortDate"]) - timedelta(days=min(medians))
+        elif a["type"] == "EXPEDITE":
+            want = date.fromisoformat(a["evidence"]["firstFixableShortDate"])
+        elif a["type"] == "USE_FIRST":
+            want = date.fromisoformat(lot_by_id[a["links"]["lotUids"][0]]["ExpirationDate"][:10]) - timedelta(days=days + EDGE)
+        if want is None:
+            undated += 1
+            if a.get("decideBy") or a.get("decideByText"):
+                wrong_date += 1
+            continue
+        dated += 1
+        want = max(want, as_of_date)
+        if a.get("decideBy") != want.isoformat() or not a.get("decideByText") or a["decideByText"] in a["explain"]["lines"]:
+            wrong_date += 1
+    add_plan_check(mode + ": decide-by dates match the csv files, none for sell off, write off or a call",
+                   "%d dated, %d without, %d wrong" % (dated, undated, wrong_date), dated > 0 and wrong_date == 0)
+
     calls_list = [a for a in everything if a["type"] == "LATE_SHIPMENT"]
     calls = {a["links"]["supplierIds"][0]: a["evidence"]["shipmentsPastEta"] for a in calls_list}
     add_plan_check(mode + ": one supplier call per supplier with 5 or more past ETA", "%d suppliers" % len(calls),
@@ -790,6 +813,17 @@ for mode in ("riskAdjusted", "promised"):
                    len(briefing["headlines"]) == 3 and [a["id"] for a in briefing["needsDecision"]] == top
                    and briefing["approvedCount"] == approved and figure in briefing["text"]
                    and "Needs your decision" in briefing["text"] and "Approved, waiting for delivery" in briefing["text"])
+
+
+def try_call(method, path, body=None):
+    """the HTTP status and the answer of a call, whatever it answers"""
+    request = urllib.request.Request(BASE + "/monday-rush/" + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Authorization": AUTH, "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=120) as answer:
+            return answer.status, json.loads(answer.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        return error.code, json.loads(error.read().decode("utf-8"))
 
 
 # issues, read back through SCO's own API (saved settings)
@@ -906,6 +940,71 @@ if candidates:
         except urllib.error.HTTPError as error:
             codes.append(error.code)
     add_plan_check("unknown action 404, unknown decision 400", "%s and %s" % tuple(codes), codes == [404, 400])
+
+    # undo: the action waits again and its issue is back where it was
+    status_first = issue_of(sid)["status"]
+    newest = call("/monday-rush/decisions?limit=1")["decisions"]
+    mark = newest[0]["entry"] if newest else 0
+    try:
+        post(path, {"decision": "approve", "note": "verify undo"})
+        undone = post("decisions/undo", {"id": sid})
+        brief = get_plan("briefing")
+        add_plan_check("undo: approve then undo gives back the issue status and the waiting list", sid,
+                       undone["undone"] and undone["message"].startswith("Undone: Approved") and issue_of(sid)["status"] == status_first
+                       and sid in [a["id"] for a in brief["needsDecision"]] and sid not in [a["id"] for a in brief["approved"]]
+                       and open_key() == before)
+
+        post(path, {"decision": "dismiss", "note": "verify undo"})
+        undone = post("decisions/undo", {"id": sid})
+        add_plan_check("undo: dismiss then undo", sid,
+                       undone["undone"] and undone["message"].startswith("Undone: Dismissed") and issue_of(sid)["status"] == status_first
+                       and len(listed("actions", sid)) == 1 and not listed("actions", sid, "hidden") and open_key() == before)
+
+        post(path, {"decision": "snooze", "note": "verify undo", "days": 3})
+        hidden_now = len(listed("actions", sid, "hidden")) == 1
+        undone = post("decisions/undo", {"id": sid})
+        back = listed("actions", sid)
+        add_plan_check("undo: snooze then undo clears the snooze date", sid,
+                       hidden_now and undone["undone"] and undone["message"].startswith("Undone: Snoozed") and len(back) == 1
+                       and back[0]["decision"]["state"] == "undecided" and "until" not in back[0]["decision"] and "snoozeEnded" not in back[0]["decision"]
+                       and issue_of(sid)["status"] == status_first and open_key() == before)
+
+        nothing = post("decisions/undo", {"id": sid})
+        add_plan_check("undo twice: the second says there is nothing to undo", nothing["message"],
+                       nothing["undone"] is False and nothing["message"] == "There is nothing to undo." and open_key() == before)
+
+        # the log holds the three decisions above, newest first, all from the page and all undone
+        entries = [e for e in call("/monday-rush/decisions")["decisions"] if e["entry"] > mark]
+        times = [e["time"] for e in entries]
+        add_plan_check("decision log: newest first, with channel and undone", " ".join(e["decision"] for e in entries),
+                       [e["decision"] for e in entries] == ["snoozed", "dismissed", "approved"]
+                       and all(e["channel"] == "page" and e["undone"] is True and e["actionId"] == sid and e["action"] == subject["title"] for e in entries)
+                       and times == sorted(times, reverse=True))
+        one = call("/monday-rush/decisions?limit=1")["decisions"]
+        two = call("/monday-rush/decisions?limit=2")["decisions"]
+        bad_limits = [try_call("GET", "decisions?limit=" + limit)[0] for limit in ("0", "201", "abc")]
+        add_plan_check("decision log: the limit works and a bad one is refused", "1, 2, %s" % " ".join(map(str, bad_limits)),
+                       len(one) == 1 and one[0]["entry"] == entries[0]["entry"] and len(two) == 2 and two[1]["entry"] == entries[1]["entry"]
+                       and bad_limits == [400, 400, 400])
+    finally:
+        post(path, {"decision": "reset"})
+
+    # an action that has left the plan cannot be undone, and nothing changes. A held lot takes its use-first action out of the plan
+    leaving = next((a for a in current if a["type"] == "USE_FIRST" and a["decision"]["state"] == "undecided"), None)
+    if leaving:
+        leaving_lot = leaving["links"]["lotUids"][0]
+        try:
+            post("actions/%s/decision" % leaving["id"], {"decision": "approve", "note": "verify undo"})
+            try_call("POST", "holds", {"lotId": leaving_lot, "reason": "verify undo"})
+            gone = not listed("actions", leaving["id"]) and not listed("actions", leaving["id"], "hidden")
+            key_held = open_key()
+            code, refused = try_call("POST", "decisions/undo", {"id": leaving["id"]})
+            newest = call("/monday-rush/decisions?limit=1")["decisions"][0]
+            add_plan_check("undo: an action that left the plan is refused and nothing changes", "HTTP %d" % code,
+                           gone and code == 404 and open_key() == key_held and newest["actionId"] == leaving["id"] and newest["undone"] is False)
+        finally:
+            try_call("DELETE", "holds/" + leaving_lot)
+            post("actions/%s/decision" % leaving["id"], {"decision": "reset"})
 
 # ---------------------------------------------------------------------------------------------
 # timed sync, and a settings change reaching the issues on its own
@@ -1741,6 +1840,15 @@ def handshake(token):
         return str(error.code)
 
 
+def run_iris(commands):
+    """runs ObjectScript lines in namespace SC in the container; the lines must set sc"""
+    script = "kill sc\n" + commands + '\nwrite !,$select($data(sc):$select($system.Status.IsOK(sc):"MR-OK",1:"MR-FAIL"),1:"MR-FAIL"),!\nhalt\n'
+    done = subprocess.run(["docker", "compose", "exec", "-T", "sco", "sh", "-c", "tr -d '\\r' | iris session iris -U SC"],
+                          cwd=os.environ["MR_ROOT"], capture_output=True, timeout=300, input=script.encode())
+    if b"MR-OK" not in done.stdout:
+        raise SystemExit("an IRIS step failed: " + done.stdout.decode(errors="replace"))
+
+
 wa_was = call("/monday-rush/whatsapp/status")["mode"]
 wa_id = None
 try:
@@ -1789,12 +1897,59 @@ try:
                  older != "" and newer != "" and older != newer and answer.startswith("The list changed")
                  and answer.endswith("List " + newer) and open_key() == before)
 
+    # undo and the log from the phone. Start with an empty log, so nothing older can be taken back
+    run_iris("do ##class(MondayRush.DecisionLog).Clear()\nset sc=1")
+
+    def ask(text):
+        seen = len(to_sam())
+        send_as_sam(text)
+        return wait_to_sam(seen + 1)[-1]["text"]
+
+    help_text = ask("HELP")
+    add_wa_check("HELP lists UNDO and LOG", "%d characters" % len(help_text), "UNDO:" in help_text and "LOG:" in help_text)
+    key_before = open_key()
+    ask("ACTIONS")
+    approved_text = ask("APPROVE 1")
+    found_id = re.search(r"SCO issue MR-(\S+) is now", approved_text)
+    phone_id = found_id.group(1) if found_id else ""
+    reverted = ask("UNDO")
+    waiting = [a["id"] for a in get_plan("briefing")["needsDecision"]]
+    add_wa_check("UNDO takes back a phone decision, in one line", reverted[:60],
+                 phone_id != "" and approved_text.startswith("Approved (1)") and re.fullmatch(r"Undone: Approved \(1\) [^\n]+ is waiting again\.", reverted) is not None
+                 and phone_id in waiting and open_key() == key_before)
+    nothing = ask("UNDO")
+    add_wa_check("UNDO with nothing to undo says so in one line", nothing, nothing == "There is nothing to undo.")
+    page_pick = next(a for a in get_plan("actions")["actions"]
+                     if a["decision"]["state"] == "undecided" and a["severity"] <= 3 and a["type"] != "WRITE_OFF_OR_SELL")
+    key_page = open_key()
+    post("actions/%s/decision" % page_pick["id"], {"decision": "approve", "note": "verify phone undo"})
+    from_phone = ask("UNDO")
+    add_wa_check("UNDO from the phone takes back a decision made on the page", from_phone[:60],
+                 from_phone == "Undone: Approved %s is waiting again." % page_pick["title"] and open_key() == key_page)
+    log_lines = ask("LOG").splitlines()
+    logged = call("/monday-rush/decisions?limit=2")["decisions"]
+    add_wa_check("LOG shows the last decisions, newest first, in a few lines", "%d lines" % len(log_lines),
+                 log_lines[0].startswith("Last decisions") and len(log_lines) == 3 and page_pick["title"][:40] in log_lines[1]
+                 and "(page)" in log_lines[1] and log_lines[1].endswith("undone") and "(phone)" in log_lines[2] and log_lines[2].endswith("undone"))
+    add_wa_check("decision log: page and phone decisions in order, with their channel", " then ".join(e["channel"] for e in logged),
+                 len(logged) == 2 and logged[0]["channel"] == "page" and logged[1]["channel"] == "phone" and logged[1].get("number") == 1
+                 and all(e["undone"] is True for e in logged))
+    leaving = next(a for a in get_plan("actions")["actions"] if a["type"] == "USE_FIRST" and a["decision"]["state"] == "undecided")
+    leaving_lot = leaving["links"]["lotUids"][0]
+    try:
+        post("actions/%s/decision" % leaving["id"], {"decision": "approve", "note": "verify phone undo"})
+        try_call("POST", "holds", {"lotId": leaving_lot, "reason": "verify phone undo"})
+        key_held = open_key()
+        gone = ask("UNDO")
+        add_wa_check("UNDO of an action that left the plan says so and changes nothing", gone,
+                     gone == "That action is no longer on the list." and open_key() == key_held)
+    finally:
+        try_call("DELETE", "holds/" + leaving_lot)
+        post("actions/%s/decision" % leaving["id"], {"decision": "reset"})
+
     # everything new goes out in rounds of five, then nothing. Start from an empty record and an empty chat,
     # so an earlier sync or an opened phone page cannot have sent these already
-    forget = subprocess.run(["docker", "compose", "exec", "-T", "sco", "sh", "-c", "tr -d '\\r' | iris session iris -U SC"], cwd=os.environ["MR_ROOT"], capture_output=True, timeout=300,
-                            input=b'set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()\nwrite !,$select($system.Status.IsOK(sc):"MR-OK",1:"MR-FAIL"),!\nhalt\n')
-    if b"MR-OK" not in forget.stdout:
-        raise SystemExit("could not forget the sent alerts: " + forget.stdout.decode(errors="replace"))
+    run_iris("set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()")
     mock("/api/clear", {})
     rounds = 0
     while rounds < 10:
@@ -1825,6 +1980,12 @@ try:
     unknown = wait_to_sam(base + 3)[-1]["text"]
     add_wa_check("ORDER with an unknown id is answered in one line", "%d characters" % len(unknown),
                  len(unknown.splitlines()) == 1 and "zzzzzz" in unknown and len(unknown) < 1000)
+
+    # the demo reset empties the log. Last, because it puts the settings back to the defaults too
+    logged_before = call("/monday-rush/decisions")["count"]
+    run_iris("set sc=##class(MondayRush.Demo).Reset()")
+    logged_after = call("/monday-rush/decisions")["count"]
+    add_wa_check("the demo reset empties the decision log", "%d entries, then %d" % (logged_before, logged_after), logged_before > 0 and logged_after == 0)
 except Exception as problem:
     add_wa_check("WhatsApp loop", str(problem), False)
 finally:

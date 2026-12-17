@@ -155,6 +155,27 @@ def actions(s):
     s.region("actions-why", "#decisions", height=860)
 
 
+def decisions(s):
+    """the decisions panel: one approval typed on the phone, a dismissal taken back and a snooze from the page. Reset at the end."""
+    api("whatsapp/settings", {"mode": "mock"})
+    mock("/api/clear", {})
+    s.open_ready()
+    mock("/api/reply", {"text": "ACTIONS"})
+    time.sleep(3)
+    mock("/api/reply", {"text": "APPROVE 1"})
+    s.b.wait("document.querySelector('#approved-count').textContent === '(1)'", 30)
+    order = api("actions")["decisionOrder"]
+    api("actions/%s/decision" % order[1], {"decision": "dismiss"})
+    api("actions/%s/decision" % order[2], {"decision": "snooze", "days": 3})
+    api("decisions/undo", {"id": order[1]})
+    s.open_ready()
+    s.b.wait("document.querySelectorAll('#log li').length >= 4", 30)
+    s.region("decisions-today", "#decisions", height=860)
+    mock("/api/clear", {})
+    api("whatsapp/settings", {"mode": "off"})
+    demo_reset()
+
+
 def suppliers(s):
     s.open_ready()
     s.region("suppliers", "#suppliers", height=860)
@@ -303,7 +324,7 @@ def humidity(s):
     s.region("humidity-alert", "#humidity", pad=0, height=700)
 
 
-ALL = [("top", top), ("dark", dark), ("mobile", mobile), ("phone", phone), ("actions", actions), ("suppliers", suppliers),
+ALL = [("top", top), ("dark", dark), ("mobile", mobile), ("phone", phone), ("actions", actions), ("decisions", decisions), ("suppliers", suppliers),
        ("slack", slack), ("orders", orders), ("holds", holds), ("changes", changes), ("tour", tour),
        ("sheet", sheet), ("selfcheck", selfcheck), ("swagger", swagger), ("chat", chat),
        ("humidity", humidity)]

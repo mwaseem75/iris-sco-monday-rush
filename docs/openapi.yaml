@@ -990,6 +990,8 @@ paths:
                     earliestRealisticArrival: '2026-12-16'
                   suggestedOwner: Buyer
                   dueDate: '2026-12-11'
+                  decideBy: '2026-12-11'
+                  decideByText: Order today. The first shortage on 2026-12-11 is closer than the shortest lead time of 5 days.
                   links:
                     part: PART008
                     poIds: []
@@ -1242,6 +1244,131 @@ paths:
           type: string
         description: The id of an action, for example REORDER-PART008
         example: REORDER-PART008
+  /decisions:
+    get:
+      summary: The decision log, newest first
+      description: The last 200 decisions from the page and from the phone, undone ones included and marked. Cleared by the demo reset.
+      operationId: decisions
+      tags:
+      - Plan
+      security:
+      - basicAuth: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+        description: How many entries to return, newest first. All of them when left out.
+        example: 5
+      responses:
+        '200':
+          description: The entries
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecisionLog'
+              example:
+                decisions:
+                - entry: 2
+                  time: '2026-12-11T09:06:10Z'
+                  actionId: REORDER-PART008
+                  action: Reorder 11,136 Dark Chocolate Santas (PART008)
+                  decision: approved
+                  channel: phone
+                  undone: false
+                  number: 1
+                - entry: 1
+                  time: '2026-12-11T09:04:28Z'
+                  actionId: EXPEDITE-PART004
+                  action: Expedite Ribbon (PART004)
+                  decision: dismissed
+                  channel: page
+                  undone: true
+                count: 2
+        '400':
+          description: A limit that is not a whole number from 1 to 200
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: limit must be a whole number from 1 to 200
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
+  /decisions/undo:
+    post:
+      summary: Take back a decision
+      description: The action waits for Sam again and its SCO issue goes back the way it was before the decision. Without a body
+        the newest decision that is not undone is taken back, from any channel. A snooze date is cleared with the decision.
+        With nothing to undo the answer is 200 with undone false.
+      operationId: undoDecision
+      tags:
+      - Plan
+      security:
+      - basicAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UndoRequest'
+            example:
+              id: REORDER-PART008
+      responses:
+        '200':
+          description: What was taken back, or that there was nothing to undo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UndoResult'
+              example:
+                undone: true
+                id: REORDER-PART008
+                title: Reorder 11,136 Dark Chocolate Santas (PART008)
+                was: approved
+                channel: phone
+                message: 'Undone: Approved (1) Reorder 11,136 Dark Chocolate Santas (PART008) is waiting again.'
+                issueStatus: open
+                sync:
+                  created: 0
+                  updated: 1
+                  closed: 0
+                  unchanged: 24
+                  openIssues: 25
+                  leftOut: []
+        '400':
+          description: The request has no JSON content type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: 'Send a JSON object with Content-Type: application/json'
+        '404':
+          description: The decision is for an action that is no longer on the list. Nothing changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: That action is no longer on the list.
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
   /weather/latest:
     get:
       summary: The latest humidity readings and open alerts
@@ -3242,6 +3369,14 @@ components:
           type: string
         dueDate:
           type: string
+        decideBy:
+          type: string
+          nullable: true
+          description: The last day to decide, from the plan's own dates. Null for a sell off, a write off and a call to a supplier. A date that has passed shows as asOf.
+        decideByText:
+          type: string
+          nullable: true
+          description: What the date means, in a sentence
         links:
           type: object
           properties:
@@ -3474,6 +3609,88 @@ components:
       properties: {}
       description: 'What the sync did to SCO issues: created, updated, closed, and the actions that got no issue
         with the reason'
+      additionalProperties: true
+    DecisionLogEntry:
+      type: object
+      properties:
+        entry:
+          type: integer
+          description: Counts up, so a higher number is a newer decision
+        time:
+          type: string
+          description: UTC
+        actionId:
+          type: string
+        action:
+          type: string
+          description: The action text when it was decided
+        decision:
+          type: string
+          enum:
+          - approved
+          - dismissed
+          - snoozed
+        channel:
+          type: string
+          enum:
+          - page
+          - phone
+        undone:
+          type: boolean
+        number:
+          type: integer
+          description: The list number used on the phone, when the decision came from there
+      required:
+      - entry
+      - time
+      - actionId
+      - action
+      - decision
+      - channel
+      - undone
+    DecisionLog:
+      type: object
+      properties:
+        decisions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DecisionLogEntry'
+        count:
+          type: integer
+      required:
+      - decisions
+      - count
+    UndoRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The action whose decision is taken back. Without it the newest decision that is not undone.
+    UndoResult:
+      type: object
+      properties:
+        undone:
+          type: boolean
+        message:
+          type: string
+          description: One line, the same text as the phone answer
+        id:
+          type: string
+        title:
+          type: string
+        was:
+          type: string
+          description: The decision that was taken back
+        channel:
+          type: string
+        issueStatus:
+          type: string
+          description: The status of the SCO issue now, empty when the action has none
+        sync:
+          $ref: '#/components/schemas/SyncResult'
+      required:
+      - undone
+      - message
       additionalProperties: true
     DecisionRequest:
       type: object
