@@ -53,7 +53,7 @@ All are views with plain column types. Key columns are first.
 | `BiBasketReadiness` | `productId` | basket | `basketName`, `planned`, `buildable`, `shortfall`, `buildablePct`, `revenueAtRisk`, `limitingParts`, `firstShortfallPart` |
 | `BiOpenActions` | `issueId` | open action | `actionRank`, `severity` (1 worst), `action`, `actionType`, `revenueAtStake`, `decision`, `status`, `objectType`, `objectId` |
 
-`BiExpiringLots` holds only the lots at risk and feeds the [Superset report](../README.md#more-than-the-four-tasks).
+`BiExpiringLots` holds only the lots at risk.
 Relationships: `BiSupplierSummary.supplierId` to `BiLateShipments.supplierId`, one to many.
 
 ## Dates and checks

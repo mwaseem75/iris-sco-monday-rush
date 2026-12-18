@@ -58,7 +58,6 @@ switches the channel off.
 | 52773 | IRIS web server: page, REST, portals | no |
 | 1973 | IRIS superserver | no |
 | 3000 | Workbench, optional, already local only | no, leave it off for a demo |
-| 8088 | Superset report, optional, already local only | no |
 | 8089 | WhatsApp stand-in chat, already local only | no |
 
 Compose publishes 52773 and 1973 on every interface, and Docker's own firewall rules get around

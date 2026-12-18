@@ -12,12 +12,6 @@ if (-not $WebPort -and (Test-Path "$Root\.env")) {
 }
 if (-not $WebPort) { $WebPort = 52773 }
 $BaseUrl = if ($env:MR_BASE_URL) { $env:MR_BASE_URL } else { "http://localhost:$WebPort" }
-$BiPort = $env:BI_PORT
-if (-not $BiPort -and (Test-Path "$Root\.env")) {
-    $BiPort = Get-Content "$Root\.env" | ForEach-Object { if ($_ -match '^\s*BI_PORT\s*=\s*(\d+)') { $Matches[1] } } | Select-Object -Last 1
-}
-if (-not $BiPort) { $BiPort = 8088 }
-$BiUrl = "http://localhost:$BiPort"
 $MockPort = $env:WHATSAPP_MOCK_PORT
 if (-not $MockPort -and (Test-Path "$Root\.env")) {
     $MockPort = Get-Content "$Root\.env" | ForEach-Object { if ($_ -match '^\s*WHATSAPP_MOCK_PORT\s*=\s*(\d+)') { $Matches[1] } } | Select-Object -Last 1

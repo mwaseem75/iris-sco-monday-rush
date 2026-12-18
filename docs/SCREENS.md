@@ -80,7 +80,6 @@ Taken by hand in Power BI Desktop on the default date. The report file is `bi/Mo
 
 ## Not made by the script
 
-The Workbench layout and the optional Superset report need their own containers, so these two are older pictures.
+The Workbench layout needs its own container, so this is an older picture.
 
 ![The Workbench dashboard](img/workbench-dashboard.png)
-![The Superset report](img/bi-report.png)

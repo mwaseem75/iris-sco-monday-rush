@@ -1499,7 +1499,7 @@ print("%-58s %-40s %s" % ("Check", "Detail", "Result"))
 for check in bi_checks:
     print("%-58s %-40s %s" % check)
 
-# The SQL views that Power BI and Superset read (MondayRush.Bi*), against the app's own API and the CSV files
+# The SQL views that Power BI reads (MondayRush.Bi*), against the app's own API and the CSV files
 print("\n== SQL views for Power BI (asOf %s, minDays %d)" % (day, days))
 view_checks = []
 

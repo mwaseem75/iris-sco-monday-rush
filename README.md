@@ -60,7 +60,6 @@ Each row says what the feature does in a line or two, and where to read more.
 | WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone. | [docs/WHATSAPP.md](docs/WHATSAPP.md) |
 | REST API and OpenAPI | 40 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
 | Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [docs/POWER_BI.md](docs/POWER_BI.md) |
-| Superset (optional) | An Apache Superset dashboard over the same views, started with `-Bi` / `--bi`. An extra, not the BI bonus. | [install options](#install) |
 
 **Engineering**
 
@@ -141,7 +140,6 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 - **Embedded Python.** `python/mondayrush/lead_times.py` (standard library only) scores each supplier's reliability from its delivery history, for example "Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3 extra days, 6 in a bad week."
 - **OpenAPI.** [docs/openapi.yaml](docs/openapi.yaml) describes every endpoint; the app serves it at `/monday-rush/openapi.yaml` and as a Swagger UI page at `/monday-rush/api-docs`, which works offline. A short list is in [docs/API.md](docs/API.md).
 - **Self-check.** `/monday-rush/selfcheck` (page) and `/monday-rush/selfcheck.json` run 17 quick checks of the running app in about a second.
-- **Optional Superset report.** `-Bi` / `--bi` adds an Apache Superset dashboard over the same views at http://localhost:8088/superset/dashboard/monday-rush/ (Superset 6.1.0, this machine only). It is an extra, not the Business Intelligence bonus.
 
 More pictures: [docs/SCREENS.md](docs/SCREENS.md).
 
@@ -207,7 +205,6 @@ bash scripts/install.sh                                         # Git Bash, Linu
 |---|---|
 | `-Scenario frost-week` / `--scenario frost-week` | [the second dataset](#a-second-dataset-frost-week); or `SCENARIO=frost-week docker compose up -d --build --wait` |
 | `-Workbench` / `--workbench` | [SCO Workbench](https://github.com/intersystems-community/sco-workbench) at commit `552b3cc` on http://localhost:3000/workbench?view=dashboard, with `dashboards/monday-rush.json` |
-| `-Bi` / `--bi` | the optional Superset report (below) |
 | `-Ipm` / `--ipm` | loads the app as an IPM module ([docs/IPM.md](docs/IPM.md)) |
 
 **Stop and reset.** `docker compose stop` keeps the data; `docker compose down -v` returns to the data in the image. A second copy needs its own `COMPOSE_PROJECT_NAME`. For a single container: `docker build -t monday-rush . && docker run -d -p 52773:52773 -e EMBED_FEEDS=1 monday-rush` ([docs/DEMO.md](docs/DEMO.md#one-container)). The SCO portal is at http://localhost:52773/csp/sys/UtilHome.csp. Apple Silicon: only amd64 was tested.
@@ -261,7 +258,7 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 - **Plan engine:** `MondayRush.Engine`, `PlanRules`, `StoreOrders`, `Slack`, `Holds`: one plan, cached by settings, recomputed in the background after a change.
 - **SCO side:** cubes and KPIs (`kpi/`), a custom object and an Interoperability production for weather and WhatsApp, issues through SCO's data API, a Task Manager job every 10 minutes (`SyncTask`).
 - **Outside SCO's code:** `python/mondayrush` (Embedded Python), `tools/weather-feed` and `tools/whatsapp-mock` (small standard library Python containers).
-- **Interfaces:** the Monday page (`web/`), the REST API (`MondayRush.Api`), WhatsApp, SQL views for Power BI and Superset.
+- **Interfaces:** the Monday page (`web/`), the REST API (`MondayRush.Api`), WhatsApp, SQL views for Power BI.
 
 ## Repository layout
 
@@ -274,7 +271,7 @@ web/                             the Monday page, the tour and the bundled Swagg
 kpi/, dashboards/                SCO KPI definitions and the Workbench layout
 bi/                              the Power BI project (powerbi/) and the report file
 data/                            the frost-week scenario and the recorded weather
-tools/                           weather-feed, whatsapp-mock and the optional Superset report
+tools/                           weather-feed and whatsapp-mock
 docker/                          build and start scripts used inside the image
 scripts/                         install, verify, test, screenshots, link check
 tests/                           ObjectScript unit tests and the tests of the frost-week files
@@ -309,7 +306,6 @@ docs/                            the notes listed under Documentation, openapi.y
 - Recorded weather: [Open-Meteo.com](https://open-meteo.com/) historical weather data, CC BY 4.0, 16 to 22 November 2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus, played as the week of 7 December. **The locations are synthetic. Only the weather is real.** Full credit and citation: [data/weather/README.md](data/weather/README.md).
 - API page: [Swagger UI](https://github.com/swagger-api/swagger-ui), Apache License 2.0, bundled in `web/swagger-ui` with its licence files.
 - Sample data: the CrunchCo CSV files of [the organizers' repository](https://github.com/isc-chlangle/sc-developer-contest-setup) (MIT licence), downloaded when the image is built and not stored here.
-- Superset report: Apache Superset (Apache License 2.0), pulled only with `-Bi`.
 
 ## Licence
 

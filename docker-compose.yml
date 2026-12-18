@@ -86,24 +86,5 @@ services:
       - workbench-data:/data
     restart: unless-stopped
 
-  # Optional. Apache Superset reading the MondayRush SQL views:
-  # docker compose --profile bi up -d --build bi   (or run the install script with the switch)
-  bi:
-    profiles: ["bi"]
-    image: monday-rush-bi:6.1.0
-    build: ./tools/bi
-    ports:
-      # this machine only, it uses the same simple login as the rest
-      - "127.0.0.1:${BI_PORT:-8088}:8088"
-    environment:
-      # local development defaults only
-      SCO_USER: ${SCO_USER:-superuser}
-      SCO_PASSWORD: ${SCO_PASSWORD:-SYS}
-      SERVER_WORKER_AMOUNT: "1"
-    volumes:
-      - ./dashboards/bi:/app/monday/export:ro
-    mem_limit: 2g
-    restart: unless-stopped
-
 volumes:
   workbench-data:

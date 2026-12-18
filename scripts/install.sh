@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
 # the advanced route. The plain install is one command: docker compose up -d --build --wait
-# This script adds the options (Workbench, Superset, a scenario, IPM) and runs the checks. Fine to re-run:
+# This script adds the options (Workbench, a scenario, IPM) and runs the checks. Fine to re-run:
 # bash scripts/install.sh
 # add --workbench to build and start the SCO Workbench as well (needs the network, a few minutes)
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
-#     --bi to add the Superset report
 #     --scenario frost-week to load that folder of data/scenarios on top of the contest data
 #     --ipm to also load the app as an IPM module (the IPM client is in the image)
-usage() { echo "usage: bash scripts/install.sh [--workbench] [--bi] [--ipm] [--scenario <name>]" >&2; exit 2; }
-workbench=0 bi=0 ipm=0 scenario=""
+usage() { echo "usage: bash scripts/install.sh [--workbench] [--ipm] [--scenario <name>]" >&2; exit 2; }
+workbench=0 ipm=0 scenario=""
 while [ $# -gt 0 ]; do
     case $1 in
         --workbench) workbench=1 ;;
-        --bi) bi=1 ;;
         --ipm) ipm=1 ;;
         --scenario) [ -n "${2:-}" ] || usage; scenario=$2; shift ;;
         *) usage ;;
@@ -40,8 +38,6 @@ echo "       $fetched"
 
 IMAGES="containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3
 python:3.12-alpine"
-if [ "$bi" = 1 ]; then IMAGES="$IMAGES
-apache/superset:6.1.0"; fi
 
 wait_until() {
     local deadline=$((SECONDS + ${3:-420}))
@@ -86,17 +82,6 @@ fi
 step "Loading the Workbench dashboard"
 bash "$ROOT/scripts/dashboard.sh" || echo "WARNING: the dashboard step failed" >&2
 
-if [ "$bi" = 1 ]; then
-    step "Building and starting Superset"
-    compose --profile bi up -d --build bi
-    step "Waiting for Superset"
-    bi_ready() { curl -sS -f -m 10 "$BI_URL/health"; }
-    wait_until "Superset" bi_ready 300
-    step "Importing the report"
-    # wrapped in sh, or Git Bash turns the container paths into Windows ones
-    compose exec -T bi sh -c 'exec /app/.venv/bin/python /app/monday/import.py'
-fi
-
 step "Running the checks"
 result=0
 bash "$ROOT/scripts/verify.sh" || result=$?
@@ -104,5 +89,4 @@ verdict=passed
 if [ "$result" -ne 0 ]; then verdict=FAILED; fi
 step "Install finished in ${SECONDS} s; checks $verdict"
 echo "       The Monday page: $BASE_URL/monday-rush/"
-if [ "$bi" = 1 ]; then echo "       The Superset report: $BI_URL/superset/dashboard/monday-rush/"; fi
 exit "$result"

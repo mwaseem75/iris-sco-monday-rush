@@ -9,11 +9,6 @@ if [ -z "$WEB_PORT" ] && [ -f "$ROOT/.env" ]; then
     WEB_PORT=$(sed -n 's/^[[:space:]]*SCO_WEB_PORT[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' "$ROOT/.env" | tail -n 1)
 fi
 BASE_URL=${MR_BASE_URL:-http://localhost:${WEB_PORT:-52773}}
-BI_PORT_SET=${BI_PORT:-}
-if [ -z "$BI_PORT_SET" ] && [ -f "$ROOT/.env" ]; then
-    BI_PORT_SET=$(sed -n 's/^[[:space:]]*BI_PORT[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' "$ROOT/.env" | tail -n 1)
-fi
-BI_URL=http://localhost:${BI_PORT_SET:-8088}
 MOCK_PORT_SET=${WHATSAPP_MOCK_PORT:-}
 if [ -z "$MOCK_PORT_SET" ] && [ -f "$ROOT/.env" ]; then
     MOCK_PORT_SET=$(sed -n 's/^[[:space:]]*WHATSAPP_MOCK_PORT[[:space:]]*=[[:space:]]*\([0-9]*\).*/\1/p' "$ROOT/.env" | tail -n 1)

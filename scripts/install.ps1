@@ -1,11 +1,10 @@
 # the advanced route. The plain install is one command: docker compose up -d --build --wait
-# This script adds the options (Workbench, Superset, a scenario, IPM) and runs the checks. Fine to re-run:
+# This script adds the options (Workbench, a scenario, IPM) and runs the checks. Fine to re-run:
 # powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 # add -Workbench to build and start the SCO Workbench as well (needs the network, a few minutes)
-#     -Bi to add the Superset report
 #     -Scenario frost-week to load that folder of data\scenarios on top of the contest data
 #     -Ipm to also load the app as an IPM module (the IPM client is in the image)
-param([switch]$Workbench, [switch]$Bi, [switch]$Ipm, [string]$Scenario = '')
+param([switch]$Workbench, [switch]$Ipm, [string]$Scenario = '')
 . "$PSScriptRoot\common.ps1"
 
 # a typo here should not cost a whole install
@@ -25,7 +24,6 @@ $Images = @(
     'containers.intersystems.com/intersystems/supplychainorchestrator-community:2026.1-1.7.3',
     'python:3.12-alpine'
 )
-if ($Bi) { $Images += 'apache/superset:6.1.0' }
 
 function Wait-Until {
     param([string]$What, [scriptblock]$Test, [int]$TimeoutSec = 420)
@@ -87,21 +85,9 @@ Write-Step 'Loading the Workbench dashboard'
 & "$PSScriptRoot\dashboard.ps1"
 
 
-if ($Bi) {
-    Write-Step 'Building and starting Superset'
-    Invoke-Compose @('--profile', 'bi', 'up', '-d', '--build', 'bi')
-    Write-Step 'Waiting for Superset'
-    Wait-Until 'Superset' -TimeoutSec 300 {
-        (Invoke-WebRequest -UseBasicParsing -Uri "$BiUrl/health" -TimeoutSec 10).StatusCode -eq 200
-    }
-    Write-Step 'Importing the report'
-    Invoke-Compose @('exec', '-T', 'bi', '/app/.venv/bin/python', '/app/monday/import.py')
-}
-
 Write-Step 'Running the checks'
 & "$PSScriptRoot\verify.ps1"
 $result = $LASTEXITCODE
 Write-Step ("Install finished in {0:N0} s; checks {1}" -f $timer.Elapsed.TotalSeconds, $(if ($result -eq 0) { 'passed' } else { 'FAILED' }))
 Write-Host "       The Monday page: $BaseUrl/monday-rush/"
-if ($Bi) { Write-Host "       The Superset report: $BiUrl/superset/dashboard/monday-rush/" }
 exit $result

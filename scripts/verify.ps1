@@ -1421,7 +1421,7 @@ Add-BiCheck 'dashboard saved, portal answers, page links to it' "HTTP $portal" (
 $script:biChecks | Format-Table Check, Detail, Result -AutoSize -Wrap | Out-String -Width 200 | Write-Host
 
 # ---------------------------------------------------------------------------------------------
-# The SQL views that Power BI and Superset read (MondayRush.Bi*), against the app's own API and the CSV files
+# The SQL views that Power BI reads (MondayRush.Bi*), against the app's own API and the CSV files
 Write-Host "`n== SQL views for Power BI (asOf $day, minDays $days)"
 $script:viewChecks = New-Object System.Collections.Generic.List[object]
 function Add-ViewCheck {
