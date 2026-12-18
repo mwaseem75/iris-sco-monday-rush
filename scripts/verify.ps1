@@ -1412,6 +1412,67 @@ Add-BiCheck 'product filter reaches both product pivots' $santas (
     (Format-Rows (Get-Cells 'Expiring stock by product and location' $santas)) -ceq "$santas=$($stock[$part].expiring)" -and
     (Format-Rows (Get-Cells 'Late orders by basket' $santas)) -ceq (Get-LateByBasket $part))
 
+# the pivots behind the dashboard's charts and tiles, against the CSV files
+$cells = Get-Cells 'Expiring stock by product'
+Add-BiCheck 'expiring stock by product pivot = CSV' "$($want.Count) products" (
+    (Format-Rows $cells) -ceq ($want -join '; ') -and (@($cells.columns) -join ' ') -eq 'totalQuantity')
+
+$revenue = @{}
+foreach ($line in Import-Csv "$DataDir\salesOrderLines.csv") {
+    $name = $productNames[$line.ProductId]
+    if (-not $revenue.ContainsKey($name)) { $revenue[$name] = [decimal]0 }
+    $revenue[$name] += [decimal]::Parse($line.Value, $culture)
+}
+$cells = Get-Cells 'Revenue by basket'
+$revenueOk = (@($cells.rows).Count -eq $revenue.Count)
+foreach ($r in @($cells.rows)) {
+    if (-not $revenue.ContainsKey($r.label) -or [math]::Abs([decimal]$r.values[0] - [math]::Round($revenue[$r.label], 2)) -gt 0.001) { $revenueOk = $false }
+}
+Add-BiCheck 'revenue by basket pivot = CSV, sum of order lines' ("{0} baskets, `$ {1}" -f $revenue.Count, (($revenue.Values | Measure-Object -Sum).Sum).ToString('N2', $culture)) $revenueOk
+
+$lateAll = $lateTotal.DeliveredLate + $lateTotal.OpenOverdue
+$cells = Get-Cells 'Late sales orders total'
+Add-BiCheck 'late sales orders total pivot = CSV' "$lateAll late orders" (@($cells.rows).Count -eq 1 -and [int]$cells.rows[0].values[0] -eq $lateAll)
+
+function Get-Tile {
+    param([string]$Name)
+    $found = Get-Cells $Name
+    if (@($found.rows).Count) { return [double]$found.rows[0].values[0] }
+    return $null
+}
+function Test-Tile {
+    param([string]$Name, [double]$Want)
+    $value = Get-Tile $Name
+    return ($null -ne $value -and [math]::Abs($value - $Want) -lt 0.001)
+}
+$suppliersLate = ($bySupplier.Values | ForEach-Object { $_.requested } | Measure-Object -Sum).Sum
+$suppliersDelivered = ($bySupplier.Values | ForEach-Object { $_.delivered } | Measure-Object -Sum).Sum
+$tiles = [ordered]@{
+    'Expired stock share'     = 100.0 * $grand.expired / $grand.total
+    'Expiring stock share'    = 100.0 * $grand.expiring / $grand.total
+    'Late sales orders share' = 100.0 * $lateAll / $orders.Count
+    'Supplier on time share'  = 100.0 * (1 - $suppliersLate / $suppliersDelivered)
+}
+$tilesOk = $true
+foreach ($name in $tiles.Keys) { if (-not (Test-Tile $name $tiles[$name])) { $tilesOk = $false } }
+Add-BiCheck 'KPI tile pivots = CSV: expired, expiring, late orders, on time' (($tiles.Keys | ForEach-Object { $tiles[$_].ToString('N1', $culture) }) -join ', ') $tilesOk
+
+# the recorded week is the default source: the tile shows the highest of the readings the file holds for the replay time
+$weather = Invoke-Post 'weather/mode' @{ source = 'recorded' }
+$highest = ($weather.readings | ForEach-Object { [double](Get-RecordedPoint $_.locationId (Format-Stamp $weather.replayTime)).relativeHumidity } | Measure-Object -Maximum).Maximum
+Add-BiCheck 'humidity tile pivot = recorded humidity at the replay time' "$highest% at $(Format-Stamp $weather.replayTime)" (Test-Tile 'Highest humidity now' $highest)
+
+$widgetReply = @(Invoke-Sql 'SELECT MondayRush.DashboardWidgets() AS w')[0].w
+if ($widgetReply -is [string]) { $widgetReply = $widgetReply | ConvertFrom-Json }
+$widgets = @($widgetReply.widgets)
+$wantWidgets = 'TileExpired TileExpiring TileLate TileLateCount TileOnTime TileHumidity ExpiringChart ExpiringTable LateChart LateTable RevenueChart RevenueTable SupplierChart SupplierTable'
+$kinds = @{}; foreach ($w in $widgets) { $kinds[$w.name] = $w.subtype }
+$sourcesAnswer = -not @($widgets | Where-Object { -not (Get-Cells ($_.dataSource -replace '^MondayRush/', '' -replace '\.pivot$', '')).rows }).Count
+Add-BiCheck 'dashboard has its 6 tiles, 4 charts and 4 tables, each on a pivot that answers' "$($widgets.Count) widgets" (
+    (@($widgets | ForEach-Object { $_.name }) -join ' ') -ceq $wantWidgets -and -not @($widgets | Where-Object { -not $_.title }).Count -and $sourcesAnswer -and
+    $kinds.ExpiringChart -eq 'barChart' -and $kinds.LateChart -eq 'columnChartStacked' -and $kinds.RevenueChart -eq 'pieChart' -and
+    $kinds.SupplierChart -eq 'barChartStacked' -and $kinds.TileExpired -eq 'speedometer')
+
 $saved = @(Invoke-Sql "SELECT fullName FROM %DeepSee_Dashboard.Definition WHERE fullName = 'MondayRush/Monday Rush.dashboard'").Count
 $portal = (Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayRush/Monday%20Rush.dashboard" -Headers $AuthHeader -TimeoutSec 60).StatusCode
 $frontPage = (Invoke-WebRequest -UseBasicParsing -Uri "$BaseUrl/monday-rush/" -Headers $AuthHeader -TimeoutSec 60).Content

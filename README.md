@@ -3,7 +3,16 @@
 [![install-test](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml/badge.svg)](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 ![Supply Chain Orchestrator 1.7.3](https://img.shields.io/badge/SCO-1.7.3-0b6b8a.svg)
-![Install: docker compose](https://img.shields.io/badge/install-docker%20compose-2496ed.svg)
+![InterSystems IRIS 2026.1](https://img.shields.io/badge/IRIS-2026.1-00b2a9.svg)
+![Install: docker compose](https://img.shields.io/badge/install-docker%20compose-2496ed.svg?logo=docker&logoColor=white)
+
+[![WhatsApp adapter](https://img.shields.io/badge/WhatsApp-adapter%20and%20phone-25d366.svg?logo=whatsapp&logoColor=white)](docs/WHATSAPP.md)
+[![Power BI](https://img.shields.io/badge/Power%20BI-project-f2c811.svg?logo=powerbi&logoColor=black)](docs/POWER_BI.md)
+[![IRIS Analytics](https://img.shields.io/badge/IRIS-Analytics%20dashboard-1f6f8b.svg)](#the-four-contest-tasks)
+[![Embedded Python](https://img.shields.io/badge/Embedded%20Python-supplier%20score-3776ab.svg?logo=python&logoColor=white)](#more-than-the-four-tasks)
+[![IPM module](https://img.shields.io/badge/IPM-module-6f42c1.svg)](docs/IPM.md)
+[![OpenAPI](https://img.shields.io/badge/OpenAPI-REST%20API-6ba539.svg?logo=openapiinitiative&logoColor=white)](docs/API.md)
+[![Checks](https://img.shields.io/badge/checks-verify%20and%20self--check-2ea44f.svg)](#how-to-verify)
 
 <!-- tldr:start -->
 **TL;DR**
@@ -122,7 +131,9 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 
 **3. Humidity alerts.** An Interoperability production inside SCO reads the readings and keeps one open issue per location while humidity is at or above 75% (critical at 85%), and closes it when it falls. It was written by hand; the Data Integration wizard is not used. Modes: `replay` (default) plays one recorded week through the `weather-feed` container, `live` reads Open-Meteo every 30 minutes, `storm` holds 96% until you end it. On the default date the warehouse reads 70%, below the warning; set the date to 2026-12-08 and it reads 92% with an issue open. The limits are demo assumptions, not a food standard.
 
-**4. Warehouse dashboard.** The Monday page shows expired and expiring stock, late sales orders (1,035 of 3,620: 946 delivered late and 89 open and overdue) and revenue by product, from KPIs on SCO's cubes (`kpi/`). The same figures are in `GET /monday-rush/kpis/summary`, an [IRIS Analytics dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayRush/Monday%20Rush.dashboard) (sign in again) and a Workbench layout.
+**4. Warehouse dashboard.** The Monday page shows expired and expiring stock, late sales orders (1,035 of 3,620: 946 delivered late and 89 open and overdue) and revenue by product, from KPIs on SCO's cubes (`kpi/`). The same figures are in `GET /monday-rush/kpis/summary`, an [IRIS Analytics dashboard](http://localhost:52773/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayRush/Monday%20Rush.dashboard) (sign in again) with six gauges, four charts and their tables, and a Workbench layout.
+
+<p align="center"><img src="docs/img/analytics-dashboard.png" width="720" alt="The IRIS Analytics dashboard: six gauges, then charts and tables for expiring stock, late orders, revenue by basket and supplier deliveries"></p>
 
 ## More than the four tasks
 

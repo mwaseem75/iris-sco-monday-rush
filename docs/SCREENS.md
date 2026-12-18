@@ -78,6 +78,16 @@ Taken by hand in Power BI Desktop on the default date. The report file is `bi/Mo
 ![What expires soon?](img/powerbi-what-expires.png)
 ![Can we pack the plan?](img/powerbi-can-we-pack.png)
 
+## IRIS Analytics
+
+The Monday Rush dashboard in the Analytics user portal, on the default date: six gauges on top (expired and expiring stock, late orders as a share and a count, supplier on-time share, humidity), then a chart and its numbers for expiring stock, late orders by basket, revenue by basket and supplier deliveries. The Product and Supplier boxes on the left filter the widgets that have that dimension.
+
+![The IRIS Analytics dashboard](img/analytics-dashboard.png)
+
+One pivot opened in the Analyzer: supplier lateness by supplier, delivered shipments only.
+
+![A pivot in the Analytics Portal](img/analytics-pivot.png)
+
 ## Not made by the script
 
 The Workbench layout needs its own container, so this is an older picture.

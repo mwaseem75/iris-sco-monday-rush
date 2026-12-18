@@ -29,6 +29,21 @@ ClassMethod Cells(pPivot As %String, pProduct As %String = "") As %String(MAXLEN
     return {"columns": (columns), "rows": (rows)}.%ToJSON()
 }
 
+// the widgets of the saved Monday Rush dashboard, so verify can hold them against the pivots
+ClassMethod Widgets() As %String(MAXLEN="") [ SqlName = DashboardWidgets, SqlProc ]
+{
+    &sql(SELECT ID INTO :id FROM %DeepSee_Dashboard.Definition WHERE fullName = 'MondayRush/Monday Rush.dashboard')
+    if SQLCODE '= 0 return {"error": "no such dashboard"}.%ToJSON()
+    set dashboard = ##class(%DeepSee.Dashboard.Definition).%OpenId(id)
+    if '$isobject(dashboard) return {"error": "no such dashboard"}.%ToJSON()
+    set widgets = []
+    for i = 1:1:dashboard.widgets.Count() {
+        set widget = dashboard.widgets.GetAt(i)
+        do widgets.%Push({"name": (widget.name), "type": (widget.type), "subtype": (widget.subtype), "dataSource": (widget.dataSource), "title": (widget.title)})
+    }
+    return {"widgets": (widgets)}.%ToJSON()
+}
+
 // all parts of an axis label, so a crossed column reads like "Late/Count"
 ClassMethod Label(pResult As %DeepSee.ResultSet, pAxis As %Integer, pPosition As %Integer) As %String [ Private ]
 {

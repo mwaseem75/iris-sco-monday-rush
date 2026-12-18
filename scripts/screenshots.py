@@ -81,7 +81,7 @@ class Shooter:
         self.b.wait("document.querySelectorAll('#todo > li').length > 0", 60)
         time.sleep(0.6)
 
-    def save(self, name, clip=None):
+    def save(self, name, clip=None, limit=MAX_BYTES):
         args = {"format": "png", "fromSurface": True}
         if clip:
             args["clip"] = dict(clip, scale=1)
@@ -90,7 +90,7 @@ class Shooter:
         path = os.path.join(OUT, name + ".png")
         with open(path, "wb") as handle:
             handle.write(data)
-        shrink(path)
+        shrink(path, limit)
         print("wrote docs/img/%s.png (%d KB)" % (name, os.path.getsize(path) // 1024))
 
     def region(self, name, selector, pad=5, height=None, top=0):
@@ -114,9 +114,9 @@ class Shooter:
         self.b.close()
 
 
-def shrink(path):
+def shrink(path, limit=MAX_BYTES):
     """a palette PNG is a third of the size and looks the same for a flat interface"""
-    if Image is None or os.path.getsize(path) <= MAX_BYTES:
+    if Image is None or os.path.getsize(path) <= limit:
         return
     picture = Image.open(path).convert("RGB")
     picture.quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE).save(path, optimize=True)
@@ -324,10 +324,31 @@ def humidity(s):
     s.region("humidity-alert", "#humidity", pad=0, height=700)
 
 
+def analytics(s):
+    """the IRIS Analytics dashboard and one pivot in the Analytics Portal, then sign out of the portal"""
+    # the dashboard grid is scaled to the window, so the window is as tall as the whole dashboard
+    s.size(1440, 1600)
+    s.b.open("/csp/sc/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=MondayRush/Monday%20Rush.dashboard")
+    s.b.wait("/Ribbon & Box Packaging/.test(document.body.innerText) && /LOC-WARE-001/.test(document.body.innerText)"
+             " && /DeliveredLate/.test(document.body.innerText) && /Order Line Value/.test(document.body.innerText)"
+             " && !/ERROR|Error/.test(document.body.innerText)", 120)
+    time.sleep(6)
+    s.save("analytics-dashboard", {"x": 0, "y": 0, "width": 1440, "height": 1600}, limit=240 * 1024)
+    s.size(1440, 900)
+    s.b.open("/csp/sc/_DeepSee.UI.Analyzer.zen?PIVOT=MondayRush/Supplier%20lateness%20by%20supplier.pivot")
+    s.b.wait("/Ribbon & Box Packaging/.test(document.body.innerText) && /Cells:\\s*18/.test(document.body.innerText)", 120)
+    time.sleep(2)
+    s.save("analytics-pivot", {"x": 0, "y": 0, "width": 1440, "height": 600})
+    # each portal session holds a licence slot
+    s.b.open("/csp/sc/_DeepSee.UI.Analyzer.zen?IRISLogout=end")
+    time.sleep(2)
+    s.size(1440, 900)
+
+
 ALL = [("top", top), ("dark", dark), ("mobile", mobile), ("phone", phone), ("actions", actions), ("decisions", decisions), ("suppliers", suppliers),
        ("slack", slack), ("orders", orders), ("holds", holds), ("changes", changes), ("tour", tour),
        ("sheet", sheet), ("selfcheck", selfcheck), ("swagger", swagger), ("chat", chat),
-       ("humidity", humidity)]
+       ("humidity", humidity), ("analytics", analytics)]
 
 
 def main():

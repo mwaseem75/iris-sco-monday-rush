@@ -1481,6 +1481,67 @@ add_bi_check("product filter reaches both product pivots", santas,
              pivot_rows(pivot_cells("Expiring stock by product and location", santas)) == {santas: [bi_expiring["PART008"]]}
              and pivot_rows(pivot_cells("Late orders by basket", santas)) == late_by_basket("PART008"))
 
+# the pivots behind the dashboard's charts and tiles, against the CSV files
+found = pivot_cells("Expiring stock by product")
+add_bi_check("expiring stock by product pivot = CSV", "%d products" % len(bi_expiring),
+             pivot_rows(found) == {bi_names[p]: [q] for p, q in bi_expiring.items()} and found["columns"] == ["totalQuantity"])
+
+bi_revenue = {}
+for line in read_csv("salesOrderLines"):
+    bi_revenue[bi_names[line["ProductId"]]] = bi_revenue.get(bi_names[line["ProductId"]], Decimal(0)) + Decimal(line["Value"])
+found = pivot_cells("Revenue by basket")
+got_revenue = {r["label"]: Decimal(str(r["values"][0])).quantize(Decimal("0.01")) for r in found.get("rows", [])}
+add_bi_check("revenue by basket pivot = CSV, sum of order lines", "%d baskets, $%s" % (len(bi_revenue), format(sum(bi_revenue.values()), ",.2f")),
+             got_revenue == {name: value.quantize(Decimal("0.01")) for name, value in bi_revenue.items()})
+
+found = pivot_cells("Late sales orders total")
+add_bi_check("late sales orders total pivot = CSV", "%d late orders" % sum(late_total.values()),
+             [int(r["values"][0]) for r in found.get("rows", [])] == [sum(late_total.values())])
+
+
+def tile(name):
+    found = pivot_cells(name)
+    return float(found["rows"][0]["values"][0]) if found.get("rows") else None
+
+
+def near(value, want):
+    return value is not None and abs(value - want) < 0.001
+
+
+stock_total = stock_expired = stock_expiring = Decimal(0)
+for lot in read_csv("productInventory"):
+    held = Decimal(lot["Quantity"])
+    stock_total += held
+    if lot["ExpirationDate"] and lot["ExpirationDate"] < day + " 00:00:00":
+        stock_expired += held
+    elif lot["ExpirationDate"] and lot["ExpirationDate"] < bi_cutoff:
+        stock_expiring += held
+want_tiles = {"Expired stock share": float(100 * stock_expired / stock_total),
+              "Expiring stock share": float(100 * stock_expiring / stock_total),
+              "Late sales orders share": 100.0 * sum(late_total.values()) / len(read_csv("salesOrders")),
+              "Supplier on time share": 100.0 * (1 - sum(p[0] for p in bi_tally.values()) / sum(p[1] for p in bi_tally.values()))}
+add_bi_check("KPI tile pivots = CSV: expired, expiring, late orders, on time",
+             ", ".join("%.1f" % want_tiles[k] for k in want_tiles),
+             all(near(tile(name), want) for name, want in want_tiles.items()))
+
+# the recorded week is the default source: the tile shows the highest of the readings the file holds for the replay time
+weather = post("weather/mode", {"source": "recorded"})
+highest = max(float(recorded_point(r["locationId"], weather["replayTime"])["relativeHumidity"]) for r in weather["readings"])
+add_bi_check("humidity tile pivot = recorded humidity at the replay time", "%s%% at %s" % (highest, weather["replayTime"]),
+             near(tile("Highest humidity now"), highest))
+
+widgets_found = sql_rows("SELECT MondayRush.DashboardWidgets() AS w")[0]["w"]
+if isinstance(widgets_found, str):
+    widgets_found = json.loads(widgets_found)
+widgets = widgets_found.get("widgets", [])
+want_widgets = ["TileExpired", "TileExpiring", "TileLate", "TileLateCount", "TileOnTime", "TileHumidity", "ExpiringChart", "ExpiringTable",
+                "LateChart", "LateTable", "RevenueChart", "RevenueTable", "SupplierChart", "SupplierTable"]
+want_kinds = {"ExpiringChart": "barChart", "LateChart": "columnChartStacked", "RevenueChart": "pieChart", "SupplierChart": "barChartStacked", "TileExpired": "speedometer"}
+sources_answer = all("rows" in pivot_cells(w["dataSource"][len("MondayRush/"):-len(".pivot")]) for w in widgets)
+add_bi_check("dashboard has its 6 tiles, 4 charts and 4 tables, each on a pivot that answers", "%d widgets" % len(widgets),
+             [w["name"] for w in widgets] == want_widgets and all(w["title"] for w in widgets) and sources_answer
+             and all({w["name"]: w["subtype"] for w in widgets}[k] == v for k, v in want_kinds.items()))
+
 
 def fetch(path):
     request = urllib.request.Request(BASE + path, headers={"Authorization": AUTH})
