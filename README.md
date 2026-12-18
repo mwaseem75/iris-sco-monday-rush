@@ -330,6 +330,7 @@ kpi/, dashboards/                SCO KPI definitions and the Workbench layout
 bi/                              the Power BI project (powerbi/) and the report file
 data/                            the frost-week scenario and the recorded weather
 tools/                           weather-feed and whatsapp-mock
+samples/whatsapp-adapter/        a small production that uses only the WhatsApp adapter classes
 docker/                          build and start scripts used inside the image
 scripts/                         install, verify, test, screenshots, link check
 tests/                           ObjectScript unit tests and the tests of the frost-week files

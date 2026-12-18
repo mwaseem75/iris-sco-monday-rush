@@ -228,11 +228,12 @@ def signature(raw, secret=SECRET):
     return "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
 
 
-def reply(chat, text, number=SAM, secret=SECRET, fields=None):
-    """Sam types something, or taps something (fields). Returns the status the webhook answered with."""
+def reply(chat, text, number=SAM, secret=SECRET, fields=None, url=None):
+    """Sam types something, or taps something (fields). Returns the status the webhook answered with.
+    url is another webhook on the same host and port, for a second production (samples/whatsapp-adapter)."""
     message = chat.add(number=number, direction="fromSam", text=text, template=None, id=chat.new_id())
     raw = json.dumps(webhook_payload(number, text, message["id"], fields)).encode("utf-8")
-    request = urllib.request.Request(WEBHOOK, data=raw, method="POST", headers={
+    request = urllib.request.Request(url or WEBHOOK, data=raw, method="POST", headers={
         "Content-Type": "application/json", "X-Hub-Signature-256": signature(raw, secret)})
     try:
         with urllib.request.urlopen(request, timeout=60) as answer:
@@ -461,8 +462,11 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 3 and parts[2] == "messages":
             return self.answer(*send(self.chat, parts[1], self.headers.get("Authorization"), body))
         if path == "/api/reply" and isinstance(body.get("text"), str) and body["text"]:
-            # "from" and "secret" let the checks play a stranger or a forger
-            status = reply(self.chat, body["text"], str(body.get("from") or SAM), str(body.get("secret") or SECRET))
+            # "from" and "secret" let the checks play a stranger or a forger, "webhook" another web application of the same host
+            other = body.get("webhook")
+            if other and urlparse(str(other)).netloc != urlparse(WEBHOOK).netloc:
+                return self.answer(400, {"error": "webhook must be on the same host and port as WEBHOOK_URL"})
+            status = reply(self.chat, body["text"], str(body.get("from") or SAM), str(body.get("secret") or SECRET), url=other)
             return self.answer(200, {"webhook": status})
         if path == "/api/tap" and isinstance(body.get("id"), str) and isinstance(body.get("choice"), str):
             status, problem = tap(self.chat, body["id"], body["choice"], str(body.get("from") or SAM))

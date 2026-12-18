@@ -8,12 +8,14 @@ sync_state_before=$(sync_state)
 sync_pause
 
 PYTHON=$(find_python)
+# the embedded Python needs a Windows path to this shell, a plain "bash" can be the WSL one
+MR_BASH=$(cygpath -m "$(command -v bash)" 2>/dev/null || command -v bash)
 OPENAPI_FILE=$(cygpath -m "$ROOT/docs/openapi.yaml" 2>/dev/null || echo "$ROOT/docs/openapi.yaml")
 status=0
 if [ -n "$ACTIVE_SCENARIO" ]; then echo "Scenario $ACTIVE_SCENARIO: comparing with the merged files in $DATA_DIR"; fi
 
 # relative paths work for both Windows and Unix builds of Python
-MR_ROOT="$ROOT" MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" MR_PLAN_LIMIT="${MR_PLAN_LIMIT:-5}" MR_SETTINGS_LIMIT="${MR_SETTINGS_LIMIT:-3}" MR_REFRESH_LIMIT="${MR_REFRESH_LIMIT:-10}" MR_OPENAPI="$OPENAPI_FILE" \
+MR_BASH="$MR_BASH" MR_ROOT="$ROOT" MR_BASE_URL="$BASE_URL" MR_MOCK_URL="$MOCK_URL" SCO_USER="$SCO_USER" SCO_PASSWORD="$SCO_PASSWORD" MR_TABLES="$TABLES" MR_DATA_DIR="$DATA_DIR" MR_PLAN_LIMIT="${MR_PLAN_LIMIT:-5}" MR_SETTINGS_LIMIT="${MR_SETTINGS_LIMIT:-3}" MR_REFRESH_LIMIT="${MR_REFRESH_LIMIT:-10}" MR_OPENAPI="$OPENAPI_FILE" \
 "$PYTHON" -I - <<'PY' || status=1
 import base64
 import csv
@@ -2237,6 +2239,14 @@ try:
                  played.returncode == 0 and verdict_line.startswith("SAMS MONDAY OK") and status_after["mode"] == "off"
                  and status_after["decisionRequests"] is False and status_after["reminderSeconds"] == 0 and status_after["escalateSeconds"] == 0
                  and status_after["deputyNumber"] == "" and status_after["template"] == "" and call("/monday-rush/decisions")["count"] == 0)
+
+    # the adapter package on its own: a new namespace with only the adapter classes and the sample
+    # production, one text out through its operation, one message in through its webhook, then removed
+    started = time.time()
+    sample = subprocess.run([os.environ["MR_BASH"], os.path.join(os.environ["MR_ROOT"], "scripts", "adapter-sample-check.sh")], capture_output=True, timeout=300)
+    sample_line = (sample.stdout.decode(errors="replace").strip().splitlines() or ["no output"])[-1]
+    add_wa_check("the adapter works alone in a new namespace, with the sample production", "%s, %d s" % (sample_line[:24], time.time() - started),
+                 sample.returncode == 0 and sample_line == "ADAPTER SAMPLE OK")
 except Exception as problem:
     add_wa_check("WhatsApp loop", str(problem), False)
 finally:

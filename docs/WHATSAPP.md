@@ -9,7 +9,9 @@ in [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md), a scripted morning on the stand-in in
 ## Reusing the classes
 
 Nothing in `MondayRush.WhatsApp` knows about Monday Rush, so the package can go into another
-production.
+production. [samples/whatsapp-adapter](../samples/whatsapp-adapter/README.md) is a small production that uses
+only these classes, and `scripts/adapter-sample-check.sh` proves it in a new empty namespace. What the package
+needs from its surroundings is listed there.
 
 | Class | Role |
 |---|---|

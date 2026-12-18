@@ -2123,6 +2123,19 @@ try {
     Add-WaCheck "Sam's Monday plays through on the stand-in and leaves the stack as it was" $verdictLine.Substring(0, [math]::Min(60, $verdictLine.Length)) (
         $playedCode -eq 0 -and $verdictLine.StartsWith('SAMS MONDAY OK') -and $statusAfter.mode -eq 'off' -and $statusAfter.decisionRequests -eq $false -and
         $statusAfter.reminderSeconds -eq 0 -and $statusAfter.escalateSeconds -eq 0 -and $statusAfter.deputyNumber -eq '' -and $statusAfter.template -eq '' -and (Get-App 'decisions').count -eq 0)
+
+    # the adapter package on its own: a new namespace with only the adapter classes and the sample
+    # production, one text out through its operation, one message in through its webhook, then removed
+    $sampleStart = Get-Date
+    # docker writes its progress to stderr, which must not count as an error here
+    $stopWas = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $sample = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\adapter-sample-check.ps1" 2>&1 | ForEach-Object { "$_" })
+    $sampleCode = $LASTEXITCODE
+    $ErrorActionPreference = $stopWas
+    $sampleLine = if ($sample.Count) { $sample[-1] } else { 'no output' }
+    Add-WaCheck 'the adapter works alone in a new namespace, with the sample production' ("{0}, {1} s" -f $sampleLine.Substring(0, [math]::Min(24, $sampleLine.Length)), [int]((Get-Date) - $sampleStart).TotalSeconds) (
+        $sampleCode -eq 0 -and $sampleLine -eq 'ADAPTER SAMPLE OK')
 } catch {
     Add-WaCheck 'WhatsApp loop' $_.Exception.Message $false
 } finally {
