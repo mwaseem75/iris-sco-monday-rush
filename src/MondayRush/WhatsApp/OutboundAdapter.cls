@@ -188,6 +188,12 @@ ClassMethod Fit(pText As %String, pMax As %Integer) As %String
     return $extract(pText, 1, pMax - 3)_"..."
 }
 
+/// the outcome of the last call, for the setup check: time, accepted, HTTP code, error code, short text
+Method Record(pOk As %Boolean, pCode As %Integer, pErrorCode As %String, pText As %String) [ Private ]
+{
+    set ^MondayRush.WhatsApp("last", "outbound") = $listbuild($translate($zdatetime($ztimestamp, 3), " ", "T")_"Z", pOk, pCode, pErrorCode, $extract(pText, 1, 120))
+}
+
 Method Post(pBody As %DynamicObject, Output pMessageId As %String) As %Status [ Private ]
 {
     set credentials = ##class(Ens.Config.Credentials).%OpenId(..CredentialsName)
@@ -222,6 +228,7 @@ Method Once(pPath As %String, pToken As %String, pBody As %DynamicObject, Output
         set sc = request.Post(pPath)
         if $$$ISERR(sc) {
             set pAgain = 1
+            do ..Record(0, 0, "", "no answer from "_..Server)
             return $$$ERROR($$$GeneralError, "WhatsApp: no answer from "_..Server_":"_..Port_" ("_$system.Status.GetOneErrorText(sc)_")")
         }
         set code = request.HttpResponse.StatusCode, text = ""
@@ -235,11 +242,13 @@ Method Once(pPath As %String, pToken As %String, pBody As %DynamicObject, Output
         try { set reply = {}.%FromJSON(text) } catch { }
         if code = 200, $isobject(reply), $isobject(reply.messages) {
             set pMessageId = reply.messages.%Get(0).id
+            do ..Record(1, code, "", "")
             return $$$OK
         }
         set pAgain = (code = 429) || (code >= 500)
         set detail = ""
         if $isobject(reply), $isobject(reply.error) set detail = ", "_reply.error.type_" "_reply.error.code_": "_reply.error.message
+        do ..Record(0, code, $select($isobject(reply) && $isobject(reply.error): reply.error.code, 1: ""), $select($isobject(reply) && $isobject(reply.error): $replace(reply.error.message, pToken, "***"), 1: ""))
         return $$$ERROR($$$GeneralError, "WhatsApp: send failed with HTTP "_code_$replace(detail, pToken, "***"))
     } catch ex {
         return $$$ERROR($$$GeneralError, "WhatsApp: send failed ("_ex.Name_")")

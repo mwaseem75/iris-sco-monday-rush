@@ -56,6 +56,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/weather/mode" Method="POST" Call="WeatherMode"/>
   <Route Url="/weather/storm" Method="POST" Call="WeatherStorm"/>
   <Route Url="/whatsapp/status" Method="GET" Call="WhatsAppStatus"/>
+  <Route Url="/whatsapp/check" Method="GET" Call="WhatsAppCheck"/>
   <Route Url="/whatsapp/settings" Method="POST" Call="WhatsAppSettings"/>
   <Route Url="/whatsapp/briefing" Method="POST" Call="WhatsAppBriefing"/>
   <Route Url="/whatsapp/alerts" Method="POST" Call="WhatsAppAlerts"/>
@@ -651,6 +652,17 @@ ClassMethod WhatsAppStatus() As %Status
 {
     try {
         do ..Send(200, ##class(MondayRush.WhatsAppChannel).Status())
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+// what is set up for live mode and what is not, without any secret
+ClassMethod WhatsAppCheck() As %Status
+{
+    try {
+        do ..Send(200, ##class(MondayRush.WhatsAppCheck).Run())
     } catch ex {
         do ..SendError(ex)
     }

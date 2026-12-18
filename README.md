@@ -66,8 +66,8 @@ Each row says what the feature does in a line or two, and where to read more.
 
 | Feature | What it does | Read more |
 |---|---|---|
-| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [the production](#interoperability-production) |
-| REST API and OpenAPI | 40 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
+| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone, and `scripts/sams-monday.sh` plays a whole morning on it. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [Sam's Monday](docs/SAMS_MONDAY.md), [live setup](docs/WHATSAPP_SETUP.md), [the production](#interoperability-production) |
+| REST API and OpenAPI | 41 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
 | Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [docs/POWER_BI.md](docs/POWER_BI.md) |
 
 **Engineering**
@@ -145,7 +145,7 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 - **What changed.** **Mark as reviewed** keeps the plan; the panel and `GET /monday-rush/changes` compare the plan with it: packable baskets, revenue at risk, new and gone actions, holds, humidity.
 - **Print Monday sheet.** One page (A4 or Letter) with the top actions, suppliers to call, orders that will miss their promise, lots expiring first, holds and humidity.
 - **Tour.** Nine steps over the real page, also at `?tour=1`. It changes nothing.
-- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account and was not tested. See [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
+- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account and was not tested; [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) is a setup guide written from Meta's documentation. See [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
 - **Power BI.** A Power BI Project in [bi/powerbi](bi/powerbi) over the read-only views `MondayRush.Bi*` (ODBC, `localhost:1973`, namespace `SC`): pick a supplier, see its late shipments, decide whom to call. Windows only. See [docs/POWER_BI.md](docs/POWER_BI.md).
 - **IPM.** `module.xml`, module `monday-rush` 1.0.0; `bash scripts/ipm-load.sh` loads it in the running container. See [docs/IPM.md](docs/IPM.md).
 - **Embedded Python.** `python/mondayrush/lead_times.py` (standard library only) scores each supplier's reliability from its delivery history, for example "Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3 extra days, 6 in a bad week."
@@ -273,7 +273,7 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 
 ### Interoperability production
 
-The items live in SCO's own production, `SC.Core.BP.SCDefaultProduction` in namespace SC, under the category MondayRush. The weather feed is a business service with its own adapter that reads the `weather-feed` container and hands each batch to an operation that stores the readings and opens or closes the humidity issue. WhatsApp is a business service (the webhook), a business process that answers commands, and a business operation that sends through a custom outbound adapter for the WhatsApp Business Cloud API. In mock mode the adapter talks to the `whatsapp-mock` stand-in.
+The items live in SCO's own production, `SC.Core.BP.SCDefaultProduction` in namespace SC, under the category MondayRush. The weather feed is a business service with its own adapter that reads the `weather-feed` container and hands each batch to an operation that stores the readings and opens or closes the humidity issue. WhatsApp is a business service (the webhook), a business process that answers commands, and a business operation that sends through a custom outbound adapter for the WhatsApp Business Cloud API. In mock mode the adapter talks to the `whatsapp-mock` stand-in. To go live, see [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) (written from Meta's documentation, not tested live).
 
 | Item | Class | What it does |
 |---|---|---|
@@ -322,6 +322,8 @@ docs/                            the notes listed under Documentation, openapi.y
 | [docs/PLANNING.md](docs/PLANNING.md) | the plan, the actions, delivery slack, store orders, the reliability formula |
 | [docs/API.md](docs/API.md), [docs/openapi.yaml](docs/openapi.yaml) | the REST API |
 | [docs/WHATSAPP.md](docs/WHATSAPP.md) | the adapter, commands, live mode, the stand-in |
+| [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step (untested live) |
+| [docs/SAMS_MONDAY.md](docs/SAMS_MONDAY.md) | the scripted morning on the stand-in, with its transcript |
 | [docs/POWER_BI.md](docs/POWER_BI.md), [bi/powerbi/README.md](bi/powerbi/README.md) | the SQL views and the Power BI report |
 | [docs/IPM.md](docs/IPM.md) | the module and how it is loaded |
 | [docs/DEMO.md](docs/DEMO.md) | running a shared demo, the nightly reset |

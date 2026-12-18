@@ -1,7 +1,8 @@
 # WhatsApp channel
 
 Messages go through the WhatsApp Business Cloud API, or through a local stand-in. This project is
-not made or endorsed by Meta or WhatsApp. Live mode has not been tested.
+not made or endorsed by Meta or WhatsApp. Live mode has not been tested. A step-by-step setup guide is
+in [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md), a scripted morning on the stand-in in [SAMS_MONDAY.md](SAMS_MONDAY.md).
 
 ## Reusing the classes
 
@@ -198,7 +199,8 @@ Sam's morning tap on the briefing template opens (see above). In the stand-in th
 
 ## Live mode
 
-You need a Meta business account with a WhatsApp business number, its phone number id, an access
+The full guide, written from Meta's documentation and not tested live, is [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md);
+`scripts/whatsapp-check.sh` (or `.ps1`) lists what is still missing. In short: you need a Meta business account with a WhatsApp business number, its phone number id, an access
 token, the app secret, and a public HTTPS address.
 
 1. Management Portal, namespace `SC`, Interoperability, Configure, Credentials. Create

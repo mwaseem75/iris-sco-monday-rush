@@ -18,6 +18,8 @@ Parameter SETTINGS = "TargetConfigName:Basic:selector?context={Ens.ContextSearch
 Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %RegisteredObject) As %Status
 {
     set pOutput = {}
+    // when the last call came, for the setup check
+    set ^MondayRush.WhatsApp("last", "inbound") = $translate($zdatetime($ztimestamp, 3), " ", "T")_"Z"
     set messages = ..Parse(pInput, .statuses)
     set accepted = 0, ignored = 0, repeated = 0, sc = $$$OK
     set iterator = messages.%GetIterator()

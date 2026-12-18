@@ -306,6 +306,27 @@ def chat(s):
     s.size(1440, 900)
 
 
+def sams_monday(s):
+    """both stand-in phones side by side after the scripted morning (scripts/sams-monday.py, fast timers).
+    Everything is put back at the end"""
+    import subprocess
+    import sys
+    reset = ("powershell -ExecutionPolicy Bypass -File \"%s.ps1\"" if os.name == "nt" else "bash \"%s.sh\"") % os.path.join(HERE, "demo-reset")
+    environment = dict(os.environ, MR_RESET=reset, MR_BASE_URL=bc.BASE, MR_MOCK_URL=MOCK)
+    done = subprocess.run([sys.executable, "-I", os.path.join(HERE, "sams-monday.py"), "--fast", "--keep"], env=environment, capture_output=True, cwd=bc.ROOT, timeout=600)
+    if done.returncode != 0:
+        raise SystemExit("the scenario failed:\n" + done.stdout.decode(errors="replace")[-1500:])
+    s.size(1440, 1000)
+    s.b.send("Page.navigate", url=MOCK + "/?view=both")
+    s.b.wait("document.readyState === 'complete'", 30)
+    time.sleep(2.5)
+    s.save("sams-monday", {"x": 0, "y": 0, "width": 1440, "height": 1000})
+    api("whatsapp/settings", {"mode": "off", "decisionRequests": False, "reminderSeconds": 0, "escalateSeconds": 0, "deputyNumber": "", "template": "", "templateButton": ""})
+    mock("/api/clear", {})
+    demo_reset()
+    s.size(1440, 900)
+
+
 def phone(s):
     """Sam's phone beside the board, after one approval typed in the chat. Reset at the end."""
     api("whatsapp/settings", {"mode": "mock"})
@@ -458,7 +479,7 @@ ALL = [("top", top), ("dark", dark), ("mobile", mobile), ("phone", phone), ("act
        ("slack", slack), ("orders", orders), ("holds", holds), ("changes", changes), ("tour", tour),
        ("sheet", sheet), ("selfcheck", selfcheck), ("swagger", swagger), ("chat", chat),
        ("humidity", humidity), ("analytics", analytics),
-       ("production", production), ("trace", production_trace), ("decision", production_decision)]
+       ("production", production), ("trace", production_trace), ("decision", production_decision), ("sams", sams_monday)]
 
 
 def main():

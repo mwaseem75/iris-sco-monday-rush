@@ -2225,6 +2225,18 @@ try:
     run_iris("set sc=##class(MondayRush.Demo).Reset()")
     logged_after = call("/monday-rush/decisions")["count"]
     add_wa_check("the demo reset empties the decision log", "%d entries, then %d" % (logged_before, logged_after), logged_before > 0 and logged_after == 0)
+
+    # Sam's Monday, the short fast version of scripts/sams-monday.sh: it has just been reset, plays on the
+    # stand-in and puts everything back. The reset at its end is done here, the way the check above does it
+    played = subprocess.run([sys.executable, "-I", os.path.join(os.environ["MR_ROOT"], "scripts", "sams-monday.py"), "--fast", "--check", "--no-reset"],
+                            capture_output=True, timeout=300, env=dict(os.environ, MR_RESET=""))
+    run_iris("set sc=##class(MondayRush.Demo).Reset()")
+    verdict_line = (played.stdout.decode(errors="replace").strip().splitlines() or ["no output"])[-1]
+    status_after = call("/monday-rush/whatsapp/status")
+    add_wa_check("Sam's Monday plays through on the stand-in and leaves the stack as it was", verdict_line[:60],
+                 played.returncode == 0 and verdict_line.startswith("SAMS MONDAY OK") and status_after["mode"] == "off"
+                 and status_after["decisionRequests"] is False and status_after["reminderSeconds"] == 0 and status_after["escalateSeconds"] == 0
+                 and status_after["deputyNumber"] == "" and status_after["template"] == "" and call("/monday-rush/decisions")["count"] == 0)
 except Exception as problem:
     add_wa_check("WhatsApp loop", str(problem), False)
 finally:

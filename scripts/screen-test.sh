@@ -71,6 +71,7 @@ check actions "decisionOrder hidden actions[].explain.why actions[].explain.line
 first_action=$("$PYTHON" -I -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["actions"][0]["id"])' "$work/body" | tr -d '\r')
 check weather/latest "mode baseMode stormLocation thresholds.warning thresholds.critical readings[].locationId readings[].relativeHumidity readings[].readingTime readings[].source readings[].level readings[].issueOpen replaySource attribution"
 check whatsapp/status "mode samNumber messages received.ignored received.badSignature"
+check whatsapp/check "mode modeNote summary checks[].name checks[].ok checks[].fix"
 check slack "asOf maxDays today.planned today.packable weakest summary suppliers[].supplierId suppliers[].name suppliers[].openDeliveries suppliers[].slackDays suppliers[].slackAtLeast suppliers[].zeroSlack suppliers[].basketsLostByDay suppliers[].weakest"
 check changes "hasSnapshot"
 check decisions "decisions count"

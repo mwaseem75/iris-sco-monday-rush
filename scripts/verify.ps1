@@ -2113,6 +2113,16 @@ try {
     Invoke-IrisStep 'Demo reset' @('set sc=##class(MondayRush.Demo).Reset()') | Out-Null
     $loggedAfter = (Get-App 'decisions').count
     Add-WaCheck 'the demo reset empties the decision log' "$loggedBefore entries, then $loggedAfter" ($loggedBefore -gt 0 -and $loggedAfter -eq 0)
+
+    # Sam's Monday, the short fast version of scripts\sams-monday.ps1: it has just been reset, plays on the
+    # stand-in and puts everything back
+    $played = @(& powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\sams-monday.ps1" -Fast -Check -NoReset 2>&1 | ForEach-Object { "$_" })
+    $playedCode = $LASTEXITCODE
+    $verdictLine = if ($played.Count) { $played[-1] } else { 'no output' }
+    $statusAfter = Invoke-RestMethod -Uri "$BaseUrl/monday-rush/whatsapp/status" -Headers $AuthHeader -TimeoutSec 60
+    Add-WaCheck "Sam's Monday plays through on the stand-in and leaves the stack as it was" $verdictLine.Substring(0, [math]::Min(60, $verdictLine.Length)) (
+        $playedCode -eq 0 -and $verdictLine.StartsWith('SAMS MONDAY OK') -and $statusAfter.mode -eq 'off' -and $statusAfter.decisionRequests -eq $false -and
+        $statusAfter.reminderSeconds -eq 0 -and $statusAfter.escalateSeconds -eq 0 -and $statusAfter.deputyNumber -eq '' -and $statusAfter.template -eq '' -and (Get-App 'decisions').count -eq 0)
 } catch {
     Add-WaCheck 'WhatsApp loop' $_.Exception.Message $false
 } finally {

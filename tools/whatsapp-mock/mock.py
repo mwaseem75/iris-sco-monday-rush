@@ -3,7 +3,8 @@
 
   POST /v23.0/<phone number id>/messages   the send endpoint, answers like the real one
   GET  /                                    a chat page that plays Sam's phone. /?number=<digits> plays
-                                            the phone of another number
+                                            the phone of another number, /?view=both shows Sam's
+                                            phone and the deputy's side by side
   GET  /api/messages?number=...             what was sent to and by a number
   POST /api/reply  {"text": "..."}          types a reply: posted to the webhook in the Cloud API
                                             payload format, signed with the app secret
@@ -34,6 +35,7 @@ SAM = os.environ.get("SAM_NUMBER", "000000000001")
 PHONE_ID = os.environ.get("PHONE_NUMBER_ID", "000000000000000")
 TOKEN = os.environ.get("ACCESS_TOKEN", "mock-access-token")
 SECRET = os.environ.get("APP_SECRET", "mock-app-secret")
+DEPUTY = os.environ.get("DEPUTY_NUMBER", "000000000003")
 WEBHOOK = os.environ.get("WEBHOOK_URL", "http://sco:52773/monday-rush-whatsapp/webhook")
 
 
@@ -297,6 +299,26 @@ form{display:flex;gap:8px;padding:10px 16px;background:#f6f4f0}input{flex:1;padd
 </body></html>
 """
 
+# both phones side by side, for pictures and for showing the deputy flow: /?view=both
+BOTH = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Both phones (stand-in)</title><link rel="icon" href="data:,">
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#d9d3c8;height:100vh;display:flex;flex-direction:column}
+h1{font-size:15px;margin:0;padding:8px 16px;background:#13303b;color:#fff;font-weight:600}
+.phones{flex:1;display:flex;gap:12px;padding:12px;min-height:0}
+.phones section{flex:1;display:flex;flex-direction:column;min-width:0}
+.phones h2{font-size:13px;margin:0 0 6px}
+iframe{flex:1;border:0;border-radius:10px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+@media (max-width:700px){.phones{flex-direction:column}}
+</style></head><body>
+<h1>Sam's phone and the deputy's phone (stand-in, not WhatsApp)</h1>
+<div class="phones">
+<section><h2>Sam</h2><iframe src="/" title="Sam's phone"></iframe></section>
+<section><h2>Deputy</h2><iframe src="/?number=%s" title="Deputy's phone"></iframe></section>
+</div></body></html>
+"""
+
 SCRIPT = """'use strict';
 var chat = document.querySelector('#chat'), shown = '';
 // /?number=<digits> plays the phone of another number, for instance a deputy
@@ -411,7 +433,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/":
-            self.answer(200, PAGE, "text/html")
+            if parse_qs(url.query).get("view") == ["both"]:
+                self.answer(200, BOTH % DEPUTY, "text/html")
+            else:
+                self.answer(200, PAGE, "text/html")
         elif url.path == "/chat.js":
             self.answer(200, SCRIPT, "application/javascript")
         elif url.path == "/health":

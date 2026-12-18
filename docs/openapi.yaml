@@ -1642,6 +1642,47 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: The request failed. See the application error log in namespace SC.
+  /whatsapp/check:
+    get:
+      summary: What is set up for live mode and what is not, without any secret
+      operationId: whatsAppCheck
+      tags:
+      - WhatsApp
+      security:
+      - basicAuth: []
+      responses:
+        '200':
+          description: The setup check
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WhatsAppCheck'
+              example:
+                mode: 'off'
+                modeNote: The channel is off. Mock mode sends to the stand-in, live mode to the WhatsApp Business Cloud API. The checks marked liveOnly matter only for live mode.
+                summary: 1 of 10 checks ok
+                checks:
+                - name: Mode is live
+                  ok: false
+                  liveOnly: false
+                  fix: Send {"mode":"live"} to POST /whatsapp/settings when the checks below pass.
+                - name: Credentials entry MondayRushWhatsApp exists
+                  ok: false
+                  liveOnly: true
+                  fix: In the Management Portal, Interoperability, Configure, Credentials, add it. The user name is the phone number id and the password is the access token.
+                - name: The last message went out
+                  ok: true
+                  liveOnly: false
+                  fix: ''
+                  detail: nothing sent yet
+        '500':
+          description: The request failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
   /whatsapp/settings:
     post:
       summary: Change the channel mode, Sam's number, the briefing time or the template
@@ -3893,6 +3934,38 @@ components:
               type: integer
           additionalProperties: true
       additionalProperties: true
+    WhatsAppCheck:
+      type: object
+      properties:
+        mode:
+          type: string
+          enum:
+          - 'off'
+          - mock
+          - live
+        modeNote:
+          type: string
+          description: What the mode means
+        summary:
+          type: string
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              ok:
+                type: boolean
+              liveOnly:
+                type: boolean
+                description: true when the check matters only for live mode
+              fix:
+                type: string
+                description: One line on what to do. Empty when the check is ok
+              detail:
+                type: string
+                description: For the last webhook call and the last message. Never a secret or a full number
     WhatsAppSettings:
       type: object
       properties:

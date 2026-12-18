@@ -102,6 +102,12 @@ The Visual Trace of a decision request nobody answered, with short timers: the c
 
 ![The Visual Trace of a WhatsApp command](img/production-trace.png)
 
+## Sam's Monday
+
+Both stand-in phones after the scripted morning of [SAMS_MONDAY.md](SAMS_MONDAY.md): Sam on the left, the deputy on the right, who approved the two actions Sam left alone.
+
+![Sam's phone and the deputy's phone](img/sams-monday.png)
+
 ## Not made by the script
 
 The Workbench layout needs its own container, so this is an older picture.
