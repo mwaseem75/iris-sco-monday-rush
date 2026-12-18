@@ -88,6 +88,16 @@ One pivot opened in the Analyzer: supplier lateness by supplier, delivered shipm
 
 ![A pivot in the Analytics Portal](img/analytics-pivot.png)
 
+## Interoperability production
+
+The production page of SCO's production in namespace SC, filtered to the MondayRush category: the weather feed and WhatsApp items, all enabled and green.
+
+![The production](img/production.png)
+
+The Visual Trace of one `ACTIONS` command typed in the stand-in chat: service, process and operation.
+
+![The Visual Trace of a WhatsApp command](img/production-trace.png)
+
 ## Not made by the script
 
 The Workbench layout needs its own container, so this is an older picture.

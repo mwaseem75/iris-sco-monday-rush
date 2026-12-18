@@ -66,7 +66,7 @@ Each row says what the feature does in a line or two, and where to read more.
 
 | Feature | What it does | Read more |
 |---|---|---|
-| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone. | [docs/WHATSAPP.md](docs/WHATSAPP.md) |
+| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [the production](#interoperability-production) |
 | REST API and OpenAPI | 40 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
 | Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [docs/POWER_BI.md](docs/POWER_BI.md) |
 
@@ -270,6 +270,27 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 - **SCO side:** cubes and KPIs (`kpi/`), a custom object and an Interoperability production for weather and WhatsApp, issues through SCO's data API, a Task Manager job every 10 minutes (`SyncTask`).
 - **Outside SCO's code:** `python/mondayrush` (Embedded Python), `tools/weather-feed` and `tools/whatsapp-mock` (small standard library Python containers).
 - **Interfaces:** the Monday page (`web/`), the REST API (`MondayRush.Api`), WhatsApp, SQL views for Power BI.
+
+### Interoperability production
+
+The items live in SCO's own production, `SC.Core.BP.SCDefaultProduction` in namespace SC, under the category MondayRush. The weather feed is a business service with its own adapter that reads the `weather-feed` container and hands each batch to an operation that stores the readings and opens or closes the humidity issue. WhatsApp is a business service (the webhook), a business process that answers commands, and a business operation that sends through a custom outbound adapter for the WhatsApp Business Cloud API. In mock mode the adapter talks to the `whatsapp-mock` stand-in.
+
+| Item | Class | What it does |
+|---|---|---|
+| `MondayRush.WeatherService` | `MondayRush.WeatherService` | Business service on `MondayRush.WeatherAdapter`: polls the weather feed and passes each batch on |
+| `MondayRush.WeatherSaver` | `MondayRush.WeatherSaver` | Business operation: stores a batch of readings and opens or closes the humidity issue |
+| `MondayRush.HumidityAnalysis` | `MondayRush.HumidityAnalysis` | Business process: fills in the analysis SCO makes for a humidity issue |
+| `SC.Core.BP.Service.SingleIssueBS` | `SC.Core.BP.Service.SingleIssueBS` | SCO's single-issue service, added to the production by the setup so queued analyses can run |
+| `MondayRush.WhatsApp.InboundService` | `MondayRush.WhatsApp.InboundService` | Business service: takes the webhook JSON and sends one message per allowed sender to the process |
+| `MondayRush.WhatsAppCommands` | `MondayRush.WhatsAppCommands` | Business process: answers what Sam types and sends what Monday Rush pushes |
+| `MondayRush.WhatsAppGate` | `MondayRush.WhatsAppGate` | Business service for code outside the production (REST, tasks): hands a message to the process and waits |
+| `MondayRush.WhatsApp.Operation` | `MondayRush.WhatsApp.Operation` | Business operation on `MondayRush.WhatsApp.OutboundAdapter`: sends text and template messages |
+
+<p align="center"><img src="docs/img/production.png" width="900" alt="The Production Configuration page of SC.Core.BP.SCDefaultProduction, filtered to the MondayRush category: three services, two processes and two operations, all green"></p>
+
+The Visual Trace of one `ACTIONS` command typed in the stand-in chat: the inbound service, the command process and the operation that sends the answer.
+
+<p align="center"><img src="docs/img/production-trace.png" width="900" alt="The Visual Trace of one WhatsApp command: InboundMessage to WhatsAppCommands, TextRequest to the operation, SendResponse back"></p>
 
 ## Repository layout
 

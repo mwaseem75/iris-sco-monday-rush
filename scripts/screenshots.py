@@ -345,10 +345,67 @@ def analytics(s):
     s.size(1440, 900)
 
 
+def portal_logout(s):
+    # each portal session holds a licence slot
+    s.b.open("/csp/sc/EnsPortal.ProductionConfig.zen?IRISLogout=end")
+    time.sleep(2)
+
+
+def production(s):
+    """the Interoperability production in namespace SC, only the items of this app (category MondayRush)"""
+    s.size(1440, 900)
+    s.b.open("/csp/sc/EnsPortal.ProductionConfig.zen?$NAMESPACE=SC&PRODUCTION=SC.Core.BP.SCDefaultProduction")
+    s.b.wait("/Production Running/.test(document.body.innerText) && /MondayRush.WhatsAppCommands/.test(document.body.innerText)", 120)
+    s.b.js("""(function () {
+        var box = [...document.querySelectorAll('select')].filter(function (e) { return [...e.options].some(function (o) { return o.text === 'MondayRush'; }); })[0];
+        box.value = 'MondayRush';
+        box.dispatchEvent(new Event('change', {bubbles: true}));
+    })()""")
+    s.b.wait("!/Bulk Upload/.test(document.body.innerText)", 30)
+    time.sleep(2)
+    s.save("production", {"x": 0, "y": 0, "width": 1095, "height": 320}, limit=240 * 1024)
+    portal_logout(s)
+
+
+def sql(query):
+    import json
+    request = urllib.request.Request(bc.BASE + "/api/atelier/v1/SC/action/query", data=json.dumps({"query": query}).encode(),
+                                     headers={"Authorization": bc.AUTH, "Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return json.loads(reply.read().decode())["result"]["content"]
+
+
+def production_trace(s):
+    """the Visual Trace of one ACTIONS command typed in the stand-in chat: service, process, operation"""
+    api("whatsapp/settings", {"mode": "mock"})
+    mock("/api/clear", {})
+    before = sql("SELECT MAX(SessionId) AS n FROM Ens.MessageHeader")[0]["n"] or 0
+    mock("/api/reply", {"text": "ACTIONS"})
+    session = None
+    for _ in range(60):
+        found = sql("SELECT MAX(SessionId) AS n FROM Ens.MessageHeader WHERE SourceConfigName = 'MondayRush.WhatsApp.InboundService' AND SessionId > %s" % before)[0]["n"]
+        sent = sql("SELECT COUNT(*) AS n FROM Ens.MessageHeader WHERE SourceConfigName = 'MondayRush.WhatsApp.Operation' AND SessionId = %s" % (found or 0))[0]["n"]
+        if found and sent:
+            session = found
+            break
+        time.sleep(0.5)
+    if not session:
+        raise RuntimeError("the ACTIONS command did not reach the production")
+    s.size(1440, 900)
+    s.b.open("/csp/sc/EnsPortal.VisualTrace.zen?SESSIONID=%s" % session)
+    s.b.wait("/MondayRush.WhatsAppCommands/.test(document.body.innerText) && /SendResponse/.test(document.body.innerText)", 60)
+    time.sleep(3)
+    s.save("production-trace", {"x": 0, "y": 0, "width": 1030, "height": 560}, limit=240 * 1024)
+    portal_logout(s)
+    mock("/api/clear", {})
+    api("whatsapp/settings", {"mode": "off"})
+
+
 ALL = [("top", top), ("dark", dark), ("mobile", mobile), ("phone", phone), ("actions", actions), ("decisions", decisions), ("suppliers", suppliers),
        ("slack", slack), ("orders", orders), ("holds", holds), ("changes", changes), ("tour", tour),
        ("sheet", sheet), ("selfcheck", selfcheck), ("swagger", swagger), ("chat", chat),
-       ("humidity", humidity), ("analytics", analytics)]
+       ("humidity", humidity), ("analytics", analytics),
+       ("production", production), ("trace", production_trace)]
 
 
 def main():
