@@ -15,6 +15,8 @@ Parameter SNOOZEDAYS = 3;
 
 Parameter LOGLINES = 5;
 
+Parameter GONE = "That action is no longer on the list.";
+
 /// "" for anything not understood. pNumber, pDays and pTag only for the decision words
 ClassMethod Command(pText As %String, Output pNumber As %Integer, Output pDays As %Integer, Output pTag As %Integer, Output pArgument As %String) As %String
 {
@@ -60,6 +62,7 @@ ClassMethod Help() As %String
         _"HOLD 7af6f84a: stop using a lot, RELEASE 7af6f84a: use it again"_$char(10)
         _"UNDO: take back the last decision, from the phone or the page"_$char(10)
         _"LOG: the last "_..#LOGLINES_" decisions"_$char(10)
+        _"MENU: the top "_..#TOP_" actions as a list to tap, NEXT: the list again after a decision"_$char(10)
         _"HELP: this text"_$char(10)
         _"Numbers refer to the list last sent to this chat."
 }
@@ -96,6 +99,141 @@ ClassMethod Handle(pChat As %String, pText As %String, Output pList As %DynamicA
     if command = "ACTIONS" return ..Actions(.pList, .pTag)
     if command = "" return "Not understood. Reply BRIEF, ACTIONS, CHANGES, ORDERS, ORDER, APPROVE 1, SNOOZE 1, DISMISS 1, UNDO, LOG, WHATIF, HOLD or HELP."
     return ..Decide(pChat, command, number, days, tag)
+}
+
+/// The commands that work with buttons and lists: MENU, START and NEXT, and the action id forms
+/// ACTION:id, APPROVE:id, DISMISS:id and SNOOZE:id:days (also typed as APPROVE id). 1 when pText is one
+/// of them, then pReply is {"kind": "text", "text": ...}, {"kind": "buttons", ...} or {"kind": "list", ...}.
+/// Anything else, including every command with a list number, is left to Handle
+ClassMethod Interactive(pChat As %String, pText As %String, Output pReply As %DynamicObject) As %Boolean
+{
+    set pReply = ""
+    if '..Parse(pText, .word, .id, .days) return 0
+    do ##class(MondayRush.Refresh).Wait()
+    if (word = "MENU") || (word = "START") || (word = "NEXT") {
+        set pReply = ..Menu()
+    } elseif word = "ACTION" {
+        set pReply = ..Card(id)
+    } else {
+        set pReply = ..DecideById(id, word, days)
+    }
+    return 1
+}
+
+/// the word, the action id and the days of the forms Interactive takes
+ClassMethod Parse(pText As %String, Output pWord As %String, Output pId As %String, Output pDays As %String) As %Boolean
+{
+    set pWord = "", pId = "", pDays = ""
+    set text = $zstrip($translate(pText, $char(9, 10, 13), "   "), "<=>W")
+    set first = $piece(text, " ", 1), upper = $zconvert(first, "U")
+    if (text = first) && ((upper = "MENU") || (upper = "START") || (upper = "NEXT")) {
+        set pWord = upper
+        return 1
+    }
+    if first [ ":" {
+        set word = $zconvert($piece(first, ":", 1), "U")
+        if '..TakesId(word) return 0
+        set rest = $extract(text, $length($piece(first, ":", 1)) + 2, *), parts = $length(rest, ":")
+        set pWord = word
+        if (word = "SNOOZE") && (parts > 1) && ($piece(rest, ":", parts) ? 1.9N) {
+            set pDays = $piece(rest, ":", parts), pId = $piece(rest, ":", 1, parts - 1)
+        } else {
+            set pId = rest
+        }
+        return 1
+    }
+    // typed: the id has a dash in it, a list number never does
+    set count = $length(text, " ")
+    if (upper = "ACTION") || '..TakesId(upper) || (count < 2) || (count > $select(upper = "SNOOZE": 3, 1: 2)) return 0
+    if $piece(text, " ", 2) '[ "-" return 0
+    set pWord = upper, pId = $piece(text, " ", 2)
+    if count = 3 {
+        if '($piece(text, " ", 3) ? 1.9N) return 0
+        set pDays = $piece(text, " ", 3)
+    }
+    return 1
+}
+
+ClassMethod TakesId(pWord As %String) As %Boolean [ Private ]
+{
+    return (pWord = "ACTION") || (pWord = "APPROVE") || (pWord = "DISMISS") || (pWord = "SNOOZE")
+}
+
+ClassMethod TextReply(pText As %String) As %DynamicObject [ Private ]
+{
+    set reply = {"kind": "text"}
+    do reply.%Set("text", pText, "string")
+    return reply
+}
+
+/// the actions that wait for a decision, in the order of the briefing
+ClassMethod Waiting(Output pAsOfDay As %Integer) As %DynamicArray
+{
+    set actions = ##class(MondayRush.ActionSync).Current(.pAsOfDay)
+    set split = ##class(MondayRush.Workflow).Apply(actions, pAsOfDay)
+    set undecided = [], iterator = split.visible.%GetIterator()
+    while iterator.%GetNext(.key, .action) {
+        if action.decision.state = "undecided" do undecided.%Push(action)
+    }
+    return ##class(MondayRush.Briefing).DecisionOrder(undecided)
+}
+
+/// the top actions as a list message, one row each. Choosing a row sends ACTION:id
+ClassMethod Menu() As %DynamicObject
+{
+    set ordered = ..Waiting(.asOfDay)
+    if ordered.%Size() = 0 return ..TextReply("Nothing is waiting on you.")
+    set rows = [], count = $select(ordered.%Size() < ..#TOP: ordered.%Size(), 1: ..#TOP)
+    for i = 0:1:count - 1 {
+        set action = ordered.%Get(i)
+        do rows.%Push({"id": ("ACTION:"_action.id), "title": ($select($length(action.title) > 24: $extract(action.title, 1, 21)_"...", 1: action.title)), "description": ("Severity "_action.severity_", $"_$fnumber(action.moneyAtStake, ",", 0)_" at stake")})
+    }
+    set reply = {"kind": "list", "header": "Top actions", "label": "Choose", "section": "Top actions", "rows": (rows)}
+    do reply.%Set("body", "Top actions at "_$zdate(asOfDay, 3)_". Choose one to read it and decide.", "string")
+    return reply
+}
+
+/// one action as reply buttons: what it is, why, when to decide, and the three decisions
+ClassMethod Card(pId As %String) As %DynamicObject
+{
+    set actions = ##class(MondayRush.ActionSync).Current(.asOfDay)
+    set found = "", iterator = actions.%GetIterator()
+    while iterator.%GetNext(.key, .action) {
+        if action.id = pId set found = action
+    }
+    if found = "" return ..TextReply(..#GONE)
+    if ##class(MondayRush.Workflow).DecisionFor(pId, asOfDay).state '= "undecided" return ..TextReply("That action has a decision already. Reply UNDO to take it back.")
+    set body = found.title
+    if found.%IsDefined("explain") set body = body_$char(10)_"Why: "_..Shorten(found.explain.why, 300)
+    if found.decideByText '= "" set body = body_$char(10)_"Decide by: "_..Shorten(found.decideByText, 200)
+    set reply = {"kind": "buttons"}
+    do reply.%Set("body", body, "string")
+    do reply.%Set("footer", "Severity "_found.severity_", $"_$fnumber(found.moneyAtStake, ",", 0)_" at stake", "string")
+    do reply.%Set("buttons", [{"id": ("APPROVE:"_pId), "title": "Approve"}, {"id": ("SNOOZE:"_pId_":1"), "title": "Snooze 1 day"}, {"id": ("DISMISS:"_pId), "title": "Dismiss"}])
+    return reply
+}
+
+/// a decision by action id: the confirmation of the number forms, then Undo and Next action buttons
+ClassMethod DecideById(pId As %String, pCommand As %String, pDays As %String) As %DynamicObject
+{
+    set decision = $zconvert(pCommand, "L"), days = ""
+    if decision = "snooze" {
+        set days = $select(pDays = "": ..#SNOOZEDAYS, 1: pDays)
+        if '((days ? 1.3N) && (days >= 1) && (days <= 365)) return ..TextReply("Days must be a whole number from 1 to 365.")
+    }
+    set result = ##class(MondayRush.ActionSync).Decide(pId, decision, "By WhatsApp", days, .code, .error, "phone")
+    if code = 404 return ..TextReply(..#GONE)
+    if code '= 200 return ..TextReply("Not done: "_error)
+    if decision = "snooze" {
+        set done = "Snoozed until "_result.decision.until
+    } else {
+        set done = $select(decision = "approve": "Approved", 1: "Dismissed")
+    }
+    set issue = ##class(MondayRush.Workflow).IssueStatus(pId)
+    set reply = {"kind": "buttons"}
+    do reply.%Set("body", done_": "_result.title_"."_$char(10)_$select(issue = "": "It has no SCO issue.", 1: "SCO issue MR-"_pId_" is now '"_issue_"'."), "string")
+    do reply.%Set("buttons", [{"id": "UNDO", "title": "Undo"}, {"id": "NEXT", "title": "Next action"}])
+    return reply
 }
 
 /// one line: what was taken back, or why nothing was

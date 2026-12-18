@@ -31,7 +31,7 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 | `GET /orders/{orderId}` | one order with its evidence lines (at most five) and the facts they quote; a unique prefix of 6 or more characters works, 400 when it is not unique, 404 when no open order has that id |
 | `GET /lots/expiring?limit=8` | the unexpired lots that expire first, with `held`; `limit` is 1 to 50; anything else gives 8 |
 | `GET /whatsapp/status` | channel mode, masked number, last 5 messages, webhook counts |
-| `POST /whatsapp/settings` | `mode`, `samNumber`, `briefingTime`, `template` ([WHATSAPP.md](WHATSAPP.md)) |
+| `POST /whatsapp/settings` | `mode`, `samNumber`, `briefingTime`, `template`, `templateButton` ([WHATSAPP.md](WHATSAPP.md)) |
 | `POST /whatsapp/briefing` | send the briefing now, `{}` |
 | `POST /whatsapp/alerts` | run the alert check now, `{}` |
 

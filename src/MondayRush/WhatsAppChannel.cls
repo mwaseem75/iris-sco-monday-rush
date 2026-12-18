@@ -54,26 +54,34 @@ ClassMethod Template() As %String
     return $get(^MondayRush("whatsapp", "template"))
 }
 
+/// the label of the quick reply button the pushed template carries. empty = the template has none
+ClassMethod TemplateButton() As %String
+{
+    return $get(^MondayRush("whatsapp", "templateButton"))
+}
+
 ClassMethod BriefingTime() As %String
 {
     return $get(^MondayRush("whatsapp", "briefingTime"))
 }
 
-/// any of mode, samNumber, template, briefingTime. all are checked before one is saved
+/// any of mode, samNumber, template, templateButton, briefingTime. all are checked before one is saved
 ClassMethod Save(pSettings As %DynamicObject) As %Status
 {
     set known = 0
-    for key = "mode", "samNumber", "template", "briefingTime" {
+    for key = "mode", "samNumber", "template", "templateButton", "briefingTime" {
         if pSettings.%IsDefined(key) set known = 1
     }
-    if 'known return $$$ERROR($$$GeneralError, "send mode, samNumber, template or briefingTime")
+    if 'known return $$$ERROR($$$GeneralError, "send mode, samNumber, template, templateButton or briefingTime")
     set mode = $select(pSettings.%IsDefined("mode"): pSettings.mode, 1: ..Mode())
     set sam = $select(pSettings.%IsDefined("samNumber"): pSettings.samNumber, 1: $get(^MondayRush("whatsapp", "sam")))
     set template = $select(pSettings.%IsDefined("template"): pSettings.template, 1: ..Template())
+    set button = $select(pSettings.%IsDefined("templateButton"): pSettings.templateButton, 1: ..TemplateButton())
     set time = $select(pSettings.%IsDefined("briefingTime"): pSettings.briefingTime, 1: ..BriefingTime())
     if (mode '= "off") && (mode '= "mock") && (mode '= "live") return $$$ERROR($$$GeneralError, "mode must be off, mock or live")
     if (sam '= "") && '(sam ? 6.15N) return $$$ERROR($$$GeneralError, "samNumber is 6 to 15 digits, country code first, without a plus sign")
     if ($length(template) > 100) || ($translate(template, "abcdefghijklmnopqrstuvwxyz0123456789_") '= "") return $$$ERROR($$$GeneralError, "template names use a-z, 0-9 and _")
+    if $length(button) > 25 return $$$ERROR($$$GeneralError, "templateButton is the text of the template's button, at most 25 characters")
     if (time '= "") && '((time ? 2N1":"2N) && ($piece(time, ":", 1) < 24) && ($piece(time, ":", 2) < 60)) return $$$ERROR($$$GeneralError, "briefingTime is HH:MM in UTC, or empty")
     if mode = "live" {
         if sam = "" return $$$ERROR($$$GeneralError, "live mode needs samNumber")
@@ -85,6 +93,7 @@ ClassMethod Save(pSettings As %DynamicObject) As %Status
     if mode '= ..Mode() kill ^MondayRush("whatsapp", "sent", "live"), ^MondayRush("whatsapp", "list")
     set ^MondayRush("whatsapp", "mode") = mode, ^MondayRush("whatsapp", "sam") = sam
     set ^MondayRush("whatsapp", "template") = template, ^MondayRush("whatsapp", "briefingTime") = time
+    set ^MondayRush("whatsapp", "templateButton") = button
     set sc = ..ApplyProduction()
     return:$$$ISERR(sc) sc
     return ##class(MondayRush.BriefingTask).Schedule(time)
@@ -195,7 +204,7 @@ ClassMethod Log(pDirection As %String, pText As %String, pState As %String)
 ClassMethod Status() As %DynamicObject
 {
     set number = ..SamNumber()
-    set result = {"mode": (..Mode()), "template": (..Template()), "briefingTime": (..BriefingTime())}
+    set result = {"mode": (..Mode()), "template": (..Template()), "templateButton": (..TemplateButton()), "briefingTime": (..BriefingTime())}
     do result.%Set("samNumber", $select(number = "": "", 1: "..."_$extract(number, $length(number) - 3, *)), "string")
     set messages = [], n = ""
     for {

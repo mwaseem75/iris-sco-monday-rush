@@ -169,6 +169,26 @@ class Browser:
             raise RuntimeError("page script failed: " + json.dumps(result["exceptionDetails"])[:300])
         return result.get("result", {}).get("value")
 
+    def frame_js(self, prefix, expression):
+        """Runs a script in the child frame whose address starts with prefix, e.g. the chat in the phone drawer."""
+        tree = self.send("Page.getFrameTree")["frameTree"]
+        for child in tree.get("childFrames", []):
+            if child["frame"]["url"].startswith(prefix):
+                world = self.send("Page.createIsolatedWorld", frameId=child["frame"]["id"], worldName="check")
+                result = self.send("Runtime.evaluate", expression=expression, contextId=world["executionContextId"], returnByValue=True, awaitPromise=True)
+                if "exceptionDetails" in result:
+                    raise RuntimeError("frame script failed: " + json.dumps(result["exceptionDetails"])[:300])
+                return result.get("result", {}).get("value")
+        return None
+
+    def frame_wait(self, prefix, expression, seconds=30):
+        end = time.time() + seconds
+        while time.time() < end:
+            if self.frame_js(prefix, "!!(%s)" % expression):
+                return True
+            time.sleep(0.3)
+        return False
+
     def wait(self, expression, seconds=60):
         end = time.time() + seconds
         while time.time() < end:
@@ -328,6 +348,23 @@ def check_phone(browser):
         check("Undo in the log puts the action back to waiting and marks the entry undone",
               reverted and marked and waiting_again and "Undone:" in browser.js("document.querySelector('#notice').textContent"),
               browser.js("document.querySelector('#notice').textContent")[:80])
+        # buttons in the drawer: a list message, the action card from a row, then Approve in the card
+        mock("/api/clear", {})
+        taken = [a["id"] for a in api("actions")["actions"] if a["decision"]["state"] == "approved"]
+        mock("/api/reply", {"text": "MENU"})
+        has_list = browser.frame_wait(MOCK, "[...document.querySelectorAll('.opts button')].some(b => b.textContent === 'Choose' && !b.disabled)")
+        browser.frame_js(MOCK, "[...document.querySelectorAll('.opts button')].filter(b => b.textContent === 'Choose')[0].click()")
+        sheet_rows = browser.frame_js(MOCK, "document.querySelectorAll('#sheet.open .row').length") or 0
+        browser.frame_js(MOCK, "document.querySelector('#sheet .row').click()")
+        has_card = browser.frame_wait(MOCK, "[...document.querySelectorAll('.opts button:not(:disabled)')].map(b => b.textContent).join() === 'Approve,Snooze 1 day,Dismiss'")
+        start = time.time()
+        browser.frame_js(MOCK, "[...document.querySelectorAll('.opts button')].filter(b => b.textContent === 'Approve')[0].click()")
+        moved = browser.wait("document.querySelector('#approved-count').textContent === '(%d)'" % (len(taken) + 1), 15)
+        newly = [a for a in api("actions")["actions"] if a["decision"]["state"] == "approved" and a["id"] not in taken]
+        approved.extend(newly)
+        check("the phone shows a list and an action card as buttons, and Approve moves the action on the board",
+              has_list and 1 <= sheet_rows <= 5 and has_card and moved and len(newly) == 1,
+              "%d rows, approved in %.1f s" % (sheet_rows, time.time() - start))
         browser.js("document.querySelector('#phone-close').click()")
         check("Close hides the phone and gives the board its width back",
               browser.js("document.querySelector('#phone').hidden && !document.body.classList.contains('phone-open')"))

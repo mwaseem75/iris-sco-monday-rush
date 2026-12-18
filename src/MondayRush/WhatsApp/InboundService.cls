@@ -84,8 +84,7 @@ ClassMethod Parse(pBody As %DynamicObject, Output pStatuses As %Integer) As %Dyn
             set messages = ..Array(value, "messages").%GetIterator()
             while messages.%GetNext(.k, .message) {
                 continue:'$isobject(message)
-                set text = ""
-                if message.type = "text", ..IsObject(message, "text") set text = message.text.body
+                set text = ..CommandText(message)
                 set item = {}
                 do item.%Set("from", message.from, "string")
                 do item.%Set("id", message.id, "string")
@@ -98,6 +97,22 @@ ClassMethod Parse(pBody As %DynamicObject, Output pStatuses As %Integer) As %Dyn
         }
     }
     return found
+}
+
+/// what the message says as a command: the text of a text message, the id of a tapped reply button
+/// or list row, the payload of a tapped template button. The context member, which names the
+/// message that was answered, is not looked at
+ClassMethod CommandText(pMessage As %DynamicObject) As %String [ Private ]
+{
+    set type = pMessage.type
+    if (type = "text") && ..IsObject(pMessage, "text") return pMessage.text.body
+    if (type = "interactive") && ..IsObject(pMessage, "interactive") {
+        set interactive = pMessage.interactive
+        if (interactive.type = "button_reply") && ..IsObject(interactive, "button_reply") return interactive."button_reply".id
+        if (interactive.type = "list_reply") && ..IsObject(interactive, "list_reply") return interactive."list_reply".id
+    }
+    if (type = "button") && ..IsObject(pMessage, "button") return pMessage.button.payload
+    return ""
 }
 
 /// the member as an array, or an empty one when it is missing or something else

@@ -1910,6 +1910,116 @@ try {
         Invoke-Post "actions/$($leaving.id)/decision" @{ decision = 'reset' } | Out-Null
     }
 
+    # buttons and lists. The stand-in shows them and sends the tap back as the API does
+    Invoke-IrisStep 'Clear the decision log' @('do ##class(MondayRush.DecisionLog).Clear()', 'set sc=1') | Out-Null
+    Invoke-RestMethod -Method Post -Uri "$MockUrl/api/clear" -ContentType 'application/json' -Body '{}' -TimeoutSec 30 | Out-Null
+
+    function Get-AnswerMessage {
+        param([string]$Text)
+        $seen = @(Get-ToSam).Count
+        Send-AsSam $Text | Out-Null
+        return (Wait-ToSam ($seen + 1))[-1]
+    }
+    function Send-Tap {
+        param($Message, [string]$Choice)
+        $seen = @(Get-ToSam).Count
+        Invoke-RestMethod -Method Post -Uri "$MockUrl/api/tap" -ContentType 'application/json' -Body (@{ id = $Message.id; choice = $Choice } | ConvertTo-Json -Compress) -TimeoutSec 90 | Out-Null
+        return (Wait-ToSam ($seen + 1))[-1]
+    }
+    function Get-Shown { param($Message) if ($Message.PSObject.Properties['interactive']) { return $Message.interactive } else { return $null } }
+    function Send-Raw {
+        # what the send endpoint of the stand-in answers: the HTTP status and the error code
+        param([string]$Json)
+        $code = 200; $errorCode = 0
+        try {
+            Invoke-RestMethod -Method Post -Uri "$MockUrl/v23.0/000000000000000/messages" -ContentType 'application/json' -Headers @{ Authorization = 'Bearer mock-access-token' } -Body $Json -TimeoutSec 30 | Out-Null
+        } catch {
+            $code = [int]$_.Exception.Response.StatusCode
+            # the body of the error answer is kept in ErrorDetails
+            $errorCode = [int](($_.ErrorDetails.Message | ConvertFrom-Json).error.code)
+        }
+        return @{ Code = $code; ErrorCode = $errorCode }
+    }
+    function Get-ButtonsJson {
+        param([int]$Count, [string]$Title, [string]$BodyText = 'text')
+        $buttons = (0..($Count - 1) | ForEach-Object { '{"type":"reply","reply":{"id":"B' + $_ + '","title":"' + $Title + '"}}' }) -join ','
+        return '{"messaging_product":"whatsapp","to":"000000000001","type":"interactive","interactive":{"type":"button","body":{"text":"' + $BodyText + '"},"action":{"buttons":[' + $buttons + ']}}}'
+    }
+
+    $keyButtons = Get-OpenKey
+    $waitingIds = @((Get-Plan 'briefing').needsDecision | ForEach-Object { $_.id })
+    $menu = Get-AnswerMessage 'MENU'
+    $shown = Get-Shown $menu
+    $rows = if ($shown -and $shown.type -eq 'list') { @(@($shown.sections)[0].rows) } else { @() }
+    $wantRows = @($waitingIds | Select-Object -First $rows.Count | ForEach-Object { "ACTION:$_" })
+    Add-WaCheck 'MENU gives a list message with at most 5 rows, the top actions' "$($rows.Count) rows" (
+        $rows.Count -ge 1 -and $rows.Count -le 5 -and (($rows | ForEach-Object { $_.id }) -join ',') -ceq ($wantRows -join ',') -and
+        @($rows | Where-Object { $_.title.Length -gt 24 -or $_.description.Length -gt 72 }).Count -eq 0)
+    $pickId = if ($rows.Count) { $rows[0].id.Substring(7) } else { '' }
+    $card = if ($rows.Count) { Send-Tap $menu $rows[0].id } else { $null }
+    $cardButtons = if ($card -and (Get-Shown $card)) { @((Get-Shown $card).buttons) } else { @() }
+    $pickTitle = @((Get-Plan 'actions').actions | Where-Object { $_.id -eq $pickId })[0].title
+    Add-WaCheck 'choosing a row gives an action card with 3 buttons' (($cardButtons | ForEach-Object { $_.title }) -join ' ') (
+        (($cardButtons | ForEach-Object { $_.id }) -join ',') -ceq "APPROVE:$pickId,SNOOZE:$pickId`:1,DISMISS:$pickId" -and $card.text.Contains('Why: ') -and $card.text.StartsWith($pickTitle))
+    $second = 'accepted'
+    try { Invoke-RestMethod -Method Post -Uri "$MockUrl/api/tap" -ContentType 'application/json' -Body (@{ id = $menu.id; choice = $rows[1].id } | ConvertTo-Json -Compress) -TimeoutSec 30 | Out-Null }
+    catch { $second = "$([int]$_.Exception.Response.StatusCode)" }
+    Add-WaCheck 'a message with buttons takes one tap' $second ($second -eq '400')
+    $confirm = Send-Tap $card "APPROVE:$pickId"
+    $issueName = if ($confirm.text -match "SCO issue MR-(\S+) is now '([^']+)'") { @($Matches[1], $Matches[2]) } else { @('', '') }
+    $onPage = @((Get-Plan 'actions').actions | Where-Object { $_.id -eq $pickId -and $_.decision.state -eq 'approved' }).Count
+    $entry = @((Get-App 'decisions?limit=1').decisions)[0]
+    Add-WaCheck 'APPROVE:<id> from a button is a phone decision, on the page and in the log' $pickId (
+        $confirm.text.StartsWith('Approved: ') -and $issueName[0] -ceq $pickId -and $issueName[1] -ceq 'workflow action triggered' -and (Get-Issue $pickId).status -eq 'workflow action triggered' -and
+        $onPage -eq 1 -and $entry.actionId -ceq $pickId -and $entry.channel -eq 'phone' -and $entry.decision -eq 'approved')
+    $afterButtons = @((Get-Shown $confirm).buttons)
+    Add-WaCheck 'the confirmation carries Undo and Next action buttons' (($afterButtons | ForEach-Object { $_.title }) -join ' and ') (
+        (($afterButtons | ForEach-Object { "$($_.id)=$($_.title)" }) -join ',') -ceq 'UNDO=Undo,NEXT=Next action')
+    $undone = Send-Tap $confirm 'UNDO'
+    $backOnList = @((Get-Plan 'actions').actions | Where-Object { $_.id -eq $pickId -and $_.decision.state -eq 'undecided' }).Count
+    Add-WaCheck 'UNDO from the button takes the decision back' $undone.text.Substring(0, [math]::Min(60, $undone.text.Length)) (
+        $undone.text -cmatch '^Undone: Approved [^\n]+ is waiting again\.$' -and $backOnList -eq 1 -and (Get-OpenKey) -ceq $keyButtons)
+    $typed = Get-AnswerMessage "approve $pickId"
+    $following = Send-Tap $typed 'NEXT'
+    $nextRows = @(@((Get-Shown $following).sections)[0].rows)
+    Add-WaCheck 'NEXT sends the list again without the action just decided' "$($nextRows.Count) rows" (
+        $typed.text.StartsWith('Approved: ') -and $nextRows.Count -ge 1 -and $nextRows.Count -le 5 -and @($nextRows | Where-Object { $_.id -ceq "ACTION:$pickId" }).Count -eq 0)
+    Get-Answer 'UNDO' | Out-Null
+    $keyStale = Get-OpenKey
+    $stale = Get-AnswerMessage 'APPROVE:NO-SUCH-ACTION'
+    Add-WaCheck "an action id that is not on the list answers 'no longer on the list'" $stale.text (
+        $stale.text -ceq 'That action is no longer on the list.' -and (Get-OpenKey) -ceq $keyStale -and -not (Get-Shown $stale))
+    Invoke-RestMethod -Method Post -Uri "$MockUrl/api/clear" -ContentType 'application/json' -Body '{}' -TimeoutSec 30 | Out-Null
+    # a tapped list row and a tapped template button, as the API sends them
+    $menuAgain = Get-AnswerMessage 'MENU'
+    $listed = Send-Tap $menuAgain @(@((Get-Shown $menuAgain).sections)[0].rows)[1].id
+    $listedShown = Get-Shown $listed
+    Add-WaCheck 'a list_reply is understood: the chosen row opens its card' $listed.text.Substring(0, [math]::Min(40, $listed.text.Length)) (
+        $listedShown.type -eq 'button' -and @($listedShown.buttons).Count -eq 3)
+    Invoke-Post 'whatsapp/settings' @{ template = 'monday_briefing' } | Out-Null
+    try {
+        Invoke-Post 'whatsapp/briefing' @{} | Out-Null
+        $plain = @(Get-ToSam | Where-Object { $_.template -eq 'monday_briefing' })
+        Add-WaCheck 'a pushed template has no button while the setting is empty' "$($plain.Count) template message(s)" ($plain.Count -eq 1 -and -not (Get-Shown $plain[0]))
+        Invoke-Post 'whatsapp/settings' @{ templateButton = 'Start' } | Out-Null
+        Invoke-Post 'whatsapp/briefing' @{} | Out-Null
+        $templates = @(Get-ToSam | Where-Object { $_.template -eq 'monday_briefing' -and (Get-Shown $_) })
+        $started = if ($templates.Count) { Send-Tap $templates[0] 'START' } else { $null }
+        Add-WaCheck 'a template quick reply START opens the list' "$($templates.Count) with a button" (
+            $templates.Count -eq 1 -and (Get-Shown $templates[0]).payload -ceq 'START' -and (Get-Shown $started).type -eq 'list' -and $started.text.StartsWith('Top actions at '))
+    } finally {
+        Invoke-Post 'whatsapp/settings' @{ template = ''; templateButton = '' } | Out-Null
+    }
+    $four = Send-Raw (Get-ButtonsJson 4 'Button')
+    Add-WaCheck 'the stand-in refuses a message with 4 buttons, as the API does' "$($four.Code) $($four.ErrorCode)" ($four.Code -eq 400 -and $four.ErrorCode -eq 131009)
+    $longTitle = (Send-Raw (Get-ButtonsJson 1 ('x' * 21))).Code
+    $elevenRows = (0..10 | ForEach-Object { '{"id":"R' + $_ + '","title":"Row ' + $_ + '"}' }) -join ','
+    $manyRows = (Send-Raw ('{"messaging_product":"whatsapp","to":"000000000001","type":"interactive","interactive":{"type":"list","body":{"text":"rows"},"action":{"button":"Choose","sections":[{"title":"all","rows":[' + $elevenRows + ']}]}}}')).Code
+    $noBody = (Send-Raw (Get-ButtonsJson 1 'Button' '')).Code
+    $atLimits = (Send-Raw (Get-ButtonsJson 3 ('x' * 20) 'three')).Code
+    Add-WaCheck 'the stand-in refuses a long title, 11 rows and an empty body, and takes the limits' "$longTitle $manyRows $noBody then $atLimits" (
+        $longTitle -eq 400 -and $manyRows -eq 400 -and $noBody -eq 400 -and $atLimits -eq 200)
+
     # everything new goes out in rounds of five, then nothing. Start from an empty record and an empty chat,
     # so an earlier sync or an opened phone page cannot have sent these already
     Invoke-IrisStep 'Forget the sent alerts' @('set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()') | Out-Null

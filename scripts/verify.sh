@@ -2008,6 +2008,119 @@ try:
         try_call("DELETE", "holds/" + leaving_lot)
         post("actions/%s/decision" % leaving["id"], {"decision": "reset"})
 
+    # buttons and lists. The stand-in shows them and sends the tap back as the API does
+    run_iris("do ##class(MondayRush.DecisionLog).Clear()\nset sc=1")
+    mock("/api/clear", {})
+
+    def ask_message(text):
+        seen = len(to_sam())
+        send_as_sam(text)
+        return wait_to_sam(seen + 1)[-1]
+
+    def tap(message, choice):
+        seen = len(to_sam())
+        mock("/api/tap", {"id": message["id"], "choice": choice})
+        return wait_to_sam(seen + 1)[-1]
+
+    def send_raw(body):
+        request = urllib.request.Request(MOCK + "/v23.0/000000000000000/messages", data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json", "Authorization": "Bearer mock-access-token"})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as answer:
+                return answer.status, json.loads(answer.read().decode())
+        except urllib.error.HTTPError as refused:
+            return refused.code, json.loads(refused.read().decode())
+
+    key_buttons = open_key()
+    waiting_ids = [a["id"] for a in get_plan("briefing")["needsDecision"]]
+    menu = ask_message("MENU")
+    shown = menu.get("interactive") or {}
+    rows = shown["sections"][0]["rows"] if shown.get("type") == "list" else []
+    add_wa_check("MENU gives a list message with at most 5 rows, the top actions", "%d rows" % len(rows),
+                 1 <= len(rows) <= 5 and [r["id"] for r in rows] == ["ACTION:" + i for i in waiting_ids[:len(rows)]]
+                 and all(len(r["title"]) <= 24 and len(r["description"]) <= 72 for r in rows))
+    pick_id = rows[0]["id"][len("ACTION:"):] if rows else ""
+    card = tap(menu, rows[0]["id"]) if rows else {}
+    card_buttons = (card.get("interactive") or {}).get("buttons", [])
+    add_wa_check("choosing a row gives an action card with 3 buttons", " ".join(b["title"] for b in card_buttons),
+                 [b["id"] for b in card_buttons] == ["APPROVE:" + pick_id, "SNOOZE:%s:1" % pick_id, "DISMISS:" + pick_id]
+                 and "Why: " in card.get("text", "") and card.get("text", "").startswith(next((a["title"] for a in get_plan("actions")["actions"] if a["id"] == pick_id), "?")))
+    try:
+        mock("/api/tap", {"id": menu["id"], "choice": rows[1]["id"]})
+        second = "accepted"
+    except urllib.error.HTTPError as refused:
+        second = str(refused.code)
+    add_wa_check("a message with buttons takes one tap", second, second == "400")
+    confirm = tap(card, "APPROVE:" + pick_id)
+    found_id = re.search(r"SCO issue MR-(\S+) is now '([^']+)'", confirm.get("text", ""))
+    on_page = [a for a in get_plan("actions")["actions"] if a["id"] == pick_id and a["decision"]["state"] == "approved"]
+    entries = call("/monday-rush/decisions?limit=1")["decisions"]
+    add_wa_check("APPROVE:<id> from a button is a phone decision, on the page and in the log", pick_id,
+                 confirm.get("text", "").startswith("Approved: ") and found_id is not None and found_id.group(1) == pick_id
+                 and found_id.group(2) == "workflow action triggered" and issue_of(pick_id)["status"] == "workflow action triggered"
+                 and len(on_page) == 1 and entries[0]["actionId"] == pick_id and entries[0]["channel"] == "phone" and entries[0]["decision"] == "approved")
+    after_buttons = (confirm.get("interactive") or {}).get("buttons", [])
+    add_wa_check("the confirmation carries Undo and Next action buttons", " and ".join(b["title"] for b in after_buttons),
+                 [(b["id"], b["title"]) for b in after_buttons] == [("UNDO", "Undo"), ("NEXT", "Next action")])
+    undone = tap(confirm, "UNDO")
+    back = [a for a in get_plan("actions")["actions"] if a["id"] == pick_id and a["decision"]["state"] == "undecided"]
+    add_wa_check("UNDO from the button takes the decision back", undone.get("text", "")[:60],
+                 re.fullmatch(r"Undone: Approved [^\n]+ is waiting again\.", undone.get("text", "")) is not None and len(back) == 1 and open_key() == key_buttons)
+    typed = ask_message("approve " + pick_id)
+    following = tap(typed, "NEXT")
+    next_rows = ((following.get("interactive") or {}).get("sections") or [{"rows": []}])[0]["rows"]
+    add_wa_check("NEXT sends the list again without the action just decided", "%d rows" % len(next_rows),
+                 typed.get("text", "").startswith("Approved: ") and 1 <= len(next_rows) <= 5 and ("ACTION:" + pick_id) not in [r["id"] for r in next_rows])
+    ask("UNDO")
+    key_stale = open_key()
+    stale = ask_message("APPROVE:NO-SUCH-ACTION")
+    add_wa_check("an action id that is not on the list answers 'no longer on the list'", stale.get("text", ""),
+                 stale.get("text") == "That action is no longer on the list." and open_key() == key_stale and "interactive" not in stale)
+    mock("/api/clear", {})
+    # a tapped list row and a tapped template button, as the API sends them
+    menu_again = ask_message("MENU")
+    listed = tap(menu_again, menu_again["interactive"]["sections"][0]["rows"][1]["id"])
+    add_wa_check("a list_reply is understood: the chosen row opens its card", listed.get("text", "")[:40],
+                 (listed.get("interactive") or {}).get("type") == "button" and len((listed["interactive"])["buttons"]) == 3)
+    post("whatsapp/settings", {"template": "monday_briefing"})
+    try:
+        post("whatsapp/briefing", {})
+        plain = [m for m in wait_to_sam(1) if m.get("template") == "monday_briefing"]
+        add_wa_check("a pushed template has no button while the setting is empty", "%d template message(s)" % len(plain),
+                     len(plain) == 1 and "interactive" not in plain[0])
+        post("whatsapp/settings", {"templateButton": "Start"})
+        post("whatsapp/briefing", {})
+        templates = [m for m in wait_to_sam(2) if m.get("template") == "monday_briefing" and m.get("interactive")]
+        started = tap(templates[0], "START") if templates else {}
+        add_wa_check("a template quick reply START opens the list", "%d with a button" % len(templates),
+                     len(templates) == 1 and templates[0]["interactive"]["payload"] == "START"
+                     and (started.get("interactive") or {}).get("type") == "list" and started.get("text", "").startswith("Top actions at "))
+    finally:
+        post("whatsapp/settings", {"template": "", "templateButton": ""})
+    limit_body = {"messaging_product": "whatsapp", "to": "000000000001", "type": "interactive",
+                  "interactive": {"type": "button", "body": {"text": "four"}, "action": {"buttons": [
+                      {"type": "reply", "reply": {"id": "B%d" % n, "title": "Button %d" % n}} for n in range(4)]}}}
+    code, refused = send_raw(limit_body)
+    add_wa_check("the stand-in refuses a message with 4 buttons, as the API does", "%s %s" % (code, (refused.get("error") or {}).get("code")),
+                 code == 400 and (refused.get("error") or {}).get("code") == 131009 and "message" in refused["error"])
+    other = []
+    for change in ("title", "rows", "body"):
+        body = json.loads(json.dumps(limit_body))
+        if change == "title":
+            body["interactive"]["action"]["buttons"] = [{"type": "reply", "reply": {"id": "A", "title": "x" * 21}}]
+        elif change == "rows":
+            body["interactive"] = {"type": "list", "body": {"text": "rows"}, "action": {"button": "Choose", "sections": [
+                {"title": "all", "rows": [{"id": "R%d" % n, "title": "Row %d" % n} for n in range(11)]}]}}
+        else:
+            body["interactive"]["body"] = {"text": ""}
+            body["interactive"]["action"]["buttons"] = body["interactive"]["action"]["buttons"][:1]
+        other.append(send_raw(body)[0])
+    ok_code, _ = send_raw({"messaging_product": "whatsapp", "to": "000000000001", "type": "interactive", "interactive": {
+        "type": "button", "body": {"text": "three"}, "action": {"buttons": [
+            {"type": "reply", "reply": {"id": "B%d" % n, "title": "x" * 20}} for n in range(3)]}}})
+    add_wa_check("the stand-in refuses a long title, 11 rows and an empty body, and takes the limits", " ".join(str(c) for c in other) + " then %d" % ok_code,
+                 other == [400, 400, 400] and ok_code == 200)
+
     # everything new goes out in rounds of five, then nothing. Start from an empty record and an empty chat,
     # so an earlier sync or an opened phone page cannot have sent these already
     run_iris("set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()")

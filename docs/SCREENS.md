@@ -47,7 +47,7 @@ The humidity alert on 8 December: the alert is open, as an SCO issue.
 
 ![The humidity alert](img/humidity-alert.png)
 
-**Open Sam's phone**: the test chat beside the board, after one approval typed in it.
+**Open Sam's phone**: the test chat beside the board, after one approval tapped on a button in it: the list, the action card and the confirmation with Undo and Next action.
 
 ![Sam's phone beside the board](img/monday-phone.png)
 
@@ -66,7 +66,7 @@ The API page (Swagger UI, bundled).
 
 ![The API page](img/api-docs.png)
 
-WhatsApp for Sam in the local stand-in: the briefing, `APPROVE 1` and the answer.
+WhatsApp for Sam in the local stand-in: the briefing, the `MENU` list and the action card with its three buttons.
 
 ![The stand-in chat](img/whatsapp-chat.png)
 

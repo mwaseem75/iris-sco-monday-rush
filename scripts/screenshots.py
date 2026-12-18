@@ -271,14 +271,32 @@ def swagger(s):
     s.save("api-docs")
 
 
+def tap_newest(choice, wait=3):
+    """taps a button or a row of the newest message that has any, as Sam would"""
+    for _ in range(30):
+        shown = [m for m in mock("/api/messages") if m["direction"] == "toSam" and m.get("interactive") and not m.get("used")]
+        if shown:
+            break
+        time.sleep(0.5)
+    mock("/api/tap", {"id": shown[-1]["id"], "choice": choice})
+    time.sleep(wait)
+
+
+def first_row():
+    for message in reversed(mock("/api/messages")):
+        if message["direction"] == "toSam" and (message.get("interactive") or {}).get("type") == "list":
+            return message["interactive"]["sections"][0]["rows"][0]["id"]
+
+
 def chat(s):
-    """the stand-in phone: the briefing, then APPROVE 1 and its answer"""
+    """the stand-in phone: the briefing, then MENU, a row chosen and the action card with its buttons"""
     api("whatsapp/settings", {"mode": "mock"})
     mock("/api/clear", {})
     api("whatsapp/briefing", {})
     time.sleep(1.5)
-    mock("/api/reply", {"text": "APPROVE 1"})
+    mock("/api/reply", {"text": "MENU"})
     time.sleep(3)
+    tap_newest(first_row())
     s.size(640, 900)
     s.b.send("Page.navigate", url=MOCK + "/")
     s.b.wait("document.readyState === 'complete'", 30)
@@ -295,9 +313,11 @@ def phone(s):
     s.open_ready()
     s.b.js("document.querySelector('#hero-phone').click()")
     s.b.wait("!document.querySelector('#phone').hidden", 30)
-    mock("/api/reply", {"text": "ACTIONS"})
+    mock("/api/reply", {"text": "MENU"})
     time.sleep(3)
-    mock("/api/reply", {"text": "APPROVE 1"})
+    tap_newest(first_row())
+    card = [m for m in mock("/api/messages") if (m.get("interactive") or {}).get("type") == "button"][-1]
+    tap_newest(card["interactive"]["buttons"][0]["id"], 1)
     s.b.wait("document.querySelector('#approved-count').textContent === '(1)'", 30)
     # open the approved list, so the picture shows where the answer went
     s.b.js("(document.querySelector('#approved').closest('details') || {}).open = true")

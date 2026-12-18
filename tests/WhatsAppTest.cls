@@ -183,6 +183,142 @@ Method TestRetryAndErrors()
     do $$$AssertStatusNotOK(adapter.SendText(..#OTHER, "x", .id))
 }
 
+Method TestParseTappedButton()
+{
+    set message = {"from": "000000000001", "id": "wamid.b1", "timestamp": "1796000000", "type": "interactive",
+        "context": {"from": "000000000000000", "id": "wamid.card"},
+        "interactive": {"type": "button_reply", "button_reply": {"id": "APPROVE:REORDER-PART008", "title": "Approve"}}}
+    set found = ##class(MondayRush.WhatsApp.InboundService).Parse(..Payload("messages", [(message)]), .statuses)
+    do $$$AssertEquals(found.%Size(), 1)
+    do $$$AssertEquals(found.%Get(0).text, "APPROVE:REORDER-PART008", "the button id is the command")
+    do $$$AssertEquals(found.%Get(0).type, "interactive")
+    do $$$AssertEquals(found.%Get(0).id, "wamid.b1")
+}
+
+Method TestParseChosenListRow()
+{
+    set message = {"from": "000000000001", "id": "wamid.l1", "timestamp": "1796000000", "type": "interactive",
+        "context": {"from": "000000000000000", "id": "wamid.menu"},
+        "interactive": {"type": "list_reply", "list_reply": {"id": "ACTION:REORDER-PART004", "title": "Reorder 5,282...", "description": "Severity 1"}}}
+    set found = ##class(MondayRush.WhatsApp.InboundService).Parse(..Payload("messages", [(message)]), .statuses)
+    do $$$AssertEquals(found.%Size(), 1)
+    do $$$AssertEquals(found.%Get(0).text, "ACTION:REORDER-PART004", "the row id is the command")
+}
+
+Method TestParseTemplateQuickReply()
+{
+    set message = {"from": "000000000001", "id": "wamid.t1", "timestamp": "1796000000", "type": "button",
+        "context": {"from": "000000000000000", "id": "wamid.briefing"},
+        "button": {"payload": "START", "text": "Start"}}
+    set found = ##class(MondayRush.WhatsApp.InboundService).Parse(..Payload("messages", [(message)]), .statuses)
+    do $$$AssertEquals(found.%Size(), 1)
+    do $$$AssertEquals(found.%Get(0).text, "START", "the payload is the command")
+    do $$$AssertEquals(found.%Get(0).type, "button")
+}
+
+Method TestParseOddInteractiveMessages()
+{
+    // a reply without its object, an unknown kind and a context that is not an object: no command, no error
+    for message = {"type": "interactive"}, {"type": "interactive", "interactive": {"type": "nfm_reply"}}, {"type": "interactive", "interactive": {"type": "button_reply"}},
+        {"type": "button"}, {"type": "button", "button": "START"}, {"type": "text", "text": {"body": "HELP"}, "context": "nonsense"} {
+        do message.%Set("from", "000000000001"), message.%Set("id", "wamid.odd")
+        set found = ##class(MondayRush.WhatsApp.InboundService).Parse(..Payload("messages", [(message)]), .statuses)
+        do $$$AssertEquals(found.%Size(), 1, message.%ToJSON())
+        do $$$AssertEquals(found.%Get(0).text, $select(message.type = "text": "HELP", 1: ""), message.%ToJSON())
+    }
+}
+
+Method TestButtonsAreCutAndCounted()
+{
+    set adapter = ..Adapter()
+    do $$$AssertEquals(adapter.Fit("short", 20), "short")
+    do $$$AssertEquals(adapter.Fit("12345678901234567890", 20), "12345678901234567890", "exactly the limit")
+    do $$$AssertEquals(adapter.Fit("123456789012345678901", 20), "12345678901234567...", "cut with dots, 20 in all")
+    // the stand-in refuses a title above 20 characters, so these arrive only because they were cut
+    set text = "buttons "_$zhorolog
+    set buttons = [{"id": "ONE", "title": "A button title that is far too long"}, {"id": "TWO", "title": "Two"}]
+    do $$$AssertStatusOK(adapter.SendButtons(..#OTHER, "A header that goes on and on and on and on and on and on and on", text, "", buttons, .id))
+    do $$$AssertTrue(..AtMock(text, ""), "the buttons arrived")
+    // more buttons than the API takes are refused here, before anything is sent
+    set four = [{"id": "A", "title": "A"}, {"id": "B", "title": "B"}, {"id": "C", "title": "C"}, {"id": "D", "title": "D"}]
+    set sc = adapter.SendButtons(..#OTHER, "", "four", "", four, .id)
+    do $$$AssertStatusNotOK(sc)
+    do $$$AssertTrue($system.Status.GetOneErrorText(sc) [ "1 to 3 reply buttons, not 4", $system.Status.GetOneErrorText(sc))
+    do $$$AssertStatusNotOK(adapter.SendButtons(..#OTHER, "", "none", "", [], .id), "none")
+    do $$$AssertStatusNotOK(adapter.SendButtons(..#OTHER, "", "", "", buttons, .id), "empty body")
+    do $$$AssertStatusNotOK(adapter.SendButtons(..#OTHER, "", "twice", "", [{"id": "A", "title": "A"}, {"id": "A", "title": "B"}], .id), "same id twice")
+}
+
+Method TestListRowsAreCutAndCounted()
+{
+    set adapter = ..Adapter()
+    set rows = []
+    for i = 1:1:10 do rows.%Push({"id": ("ROW"_i), "title": ("A row title that is longer than 24 characters "_i), "description": ($translate($justify("", 100), " ", "d"))})
+    set text = "list "_$zhorolog
+    do $$$AssertStatusOK(adapter.SendList(..#OTHER, "Header", text, "Footer", "A very long button label", [{"title": "A section title that is far too long", "rows": (rows)}], .id), "ten rows, texts cut")
+    do $$$AssertTrue(..AtMock(text, ""), "the list arrived")
+    do rows.%Push({"id": "ROW11", "title": "eleven"})
+    set sc = adapter.SendList(..#OTHER, "", "eleven", "", "", [{"title": "x", "rows": (rows)}], .id)
+    do $$$AssertStatusNotOK(sc)
+    do $$$AssertTrue($system.Status.GetOneErrorText(sc) [ "1 to 10 rows, not 11", $system.Status.GetOneErrorText(sc))
+    do $$$AssertStatusNotOK(adapter.SendList(..#OTHER, "", "no rows", "", "", [{"title": "x", "rows": []}], .id), "no rows")
+    // rows may be spread over sections, the limit is for all of them
+    do $$$AssertStatusNotOK(adapter.SendList(..#OTHER, "", "two", "", "", [{"title": "a", "rows": [(rows.%Get(0))]}, {"title": "b", "rows": [(rows.%Get(0))]}], .id), "same id twice")
+}
+
+Method TestTemplateButton()
+{
+    set adapter = ..Adapter()
+    set text = "template with a button "_$zhorolog
+    do $$$AssertStatusOK(adapter.SendTemplate(..#OTHER, "monday_alert", "en_US", [(text)], .id, "START"))
+    do $$$AssertTrue(..AtMock(text, "monday_alert"), "the template arrived, the button adds no text")
+    do $$$AssertStatusNotOK(adapter.SendTemplate(..#OTHER, "monday_alert", "en_US", [(text)], .id, $translate($justify("", 300), " ", "x")), "payload too long")
+}
+
+Method TestIdFormsAreOnlyTheNewOnes()
+{
+    set class = "MondayRush.WhatsAppChat"
+    do $$$AssertEquals($classmethod(class, "Parse", "menu", .word, .id, .days)_"|"_word, "1|MENU")
+    do $$$AssertEquals($classmethod(class, "Parse", "APPROVE:REORDER-PART008", .word, .id, .days)_"|"_word_"|"_id_"|"_days, "1|APPROVE|REORDER-PART008|")
+    do $$$AssertEquals($classmethod(class, "Parse", "dismiss:use_first-600db225", .word, .id, .days)_"|"_word_"|"_id_"|"_days, "1|DISMISS|use_first-600db225|", "the id keeps its case")
+    do $$$AssertEquals($classmethod(class, "Parse", "SNOOZE:EXPEDITE-PART008:1", .word, .id, .days)_"|"_word_"|"_id_"|"_days, "1|SNOOZE|EXPEDITE-PART008|1")
+    do $$$AssertEquals($classmethod(class, "Parse", "SNOOZE:EXPEDITE-PART008", .word, .id, .days)_"|"_word_"|"_id_"|"_days, "1|SNOOZE|EXPEDITE-PART008|")
+    do $$$AssertEquals($classmethod(class, "Parse", "ACTION:LATE_SHIPMENT-SUP-0003", .word, .id, .days)_"|"_word_"|"_id_"|"_days, "1|ACTION|LATE_SHIPMENT-SUP-0003|")
+    do $$$AssertEquals($classmethod(class, "Parse", "approve REORDER-PART008", .word, .id, .days)_"|"_word_"|"_id_"|"_days, "1|APPROVE|REORDER-PART008|", "typed")
+    do $$$AssertEquals($classmethod(class, "Parse", "snooze REORDER-PART008 7", .word, .id, .days)_"|"_word_"|"_id_"|"_days, "1|SNOOZE|REORDER-PART008|7")
+    // everything the commands with list numbers know stays with them
+    for text = "approve 1", "APPROVE 2 L7", "snooze 3 5", "dismiss 1", "approve two", "approve", "snooze REORDER-PART008 x", "approve REORDER-PART008 now", "hello", "menu please", "next 1", "BRIEF", "undo", "hello:world", "" {
+        do $$$AssertEquals($classmethod(class, "Parse", text, .word, .id, .days), 0, "'"_text_"'")
+    }
+}
+
+Method TestMenuCardAndStaleId()
+{
+    set reply = ##class(MondayRush.WhatsAppChat).Menu()
+    do $$$AssertEquals(reply.kind, "list")
+    do $$$AssertTrue((reply.rows.%Size() >= 1) && (reply.rows.%Size() <= 5), reply.rows.%Size())
+    set iterator = reply.rows.%GetIterator()
+    while iterator.%GetNext(.key, .row) {
+        do $$$AssertTrue($length(row.title) <= 24, row.title)
+        do $$$AssertTrue($length(row.description) <= 72, row.description)
+        do $$$AssertTrue($extract(row.id, 1, 7) = "ACTION:", row.id)
+    }
+    set id = $extract(reply.rows.%Get(0).id, 8, *)
+    set card = ##class(MondayRush.WhatsAppChat).Card(id)
+    do $$$AssertEquals(card.kind, "buttons")
+    do $$$AssertEquals(card.buttons.%Size(), 3)
+    do $$$AssertEquals(card.buttons.%Get(0).id, "APPROVE:"_id)
+    do $$$AssertEquals(card.buttons.%Get(1).id, "SNOOZE:"_id_":1")
+    do $$$AssertEquals(card.buttons.%Get(2).id, "DISMISS:"_id)
+    // an id that is not in the plan changes nothing and says so
+    for text = "APPROVE:NO-SUCH-ACTION", "DISMISS:NO-SUCH-ACTION", "SNOOZE:NO-SUCH-ACTION:2", "ACTION:NO-SUCH-ACTION", "approve NO-SUCH-ACTION" {
+        do $$$AssertTrue(##class(MondayRush.WhatsAppChat).Interactive("test-chat", text, .answer), text)
+        do $$$AssertEquals(answer.kind_"|"_answer.text, "text|That action is no longer on the list.", text)
+    }
+    do $$$AssertTrue('$data(^MondayRush("decision", "live", "NO-SUCH-ACTION")))
+    do $$$AssertEquals(##class(MondayRush.WhatsAppChat).DecideById(id, "SNOOZE", 400).text, "Days must be a whole number from 1 to 365.")
+}
+
 Method Adapter() As MondayRush.WhatsApp.OutboundAdapter
 {
     set adapter = ##class(MondayRush.WhatsApp.OutboundAdapter).%New()

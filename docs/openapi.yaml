@@ -1597,6 +1597,7 @@ paths:
               example:
                 mode: 'off'
                 template: ''
+                templateButton: ''
                 briefingTime: ''
                 samNumber: ''
                 messages:
@@ -1661,6 +1662,7 @@ paths:
               example:
                 mode: 'off'
                 template: ''
+                templateButton: ''
                 briefingTime: ''
                 samNumber: ''
                 messages:
@@ -1733,6 +1735,7 @@ paths:
               example:
                 mode: 'off'
                 template: ''
+                templateButton: ''
                 briefingTime: ''
                 samNumber: ''
                 messages:
@@ -3818,6 +3821,8 @@ components:
           - live
         template:
           type: string
+        templateButton:
+          type: string
         briefingTime:
           type: string
         samNumber:
@@ -3872,6 +3877,9 @@ components:
           description: HH:MM
         template:
           type: string
+        templateButton:
+          type: string
+          description: The text of the quick reply button the template has, empty for none. Needs a template
     AlertResult:
       type: object
       properties: {}

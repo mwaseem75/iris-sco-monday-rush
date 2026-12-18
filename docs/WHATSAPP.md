@@ -37,9 +37,10 @@ after the API accepted a message, the retry sends it twice.
 | `samNumber` | live only: digits with country code, no plus sign |
 | `briefingTime` | `HH:MM` in UTC, the container's clock, not Sam's local time; empty suspends the task `MondayRush WhatsApp briefing` |
 | `template` | name of an approved template with one body value; pushed messages then use it |
+| `templateButton` | empty by default. The text of the quick reply button the template has (at most 25 characters). With a template set as well, the pushed briefing carries that button and a tap on it comes back as `START`. See [Buttons and lists](#buttons-and-lists) |
 
 **Commands:** `BRIEF`, `ACTIONS`, `APPROVE 1`, `DISMISS 2`, `SNOOZE 3` (3 days) or `SNOOZE 3 7`,
-`CHANGES`, `ORDERS`, `ORDER 6b5b39c2`, `UNDO`, `LOG` and `HELP`. A number means a line of the list last sent to that chat, and every list ends with a tag
+`CHANGES`, `ORDERS`, `ORDER 6b5b39c2`, `UNDO`, `LOG`, `MENU`, `NEXT` and `HELP`. A number means a line of the list last sent to that chat, and every list ends with a tag
 such as `List 7`. Add it to be safe: `APPROVE 2 L7` does nothing if another list has arrived since,
 and the current one is sent instead. Without a tag the number is taken from the current list, and
 the answer names the action.
@@ -95,6 +96,59 @@ changed. Changing the mode forgets what was sent.
 again. They are logged in the production's event log and counted
 (`GET /monday-rush/whatsapp/status`). A bad or missing signature gets 403.
 
+## Buttons and lists
+
+Besides text, the adapter sends reply buttons and list messages, and the service understands the
+taps. Nothing changes for the typed commands: they answer with the same text as before, and the
+buttons come through new commands only.
+
+**What Sam sees.** `MENU` (or the button of the briefing template, below) sends a list message,
+"Top actions", with the top 5 waiting actions as rows. Each row has a short title and a line such as
+`Severity 1, $121,954 at stake`. Choosing a row sends the action as a card: the action text, one line
+why, the decide-by line when it has one, and three buttons: Approve, Snooze 1 day and Dismiss. After a
+decision the confirmation (the same words as for `APPROVE 1`, without the list line) comes with the buttons
+Undo and Next action. `NEXT` sends the list again without the action just decided, `UNDO` takes the
+decision back as always. The decision is recorded as a phone decision, in the log and on the page, and
+the SCO issue follows as it does for a typed command.
+
+**Id forms.** A button, a row or a typed command can name an action by its id instead of a list number,
+which cannot drift when the plan moves: `APPROVE:<actionId>`, `DISMISS:<actionId>`, `SNOOZE:<actionId>:<days>`
+(the days are optional, 3 by default) and `ACTION:<actionId>` for the card. Typed, `APPROVE REORDER-PART008`
+works too, since an id has a dash in it and a list number does not. An id that is no longer in the plan answers
+`That action is no longer on the list.` and changes nothing.
+
+**Reply to a tap.** The service turns a tapped reply button, a chosen list row and a tapped template button
+into one inbound message each, whose command text is the button id, the row id or the payload. The `context`
+member that names the message the person answered is not used. Signature, allowed senders, the repeat
+check and the counting of status callbacks are the same as for text.
+
+**Limits.** The adapter keeps to the limits of the Cloud API and cuts longer texts with three dots:
+
+| What | Limit |
+|---|---|
+| reply buttons | 3, title 20 characters, id 256 |
+| body | 1024 characters |
+| header, footer | 60 characters |
+| list rows | 10 in all, title 24, description 72, row id 200 |
+| section title, list button label | 24 and 20 characters |
+
+More buttons or rows than that are refused with an error, and so are an id that is too long and two
+buttons or rows with the same id. Like free text, these messages can only be sent within 24 hours of Sam's
+last message.
+
+**The Start button of the briefing.** Outside the 24 hour window only an approved template can start a
+conversation. With `template` and `templateButton` both set, the pushed briefing is that template with a
+quick reply button, and Sam's tap on it comes back with the payload `START`, which answers like `MENU`.
+The tap also opens the 24 hour window, so the list and the cards that follow can be sent as normal messages.
+With `templateButton` empty (the default) the pushed messages are exactly as before. The template and its
+button text belong to the WhatsApp Business account: create the template with one quick reply button there,
+and put its text in `templateButton`.
+
+**Tested against.** The stand-in and the message formats in Meta's documentation. These messages have not
+been tried against live WhatsApp yet, and templates with buttons need the approval of Meta first.
+
+`HELP` lists `MENU` and `NEXT` as well.
+
 ## Live mode
 
 You need a Meta business account with a WhatsApp business number, its phone number id, an access
@@ -117,6 +171,11 @@ token, the app secret, and a public HTTPS address.
 `tools/whatsapp-mock/mock.py` is a standard library Python script in a stock `python:3.12-alpine`
 container (`whatsapp-mock` in `docker-compose.yml`). It imitates the send endpoint, shows what Sam
 receives on `http://localhost:8089/` and posts Sam's replies to the webhook, signed, in the Cloud
-API payload format. Its token, secret and number are fixed stand-ins that anyone can read in this
+API payload format. It shows reply buttons under a message, a list as a Choose button that opens
+the rows, and the button of a template. A tap posts the same call the app would, with the id of the message in
+`context`, and a message takes one tap. It answers an invalid interactive message the way the API does (HTTP 400
+with an error object, code 131009): more than 3 buttons, a title above its limit, more than 10 rows or an empty
+body. `POST /api/tap` with `{"id": "<message id>", "choice": "<button or row id>"}` does the tap without the page.
+Its token, secret and number are fixed stand-ins that anyone can read in this
 repository. In mock mode, whoever can reach the web port can therefore sign a message as Sam. Keep
 mock mode on trusted machines.

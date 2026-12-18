@@ -66,7 +66,7 @@ Each row says what the feature does in a line or two, and where to read more.
 
 | Feature | What it does | Read more |
 |---|---|---|
-| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [the production](#interoperability-production) |
+| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [the production](#interoperability-production) |
 | REST API and OpenAPI | 40 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
 | Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [docs/POWER_BI.md](docs/POWER_BI.md) |
 
@@ -89,7 +89,7 @@ Each row says what the feature does in a line or two, and where to read more.
 
 ## What Sam sees
 
-<p align="center"><img src="docs/img/monday-phone.png" width="900" alt="Sam's phone beside the board, after one approval typed in the chat"></p>
+<p align="center"><img src="docs/img/monday-phone.png" width="900" alt="Sam's phone beside the board, after one approval tapped on a button in the chat"></p>
 
 <p align="center"><em>Sam's phone beside the board. One <code>APPROVE 1</code> in the chat, and the action is under "Approved".</em></p>
 
