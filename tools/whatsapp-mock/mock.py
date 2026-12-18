@@ -2,7 +2,8 @@
 """A stand-in for the WhatsApp Business Cloud API, for demos and tests. Standard library only.
 
   POST /v23.0/<phone number id>/messages   the send endpoint, answers like the real one
-  GET  /                                    a chat page that plays Sam's phone
+  GET  /                                    a chat page that plays Sam's phone. /?number=<digits> plays
+                                            the phone of another number
   GET  /api/messages?number=...             what was sent to and by a number
   POST /api/reply  {"text": "..."}          types a reply: posted to the webhook in the Cloud API
                                             payload format, signed with the app secret
@@ -298,6 +299,9 @@ form{display:flex;gap:8px;padding:10px 16px;background:#f6f4f0}input{flex:1;padd
 
 SCRIPT = """'use strict';
 var chat = document.querySelector('#chat'), shown = '';
+// /?number=<digits> plays the phone of another number, for instance a deputy
+var other = new URLSearchParams(location.search).get('number');
+if (other) document.querySelector('h1').textContent = 'Phone of ...' + other.slice(-4) + ' (stand-in)';
 function draw(list) {
   var key = JSON.stringify(list);
   if (key === shown) return;
@@ -318,7 +322,7 @@ function draw(list) {
 }
 function tapped(m, choice) {
   document.querySelector('#sheet').className = '';
-  return fetch('api/tap', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id, choice: choice }) }).then(poll);
+  return fetch('api/tap', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m.id, choice: choice, from: other || undefined }) }).then(poll);
 }
 function option(box, m, label, choice, action) {
   var b = document.createElement('button');
@@ -375,9 +379,9 @@ function options(box, m) {
   else option(opts, m, shown.title, shown.payload);
   box.appendChild(opts);
 }
-function poll() { return fetch('api/messages').then(function (r) { return r.json(); }).then(draw).catch(function () {}); }
+function poll() { return fetch('api/messages' + (other ? '?number=' + encodeURIComponent(other) : '')).then(function (r) { return r.json(); }).then(draw).catch(function () {}); }
 function say(text) {
-  return fetch('api/reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text }) }).then(poll);
+  return fetch('api/reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(other ? { text: text, from: other } : { text: text }) }).then(poll);
 }
 document.querySelector('#say').addEventListener('submit', function (event) {
   event.preventDefault();
@@ -436,7 +440,7 @@ class Handler(BaseHTTPRequestHandler):
             status = reply(self.chat, body["text"], str(body.get("from") or SAM), str(body.get("secret") or SECRET))
             return self.answer(200, {"webhook": status})
         if path == "/api/tap" and isinstance(body.get("id"), str) and isinstance(body.get("choice"), str):
-            status, problem = tap(self.chat, body["id"], body["choice"])
+            status, problem = tap(self.chat, body["id"], body["choice"], str(body.get("from") or SAM))
             if problem:
                 return self.answer(400, {"error": problem})
             return self.answer(200, {"webhook": status})

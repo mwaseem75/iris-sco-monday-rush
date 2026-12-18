@@ -421,11 +421,44 @@ def production_trace(s):
     api("whatsapp/settings", {"mode": "off"})
 
 
+def production_decision(s):
+    """the Visual Trace of a decision request nobody answered: the card, the reminder and the deputy.
+    Short timers, then everything is put back"""
+    import subprocess
+    api("whatsapp/settings", {"mode": "mock", "decisionRequests": True, "reminderSeconds": 6, "escalateSeconds": 12, "deputyNumber": "000000000003"})
+    mock("/api/clear", {})
+    command = "set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()\nwrite !,$select($system.Status.IsOK(sc):\"MR-OK\",1:\"MR-FAIL\"),!\nhalt\n"
+    subprocess.run(["docker", "compose", "exec", "-T", "sco", "sh", "-c", "tr -d '\\r' | iris session iris -U SC"],
+                   input=command.encode(), capture_output=True, cwd=bc.ROOT, timeout=300)
+    before = sql("SELECT MAX(SessionId) AS n FROM Ens.MessageHeader")[0]["n"] or 0
+    api("whatsapp/alerts", {})
+    session = None
+    for _ in range(90):
+        found = sql("SELECT MIN(SessionId) AS n FROM Ens.MessageHeader WHERE TargetConfigName = 'MondayRush.WhatsAppDecision' AND SessionId > %s" % before)[0]["n"]
+        sent = sql("SELECT COUNT(*) AS n FROM Ens.MessageHeader WHERE TargetConfigName = 'MondayRush.WhatsApp.Operation' AND SessionId = %s" % (found or 0))[0]["n"]
+        if found and sent >= 3:
+            session = found
+            break
+        time.sleep(1)
+    if not session:
+        raise RuntimeError("the decision request did not run to the deputy")
+    time.sleep(2)
+    s.size(1440, 900)
+    s.b.open("/csp/sc/EnsPortal.VisualTrace.zen?SESSIONID=%s" % session)
+    s.b.wait("/Escalate to deputy/.test(document.body.innerText) && /Reminder/.test(document.body.innerText)", 60)
+    time.sleep(3)
+    s.save("production-decision", {"x": 0, "y": 0, "width": 1100, "height": 900}, limit=240 * 1024)
+    portal_logout(s)
+    mock("/api/clear", {})
+    api("whatsapp/settings", {"mode": "off", "decisionRequests": False, "reminderSeconds": 0, "escalateSeconds": 0, "deputyNumber": ""})
+    demo_reset()
+
+
 ALL = [("top", top), ("dark", dark), ("mobile", mobile), ("phone", phone), ("actions", actions), ("decisions", decisions), ("suppliers", suppliers),
        ("slack", slack), ("orders", orders), ("holds", holds), ("changes", changes), ("tour", tour),
        ("sheet", sheet), ("selfcheck", selfcheck), ("swagger", swagger), ("chat", chat),
        ("humidity", humidity), ("analytics", analytics),
-       ("production", production), ("trace", production_trace)]
+       ("production", production), ("trace", production_trace), ("decision", production_decision)]
 
 
 def main():

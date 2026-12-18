@@ -66,7 +66,7 @@ Each row says what the feature does in a line or two, and where to read more.
 
 | Feature | What it does | Read more |
 |---|---|---|
-| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [the production](#interoperability-production) |
+| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [the production](#interoperability-production) |
 | REST API and OpenAPI | 40 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
 | Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [docs/POWER_BI.md](docs/POWER_BI.md) |
 
@@ -283,12 +283,17 @@ The items live in SCO's own production, `SC.Core.BP.SCDefaultProduction` in name
 | `SC.Core.BP.Service.SingleIssueBS` | `SC.Core.BP.Service.SingleIssueBS` | SCO's single-issue service, added to the production by the setup so queued analyses can run |
 | `MondayRush.WhatsApp.InboundService` | `MondayRush.WhatsApp.InboundService` | Business service: takes the webhook JSON and sends one message per allowed sender to the process |
 | `MondayRush.WhatsAppCommands` | `MondayRush.WhatsAppCommands` | Business process: answers what Sam types and sends what Monday Rush pushes |
-| `MondayRush.WhatsAppGate` | `MondayRush.WhatsAppGate` | Business service for code outside the production (REST, tasks): hands a message to the process and waits |
-| `MondayRush.WhatsApp.Operation` | `MondayRush.WhatsApp.Operation` | Business operation on `MondayRush.WhatsApp.OutboundAdapter`: sends text and template messages |
+| `MondayRush.WhatsAppDecision` | `MondayRush.WhatsAppDecision` | Business process (BPL): looks after one action that waits for Sam. Sends the card, waits, reminds, then asks a deputy, and stops as soon as the action is decided (off by default, see [Decision requests](docs/WHATSAPP.md#decision-requests)) |
+| `MondayRush.WhatsAppGate` | `MondayRush.WhatsAppGate` | Business service for code outside the production (REST, tasks): hands a message to the process, and waits unless it is a decision request |
+| `MondayRush.WhatsApp.Operation` | `MondayRush.WhatsApp.Operation` | Business operation on `MondayRush.WhatsApp.OutboundAdapter`: sends text, button, list and template messages |
 
-<p align="center"><img src="docs/img/production.png" width="900" alt="The Production Configuration page of SC.Core.BP.SCDefaultProduction, filtered to the MondayRush category: three services, two processes and two operations, all green"></p>
+<p align="center"><img src="docs/img/production.png" width="900" alt="The Production Configuration page of SC.Core.BP.SCDefaultProduction, filtered to the MondayRush category: three services, three processes and two operations, all green"></p>
 
 The Visual Trace of one `ACTIONS` command typed in the stand-in chat: the inbound service, the command process and the operation that sends the answer.
+
+<p align="center"><img src="docs/img/production-decision.png" width="900" alt="The Visual Trace of a decision request nobody answered: the card, the first alarm, the reminder, the second alarm and the text to the deputy"></p>
+
+The Visual Trace of a decision request nobody answered: the card (`ButtonsRequest`), the alarm for the first wait, the reminder, the alarm for the second wait and the text to the deputy.
 
 <p align="center"><img src="docs/img/production-trace.png" width="900" alt="The Visual Trace of one WhatsApp command: InboundMessage to WhatsAppCommands, TextRequest to the operation, SendResponse back"></p>
 

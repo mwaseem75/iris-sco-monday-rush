@@ -28,10 +28,16 @@ ClassMethod CheckLocked() As %DynamicObject [ Private ]
     set items = ..Collect(split.visible, ##class(MondayRush.HumidityAlert).Open())
     set due = ..Due(items)
 
-    set text = "Monday Rush alert, "_$zdate(asOfDay, 3)_":", ids = [], picked = [], numbered = 0
+    set text = "Monday Rush alert, "_$zdate(asOfDay, 3)_":", ids = [], picked = [], numbered = 0, started = []
+    set requests = ##class(MondayRush.WhatsAppChannel).DecisionRequests()
     set iterator = due.%GetIterator()
     while iterator.%GetNext(.key, .item) {
         if item.action '= "" {
+            // with decision requests on, an action gets a card and its own follow up instead of a line
+            if requests {
+                do started.%Push(item)
+                continue
+            }
             // the rest stay unmarked and go out with the next sync
             continue:(numbered >= ..#TOP)
             set numbered = numbered + 1
@@ -42,7 +48,17 @@ ClassMethod CheckLocked() As %DynamicObject [ Private ]
         }
         do picked.%Push(item)
     }
-    if picked.%Size() = 0 return {"sent": 0, "reason": "nothing new"}
+    set begun = 0, iterator = started.%GetIterator()
+    while iterator.%GetNext(.key, .item) {
+        if $$$ISOK(##class(MondayRush.WhatsAppDecisionRules).Start(item.action)) {
+            do ..Mark([(item)])
+            set begun = begun + 1
+        }
+    }
+    if picked.%Size() = 0 {
+        if begun = 0 return {"sent": 0, "reason": "nothing new"}
+        return {"sent": (begun), "decisionRequests": (begun)}
+    }
     set tag = ""
     if numbered > 0 {
         set tag = ##class(MondayRush.WhatsAppChat).NewTag()
@@ -53,7 +69,7 @@ ClassMethod CheckLocked() As %DynamicObject [ Private ]
     if $$$ISERR(sc) return {"sent": 0, "reason": ($system.Status.GetOneErrorText(sc))}
     do ..Mark(picked)
     set result = {}
-    do result.%Set("sent", picked.%Size(), "number")
+    do result.%Set("sent", picked.%Size() + begun, "number")
     return result
 }
 

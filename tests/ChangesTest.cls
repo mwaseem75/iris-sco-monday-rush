@@ -50,8 +50,10 @@ Method TestAnActionThatWentAway()
 
 Method TestADecisionMadeSince()
 {
-    do ##class(MondayRush.Changes).Mark()
     set top = ##class(MondayRush.ActionSync).Current(.asOfDay).%Get(0)
+    // a decision left over from earlier would hide the one made here
+    do ##class(MondayRush.Workflow).Record(top.id, "reset", "", "", asOfDay)
+    do ##class(MondayRush.Changes).Mark()
     do ##class(MondayRush.Workflow).Record(top.id, "approve", "test", "", asOfDay)
     set report = ##class(MondayRush.Changes).Report()
     do ##class(MondayRush.Workflow).Record(top.id, "reset", "", "", asOfDay)

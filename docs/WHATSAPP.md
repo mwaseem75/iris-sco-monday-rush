@@ -37,6 +37,7 @@ after the API accepted a message, the retry sends it twice.
 | `samNumber` | live only: digits with country code, no plus sign |
 | `briefingTime` | `HH:MM` in UTC, the container's clock, not Sam's local time; empty suspends the task `MondayRush WhatsApp briefing` |
 | `template` | name of an approved template with one body value; pushed messages then use it |
+| `decisionRequests`, `reminderMinutes`, `escalateMinutes`, `deputyNumber` | see [Decision requests](#decision-requests) |
 | `templateButton` | empty by default. The text of the quick reply button the template has (at most 25 characters). With a template set as well, the pushed briefing carries that button and a tap on it comes back as `START`. See [Buttons and lists](#buttons-and-lists) |
 
 **Commands:** `BRIEF`, `ACTIONS`, `APPROVE 1`, `DISMISS 2`, `SNOOZE 3` (3 days) or `SNOOZE 3 7`,
@@ -148,6 +149,52 @@ and put its text in `templateButton`.
 been tried against live WhatsApp yet, and templates with buttons need the approval of Meta first.
 
 `HELP` lists `MENU` and `NEXT` as well.
+
+## Decision requests
+
+With `decisionRequests` on, a new severity 1 action no longer goes out as a line in the alert. It starts the
+business process `MondayRush.WhatsAppDecision`, one run for each action, which looks after it until somebody
+decides:
+
+```
+new severity 1 action
+        |
+   Send card ---------- Sam gets the card: the action, why, decide by, and Approve / Snooze / Dismiss
+        |
+   Wait for reminder -- a real delay of the process (reminderMinutes, 30 by default)
+        |
+   decided? yes --> Done (nothing is sent)
+        | no
+   Reminder ----------- one short text to Sam
+        |
+   Wait for escalation  the rest of escalateMinutes (60 by default, counted from the card)
+        |
+   decided? yes --> Done (nothing is sent)
+        | no
+   deputy set?  yes --> Escalate to deputy: a text with the action and what to reply
+                no  --> a line in the log and in the trace, then Done
+```
+
+At every wake-up the process asks whether the action still waits. An action that was approved, dismissed or
+snoozed, on the page, through the API or by phone, ends the run at once, and an action that left the plan
+does too. Each step is a message in the Message Viewer and the Visual Trace: the card, the two alarms, the
+reminder and the deputy text.
+
+| Setting | Meaning |
+|---|---|
+| `decisionRequests` | `false` by default. Only new severity 1 actions are affected, humidity alerts stay one line |
+| `reminderMinutes`, `escalateMinutes` | minutes from the card to the reminder and to the deputy, 30 and 60 by default. The second wait is the difference, at least a second |
+| `reminderSeconds`, `escalateSeconds` | for tests. When set they replace the minutes. `0` or empty clears them |
+| `deputyNumber` | empty by default. Digits with the country code. The channel also accepts messages from it, so the deputy can answer with `APPROVE:<actionId>`, `SNOOZE:<actionId>:1` or `DISMISS:<actionId>` |
+
+The demo reset clears all of them.
+
+**The limit for the deputy.** The deputy gets plain text. Outside the 24 hour window Meta does not deliver a
+free text to a number that has not written to the business number recently, so the deputy has to message
+the number once first, for example by sending `HELP`. For a deputy who has not, a template would be
+needed, and this version has none for it. Sam's own card is a button message and has the same window, which
+Sam's morning tap on the briefing template opens (see above). In the stand-in there is no window, and
+`http://localhost:8089/?number=000000000003` shows the chat of a second phone for the deputy.
 
 ## Live mode
 

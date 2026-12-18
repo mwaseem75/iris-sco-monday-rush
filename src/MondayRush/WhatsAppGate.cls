@@ -3,8 +3,10 @@
 Class MondayRush.WhatsAppGate Extends Ens.BusinessService
 {
 
-Method OnProcessInput(pInput As MondayRush.WhatsAppOutbound, Output pOutput As %RegisteredObject) As %Status
+Method OnProcessInput(pInput As Ens.Request, Output pOutput As %RegisteredObject) As %Status
 {
+    // a decision request runs on its own, in its own process, so it is not waited for
+    if pInput.%IsA("MondayRush.WhatsAppDecisionRequest") return ..SendRequestAsync("MondayRush.WhatsAppDecision", pInput)
     return ..SendRequestSync(##class(MondayRush.WhatsAppChannel).#PROCESS, pInput, .pOutput, 90)
 }
 

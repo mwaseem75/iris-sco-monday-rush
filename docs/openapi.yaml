@@ -1598,6 +1598,12 @@ paths:
                 mode: 'off'
                 template: ''
                 templateButton: ''
+                decisionRequests: false
+                reminderMinutes: 30
+                escalateMinutes: 60
+                reminderSeconds: 0
+                escalateSeconds: 0
+                deputyNumber: ''
                 briefingTime: ''
                 samNumber: ''
                 messages:
@@ -1663,6 +1669,12 @@ paths:
                 mode: 'off'
                 template: ''
                 templateButton: ''
+                decisionRequests: false
+                reminderMinutes: 30
+                escalateMinutes: 60
+                reminderSeconds: 0
+                escalateSeconds: 0
+                deputyNumber: ''
                 briefingTime: ''
                 samNumber: ''
                 messages:
@@ -1736,6 +1748,12 @@ paths:
                 mode: 'off'
                 template: ''
                 templateButton: ''
+                decisionRequests: false
+                reminderMinutes: 30
+                escalateMinutes: 60
+                reminderSeconds: 0
+                escalateSeconds: 0
+                deputyNumber: ''
                 briefingTime: ''
                 samNumber: ''
                 messages:
@@ -3823,6 +3841,21 @@ components:
           type: string
         templateButton:
           type: string
+        decisionRequests:
+          type: boolean
+        reminderMinutes:
+          type: integer
+        escalateMinutes:
+          type: integer
+        reminderSeconds:
+          type: integer
+          description: 0 when not set. When set it replaces the minutes
+        escalateSeconds:
+          type: integer
+          description: 0 when not set. When set it replaces the minutes
+        deputyNumber:
+          type: string
+          description: 'Masked: only the last four digits'
         briefingTime:
           type: string
         samNumber:
@@ -3880,6 +3913,24 @@ components:
         templateButton:
           type: string
           description: The text of the quick reply button the template has, empty for none. Needs a template
+        decisionRequests:
+          type: boolean
+          description: When on, a new severity 1 action gets a card with a reminder and an escalation instead of the one-line alert. Off by default
+        reminderMinutes:
+          type: integer
+          description: Minutes from the card to the reminder, 1 to 1440. Default 30
+        escalateMinutes:
+          type: integer
+          description: Minutes from the card to the deputy, 1 to 1440. Default 60
+        reminderSeconds:
+          type: integer
+          description: For tests. Seconds from the card to the reminder, replaces the minutes. 0 or empty clears it
+        escalateSeconds:
+          type: integer
+          description: For tests. Seconds from the card to the deputy, replaces the minutes. 0 or empty clears it
+        deputyNumber:
+          type: string
+          description: Digits with the country code, empty for none. The deputy gets plain text and may answer with the id forms
     AlertResult:
       type: object
       properties: {}

@@ -2020,6 +2020,68 @@ try {
     Add-WaCheck 'the stand-in refuses a long title, 11 rows and an empty body, and takes the limits' "$longTitle $manyRows $noBody then $atLimits" (
         $longTitle -eq 400 -and $manyRows -eq 400 -and $noBody -eq 400 -and $atLimits -eq 200)
 
+    # decision requests, with short timers: a card for each new severity 1 action, a reminder after the first
+    # wait, the deputy after the second. Sam decides one on the phone and one on the page before the reminder
+    $deputy = '000000000003'
+    # an earlier check may have left a severity 1 action decided: start with all of them waiting
+    foreach ($earlier in @((Get-Plan 'actions').actions | Where-Object { $_.severity -eq 1 -and $_.decision.state -ne 'undecided' })) {
+        Invoke-Post "actions/$($earlier.id)/decision" @{ decision = 'reset' } | Out-Null
+    }
+    $one = @((Get-Plan 'actions').actions | Where-Object { $_.severity -eq 1 -and $_.decision.state -eq 'undecided' } | ForEach-Object { $_.id })
+    $quick = if ($one.Count -ge 1) { $one[0] } else { '' }
+    $onPage = if ($one.Count -ge 2) { $one[1] } else { '' }
+    $silent = if ($one.Count -ge 3) { $one[2] } else { '' }
+    Invoke-RestMethod -Method Post -Uri "$MockUrl/api/clear" -ContentType 'application/json' -Body '{}' -TimeoutSec 30 | Out-Null
+    Invoke-IrisStep 'Forget the sent alerts' @('set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()') | Out-Null
+    function Get-ToDeputy { @(Invoke-RestMethod -Uri "$MockUrl/api/messages?number=$deputy" -TimeoutSec 30 | ForEach-Object { $_ } | Where-Object { $_.direction -eq 'toSam' }) }
+    function Get-Mentions { param($Texts, [string]$Id) @($Texts | Where-Object { $_ -and $_.Contains("APPROVE:$Id") }) }
+    Invoke-Post 'whatsapp/settings' @{ decisionRequests = $true; reminderSeconds = 12; escalateSeconds = 24; deputyNumber = $deputy } | Out-Null
+    try {
+        $started = Invoke-Post 'whatsapp/alerts' @{}
+        $cards = @{}
+        for ($try = 0; $try -lt 40; $try++) {
+            foreach ($m in @(Get-ToSam)) {
+                $shownCard = Get-Shown $m
+                if ($shownCard -and $shownCard.type -eq 'button' -and @($shownCard.buttons)[0].id.StartsWith('APPROVE:')) { $cards[@($shownCard.buttons)[0].id.Substring(8)] = $m }
+            }
+            if ($one.Count -gt 0 -and @($one | Where-Object { -not $cards.ContainsKey($_) }).Count -eq 0) { break }
+            Start-Sleep -Seconds 1
+        }
+        Add-WaCheck 'a decision request sends the card to Sam for each new severity 1 action' "$($cards.Count) cards for $($one.Count) actions" (
+            $one.Count -ge 3 -and $cards.Count -eq $one.Count -and @($one | Where-Object { -not $cards.ContainsKey($_) }).Count -eq 0 -and $started.decisionRequests -eq $one.Count)
+        if ($one.Count -ge 3 -and $cards.ContainsKey($quick)) {
+            Send-Tap $cards[$quick] "APPROVE:$quick" | Out-Null
+            Invoke-Post "actions/$onPage/decision" @{ decision = 'approve'; note = 'verify decision request' } | Out-Null
+        }
+        for ($try = 0; $try -lt 70; $try++) {
+            if (@(Get-ToDeputy).Count -gt 0) { break }
+            Start-Sleep -Seconds 1
+        }
+        # a late message for the other two would arrive at about the same time
+        Start-Sleep -Seconds 4
+        $samTexts = @(Get-ToSam | Where-Object { -not (Get-Shown $_) } | ForEach-Object { $_.text })
+        $deputyTexts = @(Get-ToDeputy | ForEach-Object { $_.text })
+        Add-WaCheck 'an action decided on the phone before the reminder gets no reminder and no deputy message' $quick (
+            $quick -and (Get-Mentions $samTexts $quick).Count -eq 0 -and (Get-Mentions $deputyTexts $quick).Count -eq 0 -and (Get-Issue $quick).status -eq 'workflow action triggered')
+        Add-WaCheck 'an action decided on the page while the request waits sends nothing more' $onPage (
+            $onPage -and (Get-Mentions $samTexts $onPage).Count -eq 0 -and (Get-Mentions $deputyTexts $onPage).Count -eq 0)
+        $reminders = @(Get-Mentions $samTexts $silent | Where-Object { $_.StartsWith('Reminder: ') })
+        Add-WaCheck 'an action nobody decides gets a reminder, then the deputy is asked on the second phone' "$($reminders.Count) reminder, $($deputyTexts.Count) to the deputy" (
+            $silent -and $reminders.Count -eq 1 -and $deputyTexts.Count -eq 1 -and $deputyTexts[0].StartsWith('Sam has not decided yet: ') -and
+            $deputyTexts[0].Contains("Reply APPROVE:$silent, SNOOZE:$silent`:1 or DISMISS:$silent."))
+        Send-AsSam "APPROVE:$silent" $deputy | Out-Null
+        for ($try = 0; $try -lt 40; $try++) {
+            if (@(Get-ToDeputy).Count -ge 2) { break }
+            Start-Sleep -Seconds 1
+        }
+        $answered = @(Get-ToDeputy)
+        $byDeputy = @((Get-Plan 'actions').actions | Where-Object { $_.id -eq $silent -and $_.decision.state -eq 'approved' }).Count
+        Add-WaCheck 'the deputy can decide from the second phone' "$($answered.Count) answers" ($answered.Count -ge 2 -and $answered[-1].text.StartsWith('Approved: ') -and $byDeputy -eq 1)
+    } finally {
+        Invoke-Post 'whatsapp/settings' @{ decisionRequests = $false; reminderSeconds = 0; escalateSeconds = 0; deputyNumber = '' } | Out-Null
+        foreach ($id in $one) { Invoke-Post "actions/$id/decision" @{ decision = 'reset' } | Out-Null }
+    }
+
     # everything new goes out in rounds of five, then nothing. Start from an empty record and an empty chat,
     # so an earlier sync or an opened phone page cannot have sent these already
     Invoke-IrisStep 'Forget the sent alerts' @('set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()') | Out-Null

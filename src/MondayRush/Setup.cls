@@ -118,6 +118,7 @@ ClassMethod WhatsApp() As %Status
     // each item comes after the one it sends to
     set sc = ..Add("MondayRush.WhatsApp.Operation", "", .changed)
     if $$$ISOK(sc) set sc = ..Add("MondayRush.WhatsAppCommands", "", .changed)
+    if $$$ISOK(sc) set sc = ..Add("MondayRush.WhatsAppDecision", "", .changed)
     if $$$ISOK(sc) set sc = ..Add("MondayRush.WhatsApp.InboundService", "", .changed, 0)
     if $$$ISOK(sc) set sc = ..Add("MondayRush.WhatsAppGate", "", .changed, 0)
     return:$$$ISERR(sc) sc

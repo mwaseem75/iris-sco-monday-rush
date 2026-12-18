@@ -2121,6 +2121,71 @@ try:
     add_wa_check("the stand-in refuses a long title, 11 rows and an empty body, and takes the limits", " ".join(str(c) for c in other) + " then %d" % ok_code,
                  other == [400, 400, 400] and ok_code == 200)
 
+    # decision requests, with short timers: a card for each new severity 1 action, a reminder after the first
+    # wait, the deputy after the second. Sam decides one on the phone and one on the page before the reminder
+    deputy = "000000000003"
+    # an earlier check may have left a severity 1 action decided: start with all of them waiting
+    for earlier in get_plan("actions")["actions"]:
+        if earlier["severity"] == 1 and earlier["decision"]["state"] != "undecided":
+            post("actions/%s/decision" % earlier["id"], {"decision": "reset"})
+    one = [a["id"] for a in get_plan("actions")["actions"] if a["severity"] == 1 and a["decision"]["state"] == "undecided"]
+    quick, on_page, silent = (one + ["", "", ""])[:3]
+    mock("/api/clear", {})
+    run_iris("set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()")
+    post("whatsapp/settings", {"decisionRequests": True, "reminderSeconds": 12, "escalateSeconds": 24, "deputyNumber": deputy})
+    try:
+        started = post("whatsapp/alerts", {})
+        cards = {}
+        for _ in range(40):
+            for m in to_sam():
+                buttons = (m.get("interactive") or {}).get("buttons") or []
+                if buttons and buttons[0]["id"].startswith("APPROVE:"):
+                    cards[buttons[0]["id"][len("APPROVE:"):]] = m
+            if all(i in cards for i in one) and one:
+                break
+            time.sleep(1)
+        add_wa_check("a decision request sends the card to Sam for each new severity 1 action", "%d cards for %d actions" % (len(cards), len(one)),
+                     len(one) >= 3 and set(cards) == set(one) and started.get("decisionRequests") == len(one))
+        if len(one) >= 3 and quick in cards:
+            tap(cards[quick], "APPROVE:" + quick)
+            post("actions/%s/decision" % on_page, {"decision": "approve", "note": "verify decision request"})
+        about_deputy = []
+        for _ in range(70):
+            about_deputy = [m for m in mock("/api/messages?number=" + deputy) if m["direction"] == "toSam"]
+            if about_deputy:
+                break
+            time.sleep(1)
+        # a late message for the other two would arrive at about the same time
+        time.sleep(4)
+        sam_texts = [m["text"] for m in to_sam() if not (m.get("interactive") or {}).get("buttons")]
+        deputy_texts = [m["text"] for m in mock("/api/messages?number=" + deputy) if m["direction"] == "toSam"]
+
+        def mentions(texts, action_id):
+            return [t for t in texts if "APPROVE:" + action_id in t]
+
+        add_wa_check("an action decided on the phone before the reminder gets no reminder and no deputy message", quick,
+                     quick != "" and not mentions(sam_texts, quick) and not mentions(deputy_texts, quick) and issue_of(quick)["status"] == "workflow action triggered")
+        add_wa_check("an action decided on the page while the request waits sends nothing more", on_page,
+                     on_page != "" and not mentions(sam_texts, on_page) and not mentions(deputy_texts, on_page))
+        reminders = [t for t in mentions(sam_texts, silent) if t.startswith("Reminder: ")]
+        add_wa_check("an action nobody decides gets a reminder, then the deputy is asked on the second phone", "%d reminder, %d to the deputy" % (len(reminders), len(deputy_texts)),
+                     silent != "" and len(reminders) == 1 and len(deputy_texts) == 1 and deputy_texts[0].startswith("Sam has not decided yet: ")
+                     and "Reply APPROVE:%s, SNOOZE:%s:1 or DISMISS:%s." % (silent, silent, silent) in deputy_texts[0])
+        send_as_sam("APPROVE:" + silent, sender=deputy)
+        answered = []
+        for _ in range(40):
+            answered = [m for m in mock("/api/messages?number=" + deputy) if m["direction"] == "toSam"]
+            if len(answered) >= 2:
+                break
+            time.sleep(1)
+        by_deputy = [a for a in get_plan("actions")["actions"] if a["id"] == silent and a["decision"]["state"] == "approved"]
+        add_wa_check("the deputy can decide from the second phone", "%d answers" % len(answered),
+                     len(answered) >= 2 and answered[-1]["text"].startswith("Approved: ") and len(by_deputy) == 1)
+    finally:
+        post("whatsapp/settings", {"decisionRequests": False, "reminderSeconds": 0, "escalateSeconds": 0, "deputyNumber": ""})
+        for action_id in one:
+            post("actions/%s/decision" % action_id, {"decision": "reset"})
+
     # everything new goes out in rounds of five, then nothing. Start from an empty record and an empty chat,
     # so an earlier sync or an opened phone page cannot have sent these already
     run_iris("set sc=##class(MondayRush.WhatsAppAlerts).ForgetSent()")

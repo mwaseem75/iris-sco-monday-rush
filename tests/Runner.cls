@@ -6,7 +6,7 @@ Class MondayRush.Tests.Runner
 ClassMethod Run(pOnly As %String = "") As %Status
 {
     set total = 0, failed = 0, sc = $$$OK
-    for suite = "LotRuleTest", "ExpiryBucketTest", "LateOrderTest", "PlanRulesTest", "LeadTimesTest", "SlackHoldsTest", "RefreshTest", "ExplainTest", "ChangesTest", "StoreOrdersTest", "PlanEngineTest", "PlanActionsTest", "WorkflowTest", "WeatherTest", "WhatsAppTest", "AnalyticsLibraryTest" {
+    for suite = "LotRuleTest", "ExpiryBucketTest", "LateOrderTest", "PlanRulesTest", "LeadTimesTest", "SlackHoldsTest", "RefreshTest", "ExplainTest", "ChangesTest", "StoreOrdersTest", "PlanEngineTest", "PlanActionsTest", "WorkflowTest", "WeatherTest", "WhatsAppTest", "WhatsAppDecisionTest", "AnalyticsLibraryTest" {
         continue:((pOnly '= "") && (pOnly '= suite))
         set sc = ..RunOne("MondayRush.Tests."_suite, .total, .failed)
         quit:$$$ISERR(sc)

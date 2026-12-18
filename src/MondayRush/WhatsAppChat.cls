@@ -186,11 +186,56 @@ ClassMethod Menu() As %DynamicObject
     set rows = [], count = $select(ordered.%Size() < ..#TOP: ordered.%Size(), 1: ..#TOP)
     for i = 0:1:count - 1 {
         set action = ordered.%Get(i)
-        do rows.%Push({"id": ("ACTION:"_action.id), "title": ($select($length(action.title) > 24: $extract(action.title, 1, 21)_"...", 1: action.title)), "description": ("Severity "_action.severity_", $"_$fnumber(action.moneyAtStake, ",", 0)_" at stake")})
+        do rows.%Push({"id": ("ACTION:"_action.id), "title": (..RowTitle(action)), "description": (..RowDescription(action))})
     }
     set reply = {"kind": "list", "header": "Top actions", "label": "Choose", "section": "Top actions", "rows": (rows)}
     do reply.%Set("body", "Top actions at "_$zdate(asOfDay, 3)_". Choose one to read it and decide.", "string")
     return reply
+}
+
+/// a short verb and the product or supplier, cut at a word to the 24 characters a row title may have
+ClassMethod RowTitle(pAction As %DynamicObject) As %String
+{
+    set title = pAction.title, type = pAction.type, name = "", verb = ""
+    if type = "REORDER" {
+        set verb = "Order", name = $piece($piece(title, " ", 3, *), " (PART", 1)
+    } elseif type = "EXPEDITE" {
+        set verb = "Rush", name = $piece($piece(title, " ", 2, *), " (PART", 1)
+    } elseif type = "USE_FIRST" {
+        set verb = "Use first", name = $piece($piece(title, "Use ", 2), " lot expiring", 1)
+    } elseif type = "WRITE_OFF_OR_SELL" {
+        set verb = "Sell", name = $piece($piece(title, "surplus ", 2), " (PART", 1)
+    } elseif type = "LATE_SHIPMENT" {
+        set verb = "Call", name = $piece($piece(title, " from ", 2), " are past", 1)
+    }
+    // the pack size in brackets is not worth the room
+    set name = $zstrip($piece(name, " (", 1), "<>W")
+    if (verb = "") || (name = "") return ..Shorten(title, 24)
+    return ..Shorten(verb_" "_name, 24)
+}
+
+/// quantity, value and urgency in the 72 characters a row description may have
+ClassMethod RowDescription(pAction As %DynamicObject) As %String
+{
+    set type = pAction.type, links = pAction.links, quantity = ""
+    if type = "REORDER" {
+        set quantity = $piece($piece(pAction.title, " ", 2), " ", 1)_" units"
+    } elseif type = "LATE_SHIPMENT" {
+        set quantity = ..Count(links.shipmentIds.%Size(), "shipment")
+    } elseif type = "EXPEDITE" {
+        set quantity = ..Count(links.poIds.%Size(), "delivery", "deliveries")
+    } elseif (type = "USE_FIRST") || (type = "WRITE_OFF_OR_SELL") {
+        set quantity = ..Count(links.lotUids.%Size(), "lot")
+    }
+    set days = pAction.daysUntil
+    set when = $select(days = 0: "due today", days < 0: -days_" days late", days = 1: "due in 1 day", 1: "due in "_days_" days")
+    set text = $select(quantity = "": "", 1: quantity_", ")_"$"_$fnumber(pAction.moneyAtStake, ",", 0)_", "_when_", severity "_pAction.severity
+    return ..Shorten(text, 72)
+}
+
+ClassMethod Count(pCount As %Integer, pOne As %String, pMany As %String = "") As %String
+{
+    return pCount_" "_$select(pCount = 1: pOne, pMany '= "": pMany, 1: pOne_"s")
 }
 
 /// one action as reply buttons: what it is, why, when to decide, and the three decisions

@@ -96,6 +96,10 @@ The production page of SCO's production in namespace SC, filtered to the MondayR
 
 The Visual Trace of one `ACTIONS` command typed in the stand-in chat: service, process and operation.
 
+![A decision request in the Visual Trace](img/production-decision.png)
+
+The Visual Trace of a decision request nobody answered, with short timers: the card, the first alarm, the reminder, the second alarm and the text to the deputy.
+
 ![The Visual Trace of a WhatsApp command](img/production-trace.png)
 
 ## Not made by the script

@@ -38,6 +38,13 @@ Parameter MOCKWEBHOOK = "MondayRushWhatsAppMockWebhook";
 
 Parameter KEPT = 50;
 
+Parameter REMINDERMINUTES = 30;
+
+Parameter ESCALATEMINUTES = 60;
+
+// the settings of the decision process, besides the ones Save knows from the start
+Parameter DECISIONKEYS = "decisionRequests,reminderMinutes,escalateMinutes,reminderSeconds,escalateSeconds,deputyNumber";
+
 ClassMethod Mode() As %String
 {
     return $get(^MondayRush("whatsapp", "mode"), "off")
@@ -60,6 +67,38 @@ ClassMethod TemplateButton() As %String
     return $get(^MondayRush("whatsapp", "templateButton"))
 }
 
+/// 1 when a new severity 1 action starts the decision process instead of the one-line alert
+ClassMethod DecisionRequests() As %Boolean
+{
+    return +$get(^MondayRush("whatsapp", "decisionRequests"), 0)
+}
+
+ClassMethod ReminderMinutes() As %Integer
+{
+    return $get(^MondayRush("whatsapp", "reminderMinutes"), ..#REMINDERMINUTES)
+}
+
+ClassMethod EscalateMinutes() As %Integer
+{
+    return $get(^MondayRush("whatsapp", "escalateMinutes"), ..#ESCALATEMINUTES)
+}
+
+/// for tests: when set, these replace the minutes. 0 = not set
+ClassMethod ReminderSeconds() As %Integer
+{
+    return +$get(^MondayRush("whatsapp", "reminderSeconds"), 0)
+}
+
+ClassMethod EscalateSeconds() As %Integer
+{
+    return +$get(^MondayRush("whatsapp", "escalateSeconds"), 0)
+}
+
+ClassMethod DeputyNumber() As %String
+{
+    return $get(^MondayRush("whatsapp", "deputyNumber"))
+}
+
 ClassMethod BriefingTime() As %String
 {
     return $get(^MondayRush("whatsapp", "briefingTime"))
@@ -72,7 +111,12 @@ ClassMethod Save(pSettings As %DynamicObject) As %Status
     for key = "mode", "samNumber", "template", "templateButton", "briefingTime" {
         if pSettings.%IsDefined(key) set known = 1
     }
-    if 'known return $$$ERROR($$$GeneralError, "send mode, samNumber, template, templateButton or briefingTime")
+    for i = 1:1:$length(..#DECISIONKEYS, ",") {
+        if pSettings.%IsDefined($piece(..#DECISIONKEYS, ",", i)) set known = 1
+    }
+    if 'known return $$$ERROR($$$GeneralError, "send mode, samNumber, template, templateButton, briefingTime or a decision request setting")
+    set sc = ..CheckDecisionSettings(pSettings, .decision)
+    return:$$$ISERR(sc) sc
     set mode = $select(pSettings.%IsDefined("mode"): pSettings.mode, 1: ..Mode())
     set sam = $select(pSettings.%IsDefined("samNumber"): pSettings.samNumber, 1: $get(^MondayRush("whatsapp", "sam")))
     set template = $select(pSettings.%IsDefined("template"): pSettings.template, 1: ..Template())
@@ -94,9 +138,40 @@ ClassMethod Save(pSettings As %DynamicObject) As %Status
     set ^MondayRush("whatsapp", "mode") = mode, ^MondayRush("whatsapp", "sam") = sam
     set ^MondayRush("whatsapp", "template") = template, ^MondayRush("whatsapp", "briefingTime") = time
     set ^MondayRush("whatsapp", "templateButton") = button
+    set key = ""
+    for {
+        set key = $order(decision(key), 1, value)
+        quit:key=""
+        // an empty value or 0 for the seconds puts the setting back to its default
+        if value = "" { kill ^MondayRush("whatsapp", key) } else { set ^MondayRush("whatsapp", key) = value }
+    }
     set sc = ..ApplyProduction()
     return:$$$ISERR(sc) sc
     return ##class(MondayRush.BriefingTask).Schedule(time)
+}
+
+/// the decision process settings that came with a save, checked: decision(name) = the value to keep
+ClassMethod CheckDecisionSettings(pSettings As %DynamicObject, Output pValues) As %Status [ Private ]
+{
+    kill pValues
+    for i = 1:1:$length(..#DECISIONKEYS, ",") {
+        set key = $piece(..#DECISIONKEYS, ",", i)
+        continue:'pSettings.%IsDefined(key)
+        set value = pSettings.%Get(key)
+        if key = "decisionRequests" {
+            if '((value = 1) || (value = 0) || (value = "true") || (value = "false")) return $$$ERROR($$$GeneralError, "decisionRequests is true or false")
+            set value = $select((value = 1) || (value = "true"): 1, 1: 0)
+        } elseif key = "deputyNumber" {
+            if (value '= "") && '(value ? 6.15N) return $$$ERROR($$$GeneralError, "deputyNumber is 6 to 15 digits, country code first, without a plus sign, or empty")
+        } elseif (key [ "Minutes") {
+            if '((value ? 1.4N) && (value >= 1) && (value <= 1440)) return $$$ERROR($$$GeneralError, key_" is a whole number of minutes from 1 to 1440")
+        } else {
+            if (value '= "") && (value '= 0) && '((value ? 1.5N) && (value >= 1) && (value <= 86400)) return $$$ERROR($$$GeneralError, key_" is a whole number of seconds from 1 to 86400, or empty")
+            if value = 0 set value = ""
+        }
+        set pValues(key) = value
+    }
+    return $$$OK
 }
 
 /// writes the mode into the item settings, which is where the portal shows them too
@@ -117,7 +192,8 @@ ClassMethod ApplyProduction() As %Status
     set wanted(..#OPERATION, "Adapter", "CredentialsName") = $select(mock: ..#MOCKCREDENTIALS, 1: ..#LIVECREDENTIALS)
     set wanted(..#INBOUND, "Host", "TargetConfigName") = ..#PROCESS
     // off: nobody is allowed and there is no secret to check against
-    set wanted(..#INBOUND, "Host", "AllowedSenders") = $select(mode = "off": "", 1: ..SamNumber())
+    // the deputy may answer a request that was sent to them too
+    set wanted(..#INBOUND, "Host", "AllowedSenders") = $select(mode = "off": "", ..DeputyNumber() '= "": ..SamNumber()_","_..DeputyNumber(), 1: ..SamNumber())
     set wanted(..#INBOUND, "Host", "WebhookCredentials") = $select(mode = "mock": ..#MOCKWEBHOOK, mode = "live": ..#LIVEWEBHOOK, 1: "")
 
     set production = ##class(Ens.Config.Production).%OpenId(##class(MondayRush.Setup).#PRODUCTION, , .sc)
@@ -206,6 +282,13 @@ ClassMethod Status() As %DynamicObject
     set number = ..SamNumber()
     set result = {"mode": (..Mode()), "template": (..Template()), "templateButton": (..TemplateButton()), "briefingTime": (..BriefingTime())}
     do result.%Set("samNumber", $select(number = "": "", 1: "..."_$extract(number, $length(number) - 3, *)), "string")
+    set deputy = ..DeputyNumber()
+    do result.%Set("decisionRequests", ..DecisionRequests(), "boolean")
+    do result.%Set("reminderMinutes", ..ReminderMinutes(), "number")
+    do result.%Set("escalateMinutes", ..EscalateMinutes(), "number")
+    do result.%Set("reminderSeconds", ..ReminderSeconds(), "number")
+    do result.%Set("escalateSeconds", ..EscalateSeconds(), "number")
+    do result.%Set("deputyNumber", $select(deputy = "": "", 1: "..."_$extract(deputy, $length(deputy) - 3, *)), "string")
     set messages = [], n = ""
     for {
         set n = $order(^MondayRush("whatsapp", "log", n), -1, entry)
