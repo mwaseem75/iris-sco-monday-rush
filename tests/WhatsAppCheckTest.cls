@@ -96,6 +96,37 @@ Method TestTheLastCallsAreShownShort()
     do $$$AssertTrue(..Find(##class(MondayRush.WhatsAppCheck).Run(), "The last message went out").ok)
 }
 
+Method TestNumbersThatLookWrongAreWarnedAbout()
+{
+    set sam = $get(^MondayRush("whatsapp", "sam")), deputy = $get(^MondayRush("whatsapp", "deputyNumber"))
+    try {
+        set ^MondayRush("whatsapp", "sam") = "004915112345678", ^MondayRush("whatsapp", "deputyNumber") = "0049151999888"
+        do $$$AssertStatusOK(##class(Ens.Config.Credentials).SetCredential(..#ACCOUNT, "4915112345", ..#TOKEN, 1))
+        set result = ##class(MondayRush.WhatsAppCheck).Run()
+        do $$$AssertEquals(result.checks.%Size(), 13, "three warnings on top of the ten checks")
+        for name = "Sam's number has no leading 00", "The deputy's number has no leading 00", "The phone number id looks like an id" {
+            do $$$AssertNotTrue(..Find(result, name).ok, name)
+            do $$$AssertTrue(..Find(result, name).fix '= "", "a hint for "_name)
+        }
+        set json = result.%ToJSON()
+        for value = "004915112345678", "0049151999888", "4915112345", ..#TOKEN {
+            do $$$AssertNotTrue(json [ value, "the output holds no "_value)
+        }
+        // an id of 15 digits is fine, and so are numbers without 00
+        do $$$AssertStatusOK(##class(Ens.Config.Credentials).SetCredential(..#ACCOUNT, "123456789012345", ..#TOKEN, 1))
+        set ^MondayRush("whatsapp", "sam") = "4915112345678", ^MondayRush("whatsapp", "deputyNumber") = ""
+        set result = ##class(MondayRush.WhatsAppCheck).Run()
+        do $$$AssertEquals(result.checks.%Size(), 10)
+        // an id that starts with 00 is flagged whatever its length
+        do $$$AssertStatusOK(##class(Ens.Config.Credentials).SetCredential(..#ACCOUNT, "001234567890123456", ..#TOKEN, 1))
+        do $$$AssertNotTrue(..Find(##class(MondayRush.WhatsAppCheck).Run(), "The phone number id looks like an id").ok)
+    } catch ex {
+        set ^MondayRush("whatsapp", "sam") = sam, ^MondayRush("whatsapp", "deputyNumber") = deputy
+        throw ex
+    }
+    set ^MondayRush("whatsapp", "sam") = sam, ^MondayRush("whatsapp", "deputyNumber") = deputy
+}
+
 Method TestMockModeSaysWhatItIs()
 {
     do $$$AssertStatusOK(##class(MondayRush.WhatsAppChannel).Save({"mode": "mock"}))

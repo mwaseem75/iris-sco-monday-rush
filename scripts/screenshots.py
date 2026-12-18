@@ -408,6 +408,22 @@ def production(s):
     portal_logout(s)
 
 
+def production_bpl(s):
+    """the diagram of MondayRush.WhatsAppDecision in the Business Process Designer. Only looked at, never changed or saved"""
+    s.size(1600, 2400)
+    s.b.open("/csp/sc/EnsPortal.BPLEditor.zen?BP=MondayRush.WhatsAppDecision.bpl&$NAMESPACE=SC")
+    s.b.wait("/Escalate to deputy/.test(document.body.innerHTML) && /Wait for reminder/.test(document.body.innerHTML)", 120)
+    time.sleep(3)
+    if os.environ.get("MR_BPL_PROBE"):
+        s.save("bpl-probe", {"x": 0, "y": 0, "width": 1600, "height": 2400}, limit=10**7)
+    else:
+        s.save("production-decision-bpl", BPL_CLIP, limit=150 * 1024)
+    portal_logout(s)
+
+
+BPL_CLIP = {"x": 0, "y": 172, "width": 770, "height": 2040}
+
+
 def sql(query):
     import json
     request = urllib.request.Request(bc.BASE + "/api/atelier/v1/SC/action/query", data=json.dumps({"query": query}).encode(),
@@ -479,7 +495,7 @@ ALL = [("top", top), ("dark", dark), ("mobile", mobile), ("phone", phone), ("act
        ("slack", slack), ("orders", orders), ("holds", holds), ("changes", changes), ("tour", tour),
        ("sheet", sheet), ("selfcheck", selfcheck), ("swagger", swagger), ("chat", chat),
        ("humidity", humidity), ("analytics", analytics),
-       ("production", production), ("trace", production_trace), ("decision", production_decision), ("sams", sams_monday)]
+       ("production", production), ("trace", production_trace), ("decision", production_decision), ("sams", sams_monday), ("bpl", production_bpl)]
 
 
 def main():

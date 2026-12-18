@@ -1,7 +1,9 @@
 # WhatsApp channel
 
 Messages go through the WhatsApp Business Cloud API, or through a local stand-in. This project is
-not made or endorsed by Meta or WhatsApp. Live mode has not been tested. A step-by-step setup guide is
+not made or endorsed by Meta or WhatsApp. Sending the briefing and an alert to a real phone through Meta's Cloud API was verified live on Dec 18, 2026. Receiving
+Sam's replies from Meta was not verified: no message events reached the webhook. Everything else (buttons, lists, decision
+requests, the deputy) was tried on the stand-in only. A step-by-step setup guide is
 in [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md), a scripted morning on the stand-in in [SAMS_MONDAY.md](SAMS_MONDAY.md).
 
 ## Reusing the classes
@@ -147,7 +149,7 @@ button text belong to the WhatsApp Business account: create the template with on
 and put its text in `templateButton`.
 
 **Tested against.** The stand-in and the message formats in Meta's documentation. These messages have not
-been tried against live WhatsApp yet, and templates with buttons need the approval of Meta first.
+been tried against live WhatsApp, and templates with buttons need the approval of Meta first.
 
 `HELP` lists `MENU` and `NEXT` as well.
 
@@ -176,6 +178,8 @@ new severity 1 action
                 no  --> a line in the log and in the trace, then Done
 ```
 
+![The diagram of MondayRush.WhatsAppDecision in the Business Process Designer](img/production-decision-bpl.png)
+
 At every wake-up the process asks whether the action still waits. An action that was approved, dismissed or
 snoozed, on the page, through the API or by phone, ends the run at once, and an action that left the plan
 does too. Each step is a message in the Message Viewer and the Visual Trace: the card, the two alarms, the
@@ -199,7 +203,7 @@ Sam's morning tap on the briefing template opens (see above). In the stand-in th
 
 ## Live mode
 
-The full guide, written from Meta's documentation and not tested live, is [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md);
+The full guide, with what we saw in the live test on Dec 18, is [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md);
 `scripts/whatsapp-check.sh` (or `.ps1`) lists what is still missing. In short: you need a Meta business account with a WhatsApp business number, its phone number id, an access
 token, the app secret, and a public HTTPS address.
 

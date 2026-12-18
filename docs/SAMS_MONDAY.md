@@ -98,4 +98,4 @@ action) and 1 when not. `scripts/verify.sh` and `scripts/verify.ps1` run it once
 reset, and then check that WhatsApp is off and nothing is left set.
 
 See [WHATSAPP.md](WHATSAPP.md) for the commands and [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md) for the live
-setup, which has not been tested.
+setup. Sending to a real phone was verified live on Dec 18, 2026, receiving replies from Meta was not, and this scenario ran on the stand-in only.

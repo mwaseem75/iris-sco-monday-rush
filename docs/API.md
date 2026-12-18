@@ -31,7 +31,7 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 | `GET /orders/{orderId}` | one order with its evidence lines (at most five) and the facts they quote; a unique prefix of 6 or more characters works, 400 when it is not unique, 404 when no open order has that id |
 | `GET /lots/expiring?limit=8` | the unexpired lots that expire first, with `held`; `limit` is 1 to 50; anything else gives 8 |
 | `GET /whatsapp/status` | channel mode, masked number, last 5 messages, webhook counts |
-| `GET /whatsapp/check` | setup check for live mode: each check with `ok` and a one-line fix, never a secret ([WHATSAPP_SETUP.md](WHATSAPP_SETUP.md)) |
+| `GET /whatsapp/check` | setup check for live mode: each check with `ok` and a one-line fix, never a secret ([WHATSAPP_SETUP.md](WHATSAPP_SETUP.md)). A number that starts with `00`, or a phone number id that looks like a phone number, adds a line that is not ok |
 | `POST /whatsapp/settings` | `mode`, `samNumber`, `briefingTime`, `template`, `templateButton`, `decisionRequests`, `reminderMinutes`, `escalateMinutes`, `reminderSeconds`, `escalateSeconds`, `deputyNumber` ([WHATSAPP.md](WHATSAPP.md)) |
 | `POST /whatsapp/briefing` | send the briefing now, `{}` |
 | `POST /whatsapp/alerts` | run the alert check now, `{}` |

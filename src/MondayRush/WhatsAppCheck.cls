@@ -9,7 +9,7 @@ ClassMethod Run() As %DynamicObject
     set channel = "MondayRush.WhatsAppChannel"
     set mode = ##class(MondayRush.WhatsAppChannel).Mode()
     set checks = [], ok = 0
-    set account = ..Entry($parameter(channel, "LIVECREDENTIALS"))
+    set account = ..Entry($parameter(channel, "LIVECREDENTIALS"), .idLooksWrong)
     set webhook = ..Entry($parameter(channel, "LIVEWEBHOOK"))
 
     do ..Add(checks, "Mode is live", mode = "live", 0, $select(mode = "mock": "Mock mode talks to the stand-in. Send {""mode"":""live""} to POST /whatsapp/settings when the checks below pass.", 1: "Send {""mode"":""live""} to POST /whatsapp/settings when the checks below pass."), "")
@@ -20,6 +20,17 @@ ClassMethod Run() As %DynamicObject
     do ..Add(checks, "Credentials entry "_$parameter(channel, "LIVEWEBHOOK")_" exists", webhook.exists, 1, "Add it the same way. The user name is the verify token and the password is the app secret.", "")
     do ..Add(checks, "Verify token is set", webhook.user, 1, "Put the verify token you gave Meta in the user name of that entry.", "")
     do ..Add(checks, "Webhook secret is set", webhook.secret, 1, "Put the app secret (App settings, Basic) in the password of that entry, or no signature can be checked.", "")
+
+    // warnings, only when something looks wrong, so a clean setup shows the same ten checks as before
+    if $extract($get(^MondayRush("whatsapp", "sam")), 1, 2) = "00" {
+        do ..Add(checks, "Sam's number has no leading 00", 0, 1, "Remove the 00: digits only, country code first, no plus sign and no 00.", "")
+    }
+    if $extract(##class(MondayRush.WhatsAppChannel).DeputyNumber(), 1, 2) = "00" {
+        do ..Add(checks, "The deputy's number has no leading 00", 0, 1, "Remove the 00: digits only, country code first, no plus sign and no 00.", "")
+    }
+    if idLooksWrong {
+        do ..Add(checks, "The phone number id looks like an id", 0, 1, "That looks like a phone number, not the phone number id. Use the long id shown on the API Setup page.", "")
+    }
 
     set inbound = $get(^MondayRush.WhatsApp("last", "inbound"))
     do ..Add(checks, "A webhook call has arrived", inbound '= "", 0, "Meta calls the webhook only after the callback URL is verified and the field messages is subscribed. Send a message to the number and look again.", $select(inbound = "": "none yet", 1: "last at "_inbound))
@@ -45,13 +56,16 @@ ClassMethod Run() As %DynamicObject
 
 /// what is known about a credentials entry: whether it exists and has a user name and a password.
 /// The values themselves are not kept
-ClassMethod Entry(pName As %String) As %DynamicObject [ Private ]
+ClassMethod Entry(pName As %String, ByRef pUserLooksWrong As %Boolean) As %DynamicObject [ Private ]
 {
+    set pUserLooksWrong = 0
     set entry = {"exists": false, "user": false, "secret": false}
     set credentials = ##class(Ens.Config.Credentials).%OpenId(pName)
     if '$isobject(credentials) return entry
     do entry.%Set("exists", 1, "boolean")
     do entry.%Set("user", (credentials.Username '= ""), "boolean")
+    // a phone number id is a long number of 13 or more digits that does not start with 00
+    set pUserLooksWrong = (credentials.Username '= "") && ($extract(credentials.Username, 1, 2) = "00" || ($length(credentials.Username) < 13 && (credentials.Username ?1.N)))
     do entry.%Set("secret", (credentials.Password '= ""), "boolean")
     return entry
 }

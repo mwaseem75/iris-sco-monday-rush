@@ -6,7 +6,7 @@
 ![InterSystems IRIS 2026.1](https://img.shields.io/badge/IRIS-2026.1-00b2a9.svg)
 ![Install: docker compose](https://img.shields.io/badge/install-docker%20compose-2496ed.svg?logo=docker&logoColor=white)
 
-[![WhatsApp adapter](https://img.shields.io/badge/WhatsApp-adapter%20and%20phone-25d366.svg?logo=whatsapp&logoColor=white)](docs/WHATSAPP.md)
+[![WhatsApp live send](https://img.shields.io/badge/WhatsApp-live%20send%20verified-25d366.svg?logo=whatsapp&logoColor=white)](#verified-live-on-whatsapp)
 [![Power BI](https://img.shields.io/badge/Power%20BI-project-f2c811.svg?logo=powerbi&logoColor=black)](docs/POWER_BI.md)
 [![IRIS Analytics](https://img.shields.io/badge/IRIS-Analytics%20dashboard-1f6f8b.svg)](#the-four-contest-tasks)
 [![Embedded Python](https://img.shields.io/badge/Embedded%20Python-supplier%20score-3776ab.svg?logo=python&logoColor=white)](#more-than-the-four-tasks)
@@ -26,12 +26,29 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 
 <p align="center"><img src="docs/img/monday-top.png" width="900" alt="The Monday page on 11 December 2026: can we pack the plan, the first actions and the numbers"></p>
 
-[Try it](#try-it-in-three-minutes) · [Features](#features) · [What Sam sees](#what-sam-sees) · [The four contest tasks](#the-four-contest-tasks) · [Bonus Table](#bonus-table) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
+[Try it](#try-it-in-three-minutes) · [Live on WhatsApp](#verified-live-on-whatsapp) · [Features](#features) · [What Sam sees](#what-sam-sees) · [The four contest tasks](#the-four-contest-tasks) · [Bonus Table](#bonus-table) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
+
+## Verified live on WhatsApp
+
+Monday Rush does not only talk to a stand-in. On Dec 18, 2026 the production sent the morning briefing and an alert through Meta's WhatsApp Business Cloud API to a real phone. Each message is shown below with the Visual Trace of the same send.
+
+<p align="center"><img src="docs/img/live-whatsapp-proof.png" width="900" alt="Two WhatsApp messages on a real phone, the morning briefing and the severity 1 alert, each next to the Visual Trace of its send: gate, WhatsAppCommands, WhatsApp.Operation, answer from Meta"></p>
+
+What is proven, and what is not:
+
+| | Status |
+|---|---|
+| Briefing and alerts leave the production (`WhatsAppCommands`, `WhatsApp.Operation`, the custom `OutboundAdapter`) and reach a real phone through Meta's Cloud API | **Verified live**, Dec 18, 2026, with Meta's test number |
+| Meta's callback check of the webhook (`hub.challenge` and the verify token) | Verified: Meta saved the callback URL |
+| Sam's replies and taps arriving from Meta | **Not verified live.** No message events reached the webhook during the test, so we stopped there |
+| Buttons, lists, decision requests with a deputy, and the whole of [Sam's Monday](docs/SAMS_MONDAY.md) | Tested on the local stand-in, with the message formats from Meta's documentation |
+
+To repeat it with your own Meta account, follow [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md). Without one, the stand-in plays the phone: `scripts/sams-monday.sh`.
 
 ## Why Monday Rush is different
 
 1. **It says what to do first, not only what is wrong.** 52 actions, ranked by severity and then by the money at stake. Each one has a reason and up to five lines of evidence that you can open.
-2. **Sam can decide from his phone.** A WhatsApp adapter, operation and service (idea DPI-I-882). Type `APPROVE 1` in the chat and the action moves to "Approved" on the board. The chat in this repository is a local stand-in; live mode needs a Meta business account and was not tested.
+2. **Sam can decide from his phone.** A WhatsApp adapter, operation and service (idea DPI-I-882). Type `APPROVE 1` in the chat and the action moves to "Approved" on the board. The briefing and alert were sent to a real phone through Meta's Cloud API on Dec 18 ([proof](#verified-live-on-whatsapp)); replies and buttons are tested on the local stand-in.
 3. **It writes back to SCO.** Approve, snooze and dismiss change the action's SCO issue, so SCO stays the place where the decision is recorded.
 4. **Every figure can be checked.** `verify` recomputes the numbers from the CSV files with separate code and compares them with the app, and the app has a 17-check self-check page. The plan is a greedy rule you can follow by hand. There is no model in the loop.
 5. **It goes past the four tasks.** Every open store order gets a verdict (ships now, ships when a delivery arrives, or blocked), each supplier gets a delivery slack in days, and a lot can be put on quality hold.
@@ -145,7 +162,7 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 - **What changed.** **Mark as reviewed** keeps the plan; the panel and `GET /monday-rush/changes` compare the plan with it: packable baskets, revenue at risk, new and gone actions, holds, humidity.
 - **Print Monday sheet.** One page (A4 or Letter) with the top actions, suppliers to call, orders that will miss their promise, lots expiring first, holds and humidity.
 - **Tour.** Nine steps over the real page, also at `?tour=1`. It changes nothing.
-- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account and was not tested; [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) is a setup guide written from Meta's documentation. See [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
+- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account. The briefing and an alert were sent to a real phone through Meta's Cloud API on Dec 18, 2026; receiving Sam's replies from Meta was not verified, and everything else was tried on the stand-in only ([what is proven](#verified-live-on-whatsapp)). [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) is the setup guide. See [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
 - **Power BI.** A Power BI Project in [bi/powerbi](bi/powerbi) over the read-only views `MondayRush.Bi*` (ODBC, `localhost:1973`, namespace `SC`): pick a supplier, see its late shipments, decide whom to call. Windows only. See [docs/POWER_BI.md](docs/POWER_BI.md).
 - **IPM.** `module.xml`, module `monday-rush` 1.0.0; `bash scripts/ipm-load.sh` loads it in the running container. See [docs/IPM.md](docs/IPM.md).
 - **Embedded Python.** `python/mondayrush/lead_times.py` (standard library only) scores each supplier's reliability from its delivery history, for example "Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3 extra days, 6 in a bad week."
@@ -291,11 +308,15 @@ The items live in SCO's own production, `SC.Core.BP.SCDefaultProduction` in name
 
 The Visual Trace of one `ACTIONS` command typed in the stand-in chat: the inbound service, the command process and the operation that sends the answer.
 
-<p align="center"><img src="docs/img/production-decision.png" width="900" alt="The Visual Trace of a decision request nobody answered: the card, the first alarm, the reminder, the second alarm and the text to the deputy"></p>
+<p align="center"><img src="docs/img/production-trace.png" width="900" alt="The Visual Trace of one WhatsApp command: InboundMessage to WhatsAppCommands, TextRequest to the operation, SendResponse back"></p>
 
 The Visual Trace of a decision request nobody answered: the card (`ButtonsRequest`), the alarm for the first wait, the reminder, the alarm for the second wait and the text to the deputy.
 
-<p align="center"><img src="docs/img/production-trace.png" width="900" alt="The Visual Trace of one WhatsApp command: InboundMessage to WhatsAppCommands, TextRequest to the operation, SendResponse back"></p>
+<p align="center"><img src="docs/img/production-decision.png" width="900" alt="The Visual Trace of a decision request nobody answered: the card, the first alarm, the reminder, the second alarm and the text to the deputy"></p>
+
+The diagram of the process, `MondayRush.WhatsAppDecision`, in the Business Process Designer: the steps Send card, Wait for reminder, Reminder, Wait for escalation, Escalate to deputy, No deputy and Done, each behind a check that the action is still waiting.
+
+<p align="center"><img src="docs/img/production-decision-bpl.png" width="420" alt="The diagram of MondayRush.WhatsAppDecision in the Business Process Designer: Send card, Wait for reminder, Reminder, Wait for escalation, Escalate to deputy, No deputy and Done, with a check of whether the action is still waiting before each step"></p>
 
 ## Repository layout
 
@@ -322,7 +343,7 @@ docs/                            the notes listed under Documentation, openapi.y
 | [docs/PLANNING.md](docs/PLANNING.md) | the plan, the actions, delivery slack, store orders, the reliability formula |
 | [docs/API.md](docs/API.md), [docs/openapi.yaml](docs/openapi.yaml) | the REST API |
 | [docs/WHATSAPP.md](docs/WHATSAPP.md) | the adapter, commands, live mode, the stand-in |
-| [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step (untested live) |
+| [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step, with what we saw on Dec 18 |
 | [docs/SAMS_MONDAY.md](docs/SAMS_MONDAY.md) | the scripted morning on the stand-in, with its transcript |
 | [docs/POWER_BI.md](docs/POWER_BI.md), [bi/powerbi/README.md](bi/powerbi/README.md) | the SQL views and the Power BI report |
 | [docs/IPM.md](docs/IPM.md) | the module and how it is loaded |
@@ -337,7 +358,7 @@ docs/                            the notes listed under Documentation, openapi.y
 - The store order desk gives each open order one verdict from one flat rule. It never ships part of an order, never splits stock between warehouses, and only knows the deliveries on the purchase orders. The data does not link orders to baskets, so the desk does not add up to the basket plan; it only never promises more than the plan can pack.
 - One warehouse, one shared login. Tested on Windows with Docker Desktop and in WSL2 Ubuntu, not on a separate Linux machine.
 - Each Analytics Portal session holds a Community Edition licence slot until sign-out.
-- WhatsApp live mode and the IPM registry install were not tested.
+- WhatsApp: sending to a real phone through Meta was verified live on Dec 18, 2026; receiving Sam's replies from Meta was not (no message events reached the webhook), and buttons, lists, decision requests and Sam's Monday were tried on the stand-in only. The IPM registry install was not tested.
 - In SCO, deleting an issue with a queued analysis stalls later analyses. After an SCO upgrade run `scripts/weather-setup` to restore the production items.
 
 ## Credits and licences

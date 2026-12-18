@@ -102,6 +102,28 @@ The Visual Trace of a decision request nobody answered, with short timers: the c
 
 ![The Visual Trace of a WhatsApp command](img/production-trace.png)
 
+The diagram of the process `MondayRush.WhatsAppDecision` in the Business Process Designer (viewed, not changed): the steps Send card, Wait for reminder, Reminder, Wait for escalation, Escalate to deputy, No deputy and Done.
+
+![The diagram of MondayRush.WhatsAppDecision](img/production-decision-bpl.png)
+
+## Live on WhatsApp
+
+Two real messages on a phone and the Visual Trace of each send, Dec 18, 2026. The call to Meta runs inside the outbound adapter, so the trace shows it as the time between the request and the answer.
+
+![The briefing and the alert on a real phone, with their traces](img/live-whatsapp-proof.png)
+
+The two traces on their own.
+
+![Trace of the briefing](img/live-trace-briefing.png)
+
+![Trace of the alert](img/live-trace-alert.png)
+
+The phone pictures on their own.
+
+![The briefing on the phone](img/live-phone-briefing.png)
+
+![The alert on the phone](img/live-phone-alert.png)
+
 ## Sam's Monday
 
 Both stand-in phones after the scripted morning of [SAMS_MONDAY.md](SAMS_MONDAY.md): Sam on the left, the deputy on the right, who approved the two actions Sam left alone.

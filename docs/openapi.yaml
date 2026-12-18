@@ -1645,6 +1645,7 @@ paths:
   /whatsapp/check:
     get:
       summary: What is set up for live mode and what is not, without any secret
+      description: Ten checks. A number that starts with 00, or a phone number id that looks like a phone number, adds one more that is not ok. Values are never returned.
       operationId: whatsAppCheck
       tags:
       - WhatsApp
