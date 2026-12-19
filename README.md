@@ -84,33 +84,27 @@ Each row says what the feature does in a line or two, and where to read more.
 
 **What Sam gets beyond the tasks**
 
-| Feature | What it does | Read more |
-|---|---|---|
-| Basket readiness plan | Can we pack the plan? Serves demand by need date from stock and open deliveries, first expiry first, and adds each supplier's usual delay. | [planning notes](docs/PLANNING.md) |
-| Ranked actions with Why | 52 actions (reorder, expedite, call supplier, use first, sell off, write off), ranked by severity and money at stake, each with its evidence. | [planning notes](docs/PLANNING.md) |
-| Write-back to SCO | Approve, snooze and dismiss change the action's SCO issue, so SCO stays the record of the decision. | [more than the four tasks](#more-than-the-four-tasks) |
-| Store order desk | Every open store order gets a verdict: ships now, ships when a delivery arrives, or blocked. | [store orders](docs/PLANNING.md#store-orders) |
-| Delivery slack | How many days each supplier can be late before baskets are lost. | [planning notes](docs/PLANNING.md) |
-| Quality holds | Take one lot out of the plan after a failed inspection, and release it later. | [more than the four tasks](#more-than-the-four-tasks) |
-| What changed, print sheet, tour | Compare today with the plan Sam last reviewed, print a one-page Monday sheet, or take a nine-step tour of the page. | [more than the four tasks](#more-than-the-four-tasks) |
+- **Basket readiness plan.** Can we pack the plan? Serves demand by need date from stock and open deliveries, first expiry first, and adds each supplier's usual delay. More: [planning notes](docs/PLANNING.md).
+- **Ranked actions with Why.** 52 actions (reorder, expedite, call supplier, use first, sell off, write off), ranked by severity and money at stake, each with its evidence. More: [planning notes](docs/PLANNING.md).
+- **Write-back to SCO.** Approve, snooze and dismiss change the action's SCO issue, so SCO stays the record of the decision. More: [more than the four tasks](#more-than-the-four-tasks).
+- **Store order desk.** Every open store order gets a verdict: ships now, ships when a delivery arrives, or blocked. More: [store orders](docs/PLANNING.md#store-orders).
+- **Delivery slack.** How many days each supplier can be late before baskets are lost. More: [planning notes](docs/PLANNING.md).
+- **Quality holds.** Take one lot out of the plan after a failed inspection, and release it later. More: [more than the four tasks](#more-than-the-four-tasks).
+- **What changed, print sheet, tour.** Compare today with the plan Sam last reviewed, print a one-page Monday sheet, or take a nine-step tour of the page. More: [more than the four tasks](#more-than-the-four-tasks).
 
 **Channels and reports**
 
-| Feature | What it does | Read more |
-|---|---|---|
-| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A button sends a test message to your own number. A local stand-in plays the phone, and `scripts/sams-monday.sh` plays a whole morning on it. | [WhatsApp guide](docs/WHATSAPP.md), [Sam's Monday](docs/SAMS_MONDAY.md), [live setup](docs/WHATSAPP_SETUP.md), [the production](#interoperability-production) |
-| REST API and OpenAPI | 42 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [API guide](docs/API.md) |
-| Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [Power BI guide](docs/POWER_BI.md) |
+- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A button sends a test message to your own number. A local stand-in plays the phone, and `scripts/sams-monday.sh` plays a whole morning on it. More: [WhatsApp guide](docs/WHATSAPP.md), [Sam's Monday](docs/SAMS_MONDAY.md), [live setup](docs/WHATSAPP_SETUP.md), [the production](#interoperability-production).
+- **REST API and OpenAPI.** 42 routes described in `openapi.yaml`, with a Swagger UI page that works offline. More: [API guide](docs/API.md).
+- **Power BI.** A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. More: [Power BI guide](docs/POWER_BI.md).
 
 **Engineering**
 
-| Feature | What it does | Read more |
-|---|---|---|
-| Checks you can run | `verify` recomputes the numbers from the CSV files with separate code; a self-check page runs 17 checks in about a second. | [how to verify](#how-to-verify) |
-| IPM module | `module.xml`, module `monday-rush` 1.0.0, loaded in the running container with one script. | [IPM guide](docs/IPM.md) |
-| Embedded Python | A supplier reliability score and a plain sentence per supplier, from its delivery history. | [more than the four tasks](#more-than-the-four-tasks) |
-| Second dataset | Install `frost-week` to see the plan, actions and supplier table change. | [frost-week](#a-second-dataset-frost-week) |
-| One-command install | Data and app are in the image; a GitHub workflow runs the install and the checks on every push. | [install](#install) |
+- **Checks you can run.** `verify` recomputes the numbers from the CSV files with separate code; a self-check page runs 17 checks in about a second. More: [how to verify](#how-to-verify).
+- **IPM module.** `module.xml`, module `monday-rush` 1.0.0, loaded in the running container with one script. More: [IPM guide](docs/IPM.md).
+- **Embedded Python.** A supplier reliability score and a plain sentence per supplier, from its delivery history. More: [more than the four tasks](#more-than-the-four-tasks).
+- **Second dataset.** Install `frost-week` to see the plan, actions and supplier table change. More: [frost-week](#a-second-dataset-frost-week).
+- **One-command install.** Data and app are in the image; a GitHub workflow runs the install and the checks on every push. More: [install](#install).
 
 ## Online demo
 
@@ -210,7 +204,7 @@ Synthetic rows in the contest CSV format in [frost-week folder](data/scenarios/f
 | IPM Package Deployment | [module file](module.xml) and [IPM guide](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([load script](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
 | Online Demo | https://54-208-117-133.sslip.io/ ([what is there](#online-demo)): the app on a small AWS server, HTTPS, no login, data reset every 3 hours | + |
 | Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [WhatsApp classes](src/MondayRush/WhatsApp), used by the briefing and the alerts ([WhatsApp guide](docs/WHATSAPP.md)) | + |
-| Find a Bug in Supply Chain Orchestrator | in progress |  |
+| Find a Bug in Supply Chain Orchestrator | Two reports filed: [issue #111, creating a custom object removes the package-versions endpoints](https://github.com/intersystems-community/sco-bug-reports/issues/111), and [issue #112, LoadBOM returns OK after a failed load](https://github.com/intersystems-community/sco-bug-reports/issues/112) | + |
 | Complete the Survey | in progress |  |
 | First Article on Developer Community | in progress |  |
 | Second Article on Developer Community | in progress |  |
