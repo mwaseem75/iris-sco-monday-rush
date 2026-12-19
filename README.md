@@ -43,7 +43,7 @@ Monday Rush does not only talk to a stand-in. On Dec 18, 2026 the production sen
 
 Sending was tested live. Receiving Sam's replies from Meta was not: no message events reached the webhook during my test. Buttons, lists, decision requests with a deputy and the whole of [Sam's Monday](docs/SAMS_MONDAY.md) were tried on the local stand-in, using the message formats from Meta's documentation.
 
-To repeat it with your own Meta account, follow [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md). Without one, the stand-in plays the phone: `scripts/sams-monday.sh`.
+To repeat it with your own Meta account, follow [setup guide](docs/WHATSAPP_SETUP.md). Without one, the stand-in plays the phone: `scripts/sams-monday.sh`.
 
 ## A WhatsApp adapter for InterSystems IRIS
 
@@ -58,7 +58,7 @@ To use it in your own production:
 5. Create a web application with `MondayRush.WhatsApp.Webhook` as dispatch class and no login. Its role needs the database of the global `^MondayRush.WhatsApp` and the database with the credential passwords.
 6. Give Meta the callback address (`.../webhook`) and the verify token, and subscribe to `messages`.
 
-Details, settings, limits and code: [docs/WHATSAPP_ADAPTER.md](docs/WHATSAPP_ADAPTER.md). A small production: [samples/whatsapp-adapter](samples/whatsapp-adapter/README.md). Setting up Meta: [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).
+Details, settings, limits and code: [adapter guide](docs/WHATSAPP_ADAPTER.md). A small production: [sample production](samples/whatsapp-adapter/README.md). Setting up Meta: [setup guide](docs/WHATSAPP_SETUP.md).
 
 ## Why Monday Rush is different
 
@@ -86,11 +86,11 @@ Each row says what the feature does in a line or two, and where to read more.
 
 | Feature | What it does | Read more |
 |---|---|---|
-| Basket readiness plan | Can we pack the plan? Serves demand by need date from stock and open deliveries, first expiry first, and adds each supplier's usual delay. | [docs/PLANNING.md](docs/PLANNING.md) |
-| Ranked actions with Why | 52 actions (reorder, expedite, call supplier, use first, sell off, write off), ranked by severity and money at stake, each with its evidence. | [docs/PLANNING.md](docs/PLANNING.md) |
+| Basket readiness plan | Can we pack the plan? Serves demand by need date from stock and open deliveries, first expiry first, and adds each supplier's usual delay. | [planning notes](docs/PLANNING.md) |
+| Ranked actions with Why | 52 actions (reorder, expedite, call supplier, use first, sell off, write off), ranked by severity and money at stake, each with its evidence. | [planning notes](docs/PLANNING.md) |
 | Write-back to SCO | Approve, snooze and dismiss change the action's SCO issue, so SCO stays the record of the decision. | [more than the four tasks](#more-than-the-four-tasks) |
 | Store order desk | Every open store order gets a verdict: ships now, ships when a delivery arrives, or blocked. | [store orders](docs/PLANNING.md#store-orders) |
-| Delivery slack | How many days each supplier can be late before baskets are lost. | [docs/PLANNING.md](docs/PLANNING.md) |
+| Delivery slack | How many days each supplier can be late before baskets are lost. | [planning notes](docs/PLANNING.md) |
 | Quality holds | Take one lot out of the plan after a failed inspection, and release it later. | [more than the four tasks](#more-than-the-four-tasks) |
 | What changed, print sheet, tour | Compare today with the plan Sam last reviewed, print a one-page Monday sheet, or take a nine-step tour of the page. | [more than the four tasks](#more-than-the-four-tasks) |
 
@@ -98,16 +98,16 @@ Each row says what the feature does in a line or two, and where to read more.
 
 | Feature | What it does | Read more |
 |---|---|---|
-| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A button sends a test message to your own number. A local stand-in plays the phone, and `scripts/sams-monday.sh` plays a whole morning on it. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [Sam's Monday](docs/SAMS_MONDAY.md), [live setup](docs/WHATSAPP_SETUP.md), [the production](#interoperability-production) |
-| REST API and OpenAPI | 42 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
-| Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [docs/POWER_BI.md](docs/POWER_BI.md) |
+| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A button sends a test message to your own number. A local stand-in plays the phone, and `scripts/sams-monday.sh` plays a whole morning on it. | [WhatsApp guide](docs/WHATSAPP.md), [Sam's Monday](docs/SAMS_MONDAY.md), [live setup](docs/WHATSAPP_SETUP.md), [the production](#interoperability-production) |
+| REST API and OpenAPI | 42 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [API guide](docs/API.md) |
+| Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [Power BI guide](docs/POWER_BI.md) |
 
 **Engineering**
 
 | Feature | What it does | Read more |
 |---|---|---|
 | Checks you can run | `verify` recomputes the numbers from the CSV files with separate code; a self-check page runs 17 checks in about a second. | [how to verify](#how-to-verify) |
-| IPM module | `module.xml`, module `monday-rush` 1.0.0, loaded in the running container with one script. | [docs/IPM.md](docs/IPM.md) |
+| IPM module | `module.xml`, module `monday-rush` 1.0.0, loaded in the running container with one script. | [IPM guide](docs/IPM.md) |
 | Embedded Python | A supplier reliability score and a plain sentence per supplier, from its delivery history. | [more than the four tasks](#more-than-the-four-tasks) |
 | Second dataset | Install `frost-week` to see the plan, actions and supplier table change. | [frost-week](#a-second-dataset-frost-week) |
 | One-command install | Data and app are in the image; a GitHub workflow runs the install and the checks on every push. | [install](#install) |
@@ -153,7 +153,7 @@ Open https://54-208-117-133.sslip.io/ on a computer or a phone. There is no logi
   </tr>
 </table>
 
-More pictures: [docs/SCREENS.md](docs/SCREENS.md).
+More pictures: [screenshots](docs/SCREENS.md).
 
 ## The four contest tasks
 
@@ -178,7 +178,7 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 
 ## More than the four tasks
 
-- **Basket readiness.** A greedy plan serves demand by need date from stock (first expiry first, 21 days left) and open deliveries. `riskAdjusted` (default) adds each supplier's usual delay. Result: 7,202 of 10,577 baskets (68.1%) and $190,716 of revenue at risk. Rules: [docs/PLANNING.md](docs/PLANNING.md).
+- **Basket readiness.** A greedy plan serves demand by need date from stock (first expiry first, 21 days left) and open deliveries. `riskAdjusted` (default) adds each supplier's usual delay. Result: 7,202 of 10,577 baskets (68.1%) and $190,716 of revenue at risk. Rules: [planning notes](docs/PLANNING.md).
 - **Ranked actions with Why.** 52 actions (reorder, expedite, call supplier, use first, sell off, write off; 49 wait for a decision on the page), ranked by severity and then money at stake, each with a one-line reason, and up to five lines of evidence. Reorder, expedite and use-first actions also have a decide-by date. Severity 1 to 3 become SCO issues; approve, snooze and dismiss change them, and Undo (on the page or `UNDO` on the phone) takes a decision back. "Decisions today" logs who decided what, and where.
 - **Store orders.** Every open store order gets a verdict: ships now, ships when a delivery arrives (with the date and the supplier), or blocked (with the part it waits for). 504 orders: 185 ship now, 319 ship later, 0 blocked, 82 already late. Orders are served by promise date, then order date. Page, `GET /monday-rush/orders`, WhatsApp `ORDERS`. Rule and limits: [the planning notes](docs/PLANNING.md#store-orders).
 - **Delivery slack.** Runs the plan with one supplier's deliveries pushed back by 0 to 14 days. North Pole Confections has 0 days of slack, Harvest Hollow Nut Co. 1, Ribbon & Box Packaging 2, Cocoa Ridge Chocolatiers 4, Prairie Crunch Snacks 10, Golden Oven Bakery 14 or more. `GET /monday-rush/slack`, the panel, WhatsApp `WHATIF Ribbon 3`.
@@ -186,30 +186,30 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 - **What changed.** **Mark as reviewed** keeps the plan; the panel and `GET /monday-rush/changes` compare the plan with it: packable baskets, revenue at risk, new and gone actions, holds, humidity.
 - **Print Monday sheet.** One page (A4 or Letter) with the top actions, suppliers to call, orders that will miss their promise, lots expiring first, holds and humidity.
 - **Tour.** Nine steps over the real page, also at `?tour=1`. It changes nothing.
-- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account. The briefing and an alert were sent to a real phone through Meta's Cloud API on Dec 18, 2026; receiving Sam's replies from Meta was not verified, and everything else was tried on the stand-in only ([more on this](#verified-live-on-whatsapp)). [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) is the setup guide. See [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
-- **Power BI.** A Power BI Project in [bi/powerbi](bi/powerbi) over the read-only views `MondayRush.Bi*` (ODBC, `localhost:1973`, namespace `SC`): pick a supplier, see its late shipments, decide whom to call. Windows only. See [docs/POWER_BI.md](docs/POWER_BI.md).
-- **IPM.** `module.xml`, module `monday-rush` 1.0.0; `bash scripts/ipm-load.sh` loads it in the running container. See [docs/IPM.md](docs/IPM.md).
+- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account. The briefing and an alert were sent to a real phone through Meta's Cloud API on Dec 18, 2026; receiving Sam's replies from Meta was not verified, and everything else was tried on the stand-in only ([more on this](#verified-live-on-whatsapp)). [setup guide](docs/WHATSAPP_SETUP.md) is the setup guide. See [WhatsApp guide](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
+- **Power BI.** A Power BI Project in [Power BI project](bi/powerbi) over the read-only views `MondayRush.Bi*` (ODBC, `localhost:1973`, namespace `SC`): pick a supplier, see its late shipments, decide whom to call. Windows only. See [Power BI guide](docs/POWER_BI.md).
+- **IPM.** `module.xml`, module `monday-rush` 1.0.0; `bash scripts/ipm-load.sh` loads it in the running container. See [IPM guide](docs/IPM.md).
 - **Embedded Python.** `python/mondayrush/lead_times.py` (standard library only) scores each supplier's reliability from its delivery history, for example "Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3 extra days, 6 in a bad week."
-- **OpenAPI.** [docs/openapi.yaml](docs/openapi.yaml) describes every endpoint; the app serves it at `/monday-rush/openapi.yaml` and as a Swagger UI page at `/monday-rush/api-docs`, which works offline. A short list is in [docs/API.md](docs/API.md).
+- **OpenAPI.** [OpenAPI file](docs/openapi.yaml) describes every endpoint; the app serves it at `/monday-rush/openapi.yaml` and as a Swagger UI page at `/monday-rush/api-docs`, which works offline. A short list is in [API guide](docs/API.md).
 - **Self-check.** `/monday-rush/selfcheck` (page) and `/monday-rush/selfcheck.json` run 17 quick checks of the running app in about a second.
 
-More pictures: [docs/SCREENS.md](docs/SCREENS.md).
+More pictures: [screenshots](docs/SCREENS.md).
 
 ### A second dataset: frost-week
 
-Synthetic rows in the contest CSV format in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py): a supplier (Mistletoe Imports) with 12 purchase orders and shipments, 9 lots of PART001, PART004 and PART008, and 8 late sales orders. Install it with `-Scenario frost-week` / `--scenario frost-week`; the image is rebuilt, and an install without the option goes back. Then Mistletoe Imports tops the supplier table (70.0% late), the top reorder drops to 10,386 Chocolate Santas, and 7,490 baskets can be packed. Before and after: [the dataset notes](data/DATA.md#what-it-changes).
+Synthetic rows in the contest CSV format in [frost-week folder](data/scenarios/frost-week), written by [dataset script](scripts/make-scenario-dataset.py): a supplier (Mistletoe Imports) with 12 purchase orders and shipments, 9 lots of PART001, PART004 and PART008, and 8 late sales orders. Install it with `-Scenario frost-week` / `--scenario frost-week`; the image is rebuilt, and an install without the option goes back. Then Mistletoe Imports tops the supplier table (70.0% late), the top reorder drops to 10,386 Chocolate Santas, and 7,490 baskets can be packed. Before and after: [the dataset notes](data/DATA.md#what-it-changes).
 
 ## Bonus Table
 
 | Bonus Title | Proof | Added with "+" |
 |---|---|---|
-| Build Your Own Dataset | The `frost-week` scenario in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](#a-second-dataset-frost-week), [data/DATA.md](data/DATA.md)) | + |
-| Business Intelligence Visualization | Power BI only. A Power BI Project in [bi/powerbi](bi/powerbi) over read-only SQL views, with [docs/POWER_BI.md](docs/POWER_BI.md). The report file is [bi/MondayRush.pbix](bi/MondayRush.pbix) (a PDF copy is [bi/MondayRush.pdf](bi/MondayRush.pdf)), three pages: [whom to call](docs/img/powerbi-whom-to-call.png), [what expires](docs/img/powerbi-what-expires.png), [can we pack](docs/img/powerbi-can-we-pack.png) | + |
-| Embedded Python | [python/mondayrush/lead_times.py](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table, in the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary`. 24 Python tests and 7 IRIS tests | + |
-| Docker Container Usage | [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](#install)) | + |
-| IPM Package Deployment | [module.xml](module.xml) and [docs/IPM.md](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([scripts/ipm-load.sh](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
+| Build Your Own Dataset | The `frost-week` scenario in [frost-week folder](data/scenarios/frost-week), written by [dataset script](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](#a-second-dataset-frost-week), [dataset notes](data/DATA.md)) | + |
+| Business Intelligence Visualization | Power BI only. A Power BI Project in [Power BI project](bi/powerbi) over read-only SQL views, with [Power BI guide](docs/POWER_BI.md). The report file is [Power BI report](bi/MondayRush.pbix) (a PDF copy is [PDF](bi/MondayRush.pdf)), three pages: [whom to call](docs/img/powerbi-whom-to-call.png), [what expires](docs/img/powerbi-what-expires.png), [can we pack](docs/img/powerbi-can-we-pack.png) | + |
+| Embedded Python | [lead-times script](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table, in the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary`. 24 Python tests and 7 IRIS tests | + |
+| Docker Container Usage | [Dockerfile](Dockerfile) and [compose file](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](#install)) | + |
+| IPM Package Deployment | [module file](module.xml) and [IPM guide](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([load script](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
 | Online Demo | https://54-208-117-133.sslip.io/ ([what is there](#online-demo)): the app on a small AWS server, HTTPS, no login, data reset every 3 hours | + |
-| Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [src/MondayRush/WhatsApp](src/MondayRush/WhatsApp), used by the briefing and the alerts ([docs/WHATSAPP.md](docs/WHATSAPP.md)) | + |
+| Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [WhatsApp classes](src/MondayRush/WhatsApp), used by the briefing and the alerts ([WhatsApp guide](docs/WHATSAPP.md)) | + |
 | Find a Bug in Supply Chain Orchestrator | in progress |  |
 | Complete the Survey | in progress |  |
 | First Article on Developer Community | in progress |  |
@@ -257,7 +257,7 @@ bash scripts/install.sh                                         # Git Bash, Linu
 |---|---|
 | `-Scenario frost-week` / `--scenario frost-week` | [the second dataset](#a-second-dataset-frost-week); or `SCENARIO=frost-week docker compose up -d --build --wait` |
 | `-Workbench` / `--workbench` | [SCO Workbench](https://github.com/intersystems-community/sco-workbench) at commit `552b3cc` on http://localhost:3000/workbench?view=dashboard, with `dashboards/monday-rush.json` |
-| `-Ipm` / `--ipm` | loads the app as an IPM module ([docs/IPM.md](docs/IPM.md)) |
+| `-Ipm` / `--ipm` | loads the app as an IPM module ([IPM guide](docs/IPM.md)) |
 
 **Stop and reset.** `docker compose stop` keeps the data; `docker compose down -v` returns to the data in the image. A second copy needs its own `COMPOSE_PROJECT_NAME`. For a single container: `docker build -t monday-rush . && docker run -d -p 52773:52773 -e EMBED_FEEDS=1 monday-rush` ([the demo notes](docs/DEMO.md#one-container)). The SCO portal is at http://localhost:52773/csp/sys/UtilHome.csp. Apple Silicon: only amd64 was tested.
 
@@ -314,7 +314,7 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 
 ### Interoperability production
 
-The items live in SCO's own production, `SC.Core.BP.SCDefaultProduction` in namespace SC, under the category MondayRush. The weather feed is a business service with its own adapter that reads the `weather-feed` container and hands each batch to an operation that stores the readings and opens or closes the humidity issue. WhatsApp is a business service (the webhook), a business process that answers commands, and a business operation that sends through a custom outbound adapter for the WhatsApp Business Cloud API. In mock mode the adapter talks to the `whatsapp-mock` stand-in. To go live, see [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) (written from Meta's documentation, not tested live).
+The items live in SCO's own production, `SC.Core.BP.SCDefaultProduction` in namespace SC, under the category MondayRush. The weather feed is a business service with its own adapter that reads the `weather-feed` container and hands each batch to an operation that stores the readings and opens or closes the humidity issue. WhatsApp is a business service (the webhook), a business process that answers commands, and a business operation that sends through a custom outbound adapter for the WhatsApp Business Cloud API. In mock mode the adapter talks to the `whatsapp-mock` stand-in. To go live, see [setup guide](docs/WHATSAPP_SETUP.md) (written from Meta's documentation, not tested live).
 
 | Item | Class | What it does |
 |---|---|---|
@@ -363,19 +363,19 @@ docs/                            the notes listed under Documentation, openapi.y
 
 ## Documentation
 
-| File | What is in it |
+| Guide | What is in it |
 |---|---|
-| [docs/PLANNING.md](docs/PLANNING.md) | the plan, the actions, delivery slack, store orders, the reliability formula |
-| [docs/API.md](docs/API.md), [docs/openapi.yaml](docs/openapi.yaml) | the REST API |
-| [docs/WHATSAPP.md](docs/WHATSAPP.md) | the adapter, commands, live mode, the stand-in |
-| [docs/WHATSAPP_ADAPTER.md](docs/WHATSAPP_ADAPTER.md) | the adapter as a developer guide: parts, settings, limits, use in your own production |
-| [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step, with what I saw on Dec 18 |
-| [docs/SAMS_MONDAY.md](docs/SAMS_MONDAY.md) | the scripted morning on the stand-in, with its transcript |
-| [docs/POWER_BI.md](docs/POWER_BI.md), [bi/powerbi/README.md](bi/powerbi/README.md) | the SQL views and the Power BI report |
-| [docs/IPM.md](docs/IPM.md) | the module and how it is loaded |
-| [docs/DEMO.md](docs/DEMO.md) | running a shared demo, the nightly reset |
-| [docs/SCREENS.md](docs/SCREENS.md) | screenshots |
-| [data/DATA.md](data/DATA.md), [data/weather/README.md](data/weather/README.md), [kpi/README.md](kpi/README.md) | the data, the recorded weather and its credit, the KPI definitions |
+| [planning notes](docs/PLANNING.md) | the plan, the actions, delivery slack, store orders, the reliability formula |
+| [API guide](docs/API.md), [OpenAPI file](docs/openapi.yaml) | the REST API |
+| [WhatsApp guide](docs/WHATSAPP.md) | the adapter, commands, live mode, the stand-in |
+| [adapter guide](docs/WHATSAPP_ADAPTER.md) | the adapter as a developer guide: parts, settings, limits, use in your own production |
+| [setup guide](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step, with what I saw on Dec 18 |
+| [Sam's Monday notes](docs/SAMS_MONDAY.md) | the scripted morning on the stand-in, with its transcript |
+| [Power BI guide](docs/POWER_BI.md), [Power BI project notes](bi/powerbi/README.md) | the SQL views and the Power BI report |
+| [IPM guide](docs/IPM.md) | the module and how it is loaded |
+| [demo notes](docs/DEMO.md) | running a shared demo, the nightly reset |
+| [screenshots](docs/SCREENS.md) | screenshots |
+| [dataset notes](data/DATA.md), [weather data notes](data/weather/README.md), [KPI notes](kpi/README.md) | the data, the recorded weather and its credit, the KPI definitions |
 
 ## Known limits
 
@@ -389,7 +389,7 @@ docs/                            the notes listed under Documentation, openapi.y
 
 ## Credits and licences
 
-- Recorded weather: [Open-Meteo.com](https://open-meteo.com/) historical weather data, CC BY 4.0, 16 to 22 November 2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus, played as the week of 7 December. **The locations are synthetic. Only the weather is real.** Full credit and citation: [data/weather/README.md](data/weather/README.md).
+- Recorded weather: [Open-Meteo.com](https://open-meteo.com/) historical weather data, CC BY 4.0, 16 to 22 November 2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus, played as the week of 7 December. **The locations are synthetic. Only the weather is real.** Full credit and citation: [weather data notes](data/weather/README.md).
 - API page: [Swagger UI](https://github.com/swagger-api/swagger-ui), Apache License 2.0, bundled in `web/swagger-ui` with its licence files.
 - Sample data: the CrunchCo CSV files of [the organizers' repository](https://github.com/isc-chlangle/sc-developer-contest-setup) (MIT licence), downloaded when the image is built and not stored here.
 
