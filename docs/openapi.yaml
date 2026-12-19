@@ -1842,6 +1842,87 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 error: The request failed. See the application error log in namespace SC.
+  /whatsapp/test:
+    post:
+      summary: Send a test message to one number
+      operationId: whatsAppTest
+      tags:
+      - WhatsApp
+      security:
+      - basicAuth: []
+      description: |-
+        Sends a test to the number in the body. The number is digits only, 8 to 15, country code first; a leading + or 00 is refused
+        with a sentence that says how to fix it. In mock mode it sends one short text and one card with three buttons to the stand-in
+        and answers with the address of that phone. In live mode it sends the configured template, or a short text when there is none.
+        A refusal by Meta is not an HTTP error: the answer has `sent: false` with a plain `reason` and a `fix`. Translated codes:
+        131030, 131047, 131026, 190 and 131009; for any other code `reason` carries Meta's own message. With the channel off the
+        answer is `sent: false` too. The saved number of Sam changes only when the body has `remember: true`. The answer shows only the last four digits.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - number
+              properties:
+                number:
+                  type: string
+                  description: Digits only, country code first, no + and no 00
+                remember:
+                  type: boolean
+                  description: Also save it as Sam's number
+            example:
+              number: '4915112345678'
+      responses:
+        '200':
+          description: The result of the send
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sent:
+                    type: boolean
+                  mode:
+                    type: string
+                    enum:
+                    - 'off'
+                    - mock
+                    - live
+                  to:
+                    type: string
+                    description: The last four digits of the number
+                  standInUrl:
+                    type: string
+                    description: Mock mode only, the chat of that number on the stand-in
+                  reason:
+                    type: string
+                    description: When sent is false, what happened in plain words
+                  fix:
+                    type: string
+                    description: When sent is false, what to do
+              example:
+                sent: true
+                mode: mock
+                to: '...5678'
+                standInUrl: http://localhost:8089/?number=4915112345678
+        '400':
+          description: The number is missing or not valid, or a JSON body is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: Remove the + at the start. Write digits only, country code first, for example 4915112345678.
+        '500':
+          description: The request failed. The detail is in the application error log of namespace SC.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error: The request failed. See the application error log in namespace SC.
   /whatsapp/alerts:
     post:
       summary: Run the alert check now
@@ -3900,6 +3981,9 @@ components:
           description: 'Masked: only the last four digits'
         briefingTime:
           type: string
+        standInUrl:
+          type: string
+          description: Public address or path of the stand-in phone, empty for this page's host on port 8089
         samNumber:
           type: string
           description: 'Masked: only the last four digits'
@@ -3982,6 +4066,9 @@ components:
         briefingTime:
           type: string
           description: HH:MM
+        standInUrl:
+          type: string
+          description: 'Where a browser reaches the stand-in phone: a path of this host such as /standin/, or an address starting with http:// or https://. Empty (the default) means this page''s host name on port 8089'
         template:
           type: string
         templateButton:

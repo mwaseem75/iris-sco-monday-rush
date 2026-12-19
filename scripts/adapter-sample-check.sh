@@ -22,7 +22,7 @@ remove_namespace() {
         'set sc=##class(SYS.Database).DeleteDatabase("'$DATABASE_DIR'")' \
         'set sc=##class(Security.Applications).Delete("/sample-whatsapp")' \
         'set sc=##class(Security.Roles).Delete("SampleWhatsAppWebhook")' >/dev/null 2>&1 || true
-    MSYS_NO_PATHCONV=1 compose exec -T -u root sco rm -rf /tmp/whatsapp-sample "$DATABASE_DIR" >/dev/null 2>&1 || true
+    MSYS_NO_PATHCONV=1 compose exec -T -u root sco rm -rf /tmp/whatsapp-sample /tmp/whatsapp-snippets "$DATABASE_DIR" >/dev/null 2>&1 || true
 }
 
 finish() {
@@ -84,5 +84,22 @@ iris_step "Send a text" "$NAMESPACE" 'set sc=##class(Sample.WhatsApp.Setup).Send
 
 step "send one inbound message from the stand-in to the sample webhook"
 "$PYTHON" -I "$ROOT/scripts/adapter-sample-check.py" "$MOCK_URL" "$BASE_URL" "$NUMBER" || exit 1
+
+step "run the snippets of docs/WHATSAPP_ADAPTER.md as they are written"
+"$PYTHON" -I "$ROOT/scripts/adapter-snippets.py" make "$ROOT/docs/WHATSAPP_ADAPTER.md" "$STAGE/Snippets.cls" || exit 1
+rm -rf "$STAGE/sample" "$STAGE/MondayRush"
+snippets=$STAGE
+if command -v cygpath >/dev/null 2>&1; then snippets=$(cygpath -m "$STAGE"); fi
+MSYS_NO_PATHCONV=1 compose exec -T -u root sco mkdir -p /tmp/whatsapp-snippets
+compose cp "$snippets/Snippets.cls" sco:/tmp/whatsapp-snippets/Snippets.cls
+MSYS_NO_PATHCONV=1 compose exec -T -u root sco chmod -R a+rX /tmp/whatsapp-snippets
+"$PYTHON" -I - "$MOCK_URL" <<'PY'
+import sys, urllib.request
+urllib.request.urlopen(urllib.request.Request(sys.argv[1] + "/api/clear", data=b"{}", headers={"Content-Type": "application/json"}), timeout=30).read()
+PY
+iris_step "Load the snippets" "$NAMESPACE" 'set sc=$system.OBJ.LoadDir("/tmp/whatsapp-snippets","ck",.errors,1)' >/dev/null
+iris_step "Run the snippets" "$NAMESPACE" 'set sc=##class(Sample.WhatsApp.Snippets).Run()' >/dev/null
+sleep 3
+"$PYTHON" -I "$ROOT/scripts/adapter-snippets.py" check "$MOCK_URL" || exit 1
 
 echo "ADAPTER SAMPLE OK"

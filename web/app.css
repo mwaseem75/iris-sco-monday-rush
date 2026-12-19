@@ -98,6 +98,10 @@ main {
 #whatsapp { grid-column: 1 / -1; }
 #whatsapp .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 #wa-log li { overflow-wrap: anywhere; }
+#wa-test input[type=text], #wa-test-result input { max-width: 100%; }
+#wa-test-result input { margin-left: 4px; }
+#wa-test .check { display: inline-flex; gap: 6px; align-items: center; }
+#wa-number-hint, #wa-test-result { margin: 4px 0 0; overflow-wrap: anywhere; }
 
 .panel, #headlines article {
   background: var(--panel);

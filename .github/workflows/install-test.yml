@@ -10,9 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      # verify times the planning calls (5 s normally); a shared runner is slower and noisier
+      # verify times the planning calls (its own limits are 15 s, 10 s, 40 s and 10 s); a shared runner is slower and noisier
       MR_PLAN_LIMIT: 15
-      # a settings change answers in 3 s and its figures are ready in 10 s; a first planning call takes under 3 s
+      # the same values as the defaults of verify, kept here so that a runner can be given others
       MR_SETTINGS_LIMIT: 10
       MR_REFRESH_LIMIT: 40
       MR_COLD_LIMIT: 10

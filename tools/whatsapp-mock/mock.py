@@ -13,6 +13,8 @@
                                             posted to the webhook as the Cloud API sends it, with the id
                                             of the message in context. A message takes one tap
   POST /api/clear                           empties the chat
+A message to a number that starts with 999000 and ends in an error code (999000131030, 999000190) is
+refused with that Cloud API error.
 
 Messages live in memory only. A text starting with "mock:busy-once" gets one HTTP 503 first, so
 the retry of the sender can be tried.
@@ -37,6 +39,8 @@ TOKEN = os.environ.get("ACCESS_TOKEN", "mock-access-token")
 SECRET = os.environ.get("APP_SECRET", "mock-app-secret")
 DEPUTY = os.environ.get("DEPUTY_NUMBER", "000000000003")
 WEBHOOK = os.environ.get("WEBHOOK_URL", "http://sco:52773/monday-rush-whatsapp/webhook")
+# a proxy may serve the stand-in under a path such as /standin/ and pass it on as it is: this is taken off the front
+PREFIX = "/" + os.environ.get("PATH_PREFIX", "").strip("/") if os.environ.get("PATH_PREFIX", "").strip("/") else ""
 
 
 class Chat:
@@ -60,6 +64,16 @@ class Chat:
     def of(self, number):
         with self.lock:
             return [m for m in self.messages if m["number"] == number]
+
+
+# the texts of a few Cloud API errors, as Meta words them
+ERRORS = {
+    131030: "(#131030) Recipient phone number not in allowed list",
+    131047: "Re-engagement message: more than 24 hours have passed since the customer last replied",
+    131026: "Message undeliverable",
+    131009: "(#131009) Parameter value is not valid",
+    190: "Error validating access token: Session has expired",
+}
 
 
 def error(status, message, kind="OAuthException", code=190, details=None):
@@ -172,6 +186,12 @@ def send(chat, phone_id, authorization, body):
     to = body.get("to") if isinstance(body, dict) else None
     if not isinstance(to, str) or body.get("messaging_product") != "whatsapp":
         return error(400, "to and messaging_product are required", "GraphMethodException", 100)
+    # a number that starts with 999000 and ends in an error code answers with that error, to try the page's
+    # plain words: 999000131030 is refused like a number that is not on Meta's test list
+    if to.startswith("999000") and to[6:].isdigit():
+        code = int(to[6:])
+        return error(401 if code == 190 else 400, ERRORS.get(code, "Error code %d from the stand-in" % code),
+                     "OAuthException" if code == 190 else "GraphMethodException", code)
     kind = body.get("type")
     if kind == "text" and isinstance(body.get("text"), dict) and body["text"].get("body"):
         text, template = body["text"]["body"], None
@@ -315,8 +335,8 @@ iframe{flex:1;border:0;border-radius:10px;background:#fff;box-shadow:0 1px 4px r
 </style></head><body>
 <h1>Sam's phone and the deputy's phone (stand-in, not WhatsApp)</h1>
 <div class="phones">
-<section><h2>Sam</h2><iframe src="/" title="Sam's phone"></iframe></section>
-<section><h2>Deputy</h2><iframe src="/?number=%s" title="Deputy's phone"></iframe></section>
+<section><h2>Sam</h2><iframe src="./" title="Sam's phone"></iframe></section>
+<section><h2>Deputy</h2><iframe src="./?number=%s" title="Deputy's phone"></iframe></section>
 </div></body></html>
 """
 
@@ -324,7 +344,11 @@ SCRIPT = """'use strict';
 var chat = document.querySelector('#chat'), shown = '';
 // /?number=<digits> plays the phone of another number, for instance a deputy
 var other = new URLSearchParams(location.search).get('number');
-if (other) document.querySelector('h1').textContent = 'Phone of ...' + other.slice(-4) + ' (stand-in)';
+if (other) {
+  document.querySelector('h1').textContent = 'Phone of ...' + other.slice(-4) + ' (stand-in)';
+  document.querySelector('#text').placeholder = 'Reply as this phone';
+  document.querySelector('#text').setAttribute('aria-label', 'Reply as this phone');
+}
 function draw(list) {
   var key = JSON.stringify(list);
   if (key === shown) return;
@@ -359,9 +383,10 @@ function sheet(m) {
   var panel = document.querySelector('#sheet .panel'), title = document.createElement('h2');
   panel.textContent = '';
   title.textContent = m.interactive.header || m.interactive.label;
+  var heading = title.textContent;
   panel.appendChild(title);
   m.interactive.sections.forEach(function (section) {
-    if (section.title) { var h = document.createElement('h2'); h.textContent = section.title; panel.appendChild(h); }
+    if (section.title && section.title !== heading) { var h = document.createElement('h2'); h.textContent = section.title; panel.appendChild(h); }
     section.rows.forEach(function (row) {
       var b = document.createElement('button'), d = document.createElement('small');
       b.type = 'button';
@@ -419,6 +444,13 @@ poll();
 """
 
 
+def local(path):
+    """the path without the prefix a proxy leaves on it"""
+    if PREFIX and (path == PREFIX or path.startswith(PREFIX + "/")):
+        path = path[len(PREFIX):] or "/"
+    return path
+
+
 class Handler(BaseHTTPRequestHandler):
     chat = Chat()
 
@@ -433,6 +465,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
+        url = url._replace(path=local(url.path))
         if url.path == "/":
             if parse_qs(url.query).get("view") == ["both"]:
                 self.answer(200, BOTH % DEPUTY, "text/html")
@@ -448,7 +481,7 @@ class Handler(BaseHTTPRequestHandler):
             self.answer(404, {"error": "not found"})
 
     def do_POST(self):
-        path = urlparse(self.path).path
+        path = local(urlparse(self.path).path)
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(min(length, 1000000))
         # forms on other web sites cannot send this type, so they cannot type as Sam

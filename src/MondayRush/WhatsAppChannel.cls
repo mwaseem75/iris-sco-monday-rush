@@ -43,6 +43,9 @@ Parameter REMINDERMINUTES = 30;
 Parameter ESCALATEMINUTES = 60;
 
 // the settings of the decision process, besides the ones Save knows from the start
+/// the stand-in on the address a browser reaches it by, when that is not this page's host on port 8089
+Parameter STANDINKEY = "standInUrl";
+
 Parameter DECISIONKEYS = "decisionRequests,reminderMinutes,escalateMinutes,reminderSeconds,escalateSeconds,deputyNumber";
 
 ClassMethod Mode() As %String
@@ -94,6 +97,33 @@ ClassMethod EscalateSeconds() As %Integer
     return +$get(^MondayRush("whatsapp", "escalateSeconds"), 0)
 }
 
+/// the public base address of the stand-in: an address or a path such as /standin/. Empty = this page's host, port 8089
+ClassMethod StandInUrl() As %String
+{
+    set url = $get(^MondayRush("whatsapp", ..#STANDINKEY))
+    if (url '= "") && ($extract(url, *) '= "/") && (url '[ "?") set url = url_"/"
+    return url
+}
+
+/// where the stand-in is on this machine, for answers that have no page host to go by
+ClassMethod StandInBase() As %String
+{
+    set url = ..StandInUrl()
+    return $select(url '= "": url, 1: "http://localhost:8089/")
+}
+
+/// an address or a path of this host, with characters that cannot break out of a header or a link
+ClassMethod CheckStandInUrl(pUrl As %String) As %Status
+{
+    if pUrl = "" return $$$OK
+    if ($length(pUrl) > 200) || ($translate(pUrl, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._~:/?#@!$&()*+=%-[]") '= "") || (pUrl [ "..") {
+        return $$$ERROR($$$GeneralError, "standInUrl has letters, digits and . _ ~ : / ? # @ ! $ & ( ) * + = % - only, at most 200 characters")
+    }
+    if ($extract(pUrl, 1) = "/") && ($extract(pUrl, 2) '= "/") return $$$OK
+    if ($extract(pUrl, 1, 8) = "https://") || ($extract(pUrl, 1, 7) = "http://") return $$$OK
+    return $$$ERROR($$$GeneralError, "standInUrl is a path of this host such as /standin/, or an address that starts with http:// or https://, or empty")
+}
+
 ClassMethod DeputyNumber() As %String
 {
     return $get(^MondayRush("whatsapp", "deputyNumber"))
@@ -108,14 +138,17 @@ ClassMethod BriefingTime() As %String
 ClassMethod Save(pSettings As %DynamicObject) As %Status
 {
     set known = 0
-    for key = "mode", "samNumber", "template", "templateButton", "briefingTime" {
+    for key = "mode", "samNumber", "template", "templateButton", "briefingTime", ..#STANDINKEY {
         if pSettings.%IsDefined(key) set known = 1
     }
     for i = 1:1:$length(..#DECISIONKEYS, ",") {
         if pSettings.%IsDefined($piece(..#DECISIONKEYS, ",", i)) set known = 1
     }
-    if 'known return $$$ERROR($$$GeneralError, "send mode, samNumber, template, templateButton, briefingTime or a decision request setting")
+    if 'known return $$$ERROR($$$GeneralError, "send mode, samNumber, template, templateButton, briefingTime, standInUrl or a decision request setting")
     set sc = ..CheckDecisionSettings(pSettings, .decision)
+    return:$$$ISERR(sc) sc
+    set standIn = $select(pSettings.%IsDefined(..#STANDINKEY): pSettings.%Get(..#STANDINKEY), 1: $get(^MondayRush("whatsapp", ..#STANDINKEY)))
+    set sc = ..CheckStandInUrl(standIn)
     return:$$$ISERR(sc) sc
     set mode = $select(pSettings.%IsDefined("mode"): pSettings.mode, 1: ..Mode())
     set sam = $select(pSettings.%IsDefined("samNumber"): pSettings.samNumber, 1: $get(^MondayRush("whatsapp", "sam")))
@@ -138,6 +171,7 @@ ClassMethod Save(pSettings As %DynamicObject) As %Status
     set ^MondayRush("whatsapp", "mode") = mode, ^MondayRush("whatsapp", "sam") = sam
     set ^MondayRush("whatsapp", "template") = template, ^MondayRush("whatsapp", "briefingTime") = time
     set ^MondayRush("whatsapp", "templateButton") = button
+    if standIn = "" { kill ^MondayRush("whatsapp", ..#STANDINKEY) } else { set ^MondayRush("whatsapp", ..#STANDINKEY) = standIn }
     set key = ""
     for {
         set key = $order(decision(key), 1, value)
@@ -281,6 +315,7 @@ ClassMethod Status() As %DynamicObject
 {
     set number = ..SamNumber()
     set result = {"mode": (..Mode()), "template": (..Template()), "templateButton": (..TemplateButton()), "briefingTime": (..BriefingTime())}
+    do result.%Set("standInUrl", ..StandInUrl(), "string")
     do result.%Set("samNumber", $select(number = "": "", 1: "..."_$extract(number, $length(number) - 3, *)), "string")
     set deputy = ..DeputyNumber()
     do result.%Set("decisionRequests", ..DecisionRequests(), "boolean")

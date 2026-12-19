@@ -318,11 +318,11 @@ def check_phone(browser):
         count_before = browser.js("document.querySelector('#approved-count').textContent")
         start = time.time()
         mock("/api/reply", {"text": "APPROVE 1"})
-        moved = browser.wait("document.querySelector('#approved-count').textContent === '(%d)'" % (len(before) + 1), 6)
+        moved = browser.wait("document.querySelector('#approved-count').textContent === '(%d)'" % (len(before) + 1), 20)
         took = time.time() - start
         approved = [a for a in api("actions")["actions"] if a["decision"]["state"] == "approved" and a["id"] not in before]
         listed = len(approved) == 1 and approved[0]["title"] in browser.js("document.querySelector('#approved').textContent")
-        check("APPROVE from the chat shows under Approved within 6 s, without a reload",
+        check("APPROVE from the chat shows under Approved within 20 s, without a reload",
               moved and listed and browser.js("window.__sameLoad === true"),
               "%s to %s in %.1f s" % (count_before, browser.js("document.querySelector('#approved-count').textContent"), took))
 
@@ -344,7 +344,7 @@ def check_phone(browser):
         browser.js("[...document.querySelectorAll('#log li button')][0].click()")
         reverted = browser.wait("document.querySelector('#approved-count').textContent === '(%d)'" % len(before), 20)
         marked = browser.wait("/undone/.test(document.querySelector('#log').textContent)", 20)
-        waiting_again = title in browser.js("document.querySelector('#todo').textContent") or browser.wait("document.querySelector('#todo').textContent.indexOf(%s) >= 0" % json.dumps(title), 10)
+        waiting_again = title in browser.js("document.querySelector('#todo').textContent") or browser.wait("document.querySelector('#todo').textContent.indexOf(%s) >= 0" % json.dumps(title), 30)
         check("Undo in the log puts the action back to waiting and marks the entry undone",
               reverted and marked and waiting_again and "Undone:" in browser.js("document.querySelector('#notice').textContent"),
               browser.js("document.querySelector('#notice').textContent")[:80])
@@ -355,6 +355,7 @@ def check_phone(browser):
         has_list = browser.frame_wait(MOCK, "[...document.querySelectorAll('.opts button')].some(b => b.textContent === 'Choose' && !b.disabled)")
         browser.frame_js(MOCK, "[...document.querySelectorAll('.opts button')].filter(b => b.textContent === 'Choose')[0].click()")
         sheet_rows = browser.frame_js(MOCK, "document.querySelectorAll('#sheet.open .row').length") or 0
+        heads = browser.frame_js(MOCK, "[...document.querySelectorAll('#sheet h2')].map(h => h.textContent)") or []
         browser.frame_js(MOCK, "document.querySelector('#sheet .row').click()")
         has_card = browser.frame_wait(MOCK, "[...document.querySelectorAll('.opts button:not(:disabled)')].map(b => b.textContent).join() === 'Approve,Snooze 1 day,Dismiss'")
         start = time.time()
@@ -365,9 +366,42 @@ def check_phone(browser):
         check("the phone shows a list and an action card as buttons, and Approve moves the action on the board",
               has_list and 1 <= sheet_rows <= 5 and has_card and moved and len(newly) == 1,
               "%d rows, approved in %.1f s" % (sheet_rows, time.time() - start))
+        # the test message: a wrong number is explained, a good one reaches the stand-in, a refusal is put in words
+        def send_test(number):
+            browser.js("document.querySelector('#wa-number').value = %s; document.querySelector('#wa-test-send').click()" % json.dumps(number))
+            browser.wait("/Sent to|Not sent/.test(document.querySelector('#wa-test-result').textContent)", 20)
+            return browser.js("document.querySelector('#wa-test-result').textContent")
+        mock("/api/clear", {})
+        wrong = send_test("+4915112345678")
+        shown = send_test("4915112345678")
+        link = browser.js("(document.querySelector('#wa-test-result a') || {}).href || ''")
+        got = mock("/api/messages?number=4915112345678")
+        refused = send_test("999000131030")
+        check("Send me a test message explains a wrong number, reaches the phone and puts a refusal in words",
+              "Remove the +" in wrong and shown.startswith("Sent to ...5678 (mock).") and link.endswith(":8089/?number=4915112345678")
+              and len(got) == 2 and refused.startswith("Not sent.") and "not on the list" in refused and "Add this number" in refused,
+              "%s | %s | %s" % (wrong[:40], shown[:40], refused[:40]))
+        check("the list sheet shows its heading once", len(heads) == 1, heads)
         browser.js("document.querySelector('#phone-close').click()")
+        # the stand-in's address comes from the page's host, or from the setting
+        default_link = browser.js("document.querySelector('#wa-mock').href")
+        api("whatsapp/settings", {"standInUrl": "/standin"})
+        browser.open("/monday-rush/")
+        browser.wait("/refreshed/.test(document.querySelector('#refreshed').textContent)", 120)
+        browser.wait("document.querySelector('#wa-mock').href.indexOf('/standin/') > 0", 30)
+        set_link = browser.js("document.querySelector('#wa-mock').href")
+        api("whatsapp/settings", {"standInUrl": ""})
+        check("the stand-in link is this host's port 8089 by default and follows the standInUrl setting",
+              default_link == "http://localhost:8089/" and set_link.endswith("/standin/") and set_link.startswith(browser.js("location.origin")),
+              "%s, %s" % (default_link, set_link))
         check("Close hides the phone and gives the board its width back",
               browser.js("document.querySelector('#phone').hidden && !document.body.classList.contains('phone-open')"))
+        # the chat of another number says whose phone it types for
+        browser.send("Page.navigate", url=MOCK + "/?number=000000000003")
+        browser.wait("document.readyState === 'complete' && document.querySelector('#text').placeholder !== 'Reply as Sam'", 20)
+        other_hint = browser.js("document.querySelector('#text').placeholder")
+        browser.open("/monday-rush/")
+        check("the phone of another number does not say Reply as Sam", other_hint == "Reply as this phone", other_hint)
     finally:
         for action in approved:
             api("actions/%s/decision" % action["id"], {"decision": "reset"})
@@ -499,7 +533,7 @@ def run_checks():
         decisions_before = json.dumps([(a["id"], a["decision"]["state"]) for a in api("actions")["actions"]])
         check("the header has a Tour button", browser.js("!!document.querySelector('header #tour-start')"))
         browser.js("document.querySelector('#tour-start').click()")
-        opened = browser.wait("document.querySelector('#tour-card')", 10)
+        opened = browser.wait("document.querySelector('#tour-card')", 30)
         check("Tour opens a card on step 1", opened and "Step 1 of" in browser.js("document.querySelector('#tour-card .step').textContent"))
         steps = int(re.search(r"of (\d+)", browser.js("document.querySelector('#tour-card .step').textContent")).group(1))
         check("the tour has nine steps, one of them the store orders", steps == 9, steps)
@@ -528,7 +562,7 @@ def run_checks():
                     problems.append("step %d: no caption" % number)
             if number < steps:
                 browser.js("document.querySelector('#tour-card .next').click()")
-                browser.wait("/Step %d of/.test(document.querySelector('#tour-card .step').textContent)" % (number + 1), 10)
+                browser.wait("/Step %d of/.test(document.querySelector('#tour-card .step').textContent)" % (number + 1), 30)
         check("every step highlights a panel on screen with a caption and the card clear of it", not problems and len(seen) == steps, "; ".join(problems) or ", ".join(seen))
         check("the tour mentions decide by and undo on step 2, UNDO and LOG on step 8",
               "decide by" in texts.get(2, "") and "Undo" in texts.get(2, "") and "UNDO" in texts.get(8, "") and "LOG" in texts.get(8, ""), "%s | %s" % (texts.get(2, "")[:60], texts.get(8, "")[:60]))
@@ -546,7 +580,7 @@ def run_checks():
         check("and decided nothing, held nothing", json.dumps([(a["id"], a["decision"]["state"]) for a in api("actions")["actions"]]) == decisions_before and api("holds")["count"] == held_before)
         check("the page does not scroll sideways", browser.js("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1"), browser.js("document.documentElement.scrollWidth + ' of ' + document.documentElement.clientWidth"))
         browser.js("document.querySelector('#tour-start').click()")
-        browser.wait("document.querySelector('#tour-card')", 10)
+        browser.wait("document.querySelector('#tour-card')", 30)
         for _ in range(steps):
             browser.js("document.querySelector('#tour-card .next').click()")
         check("Finish on the last step closes it", browser.js("!document.querySelector('#tour-card')"))

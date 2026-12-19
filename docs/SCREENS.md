@@ -130,6 +130,46 @@ Both stand-in phones after the scripted morning of [SAMS_MONDAY.md](SAMS_MONDAY.
 
 ![Sam's phone and the deputy's phone](img/sams-monday.png)
 
+## Sam's morning, step by step
+
+These are made by `scripts/make-story-images.py`, which plays the morning on the stand-in one tap at a time and takes a picture at each step. The phone pictures show the stand-in page, not WhatsApp.
+
+1. The briefing arrives as a template with a Start button.
+
+![The morning briefing with its Start button](img/story-1-briefing.png)
+
+2. Start opens the list, and Choose shows the top actions.
+
+![The list of the top actions](img/story-2-menu.png)
+
+3. The reorder of Dark Chocolate Santas, as a card with three buttons.
+
+![The action card with Approve, Snooze 1 day and Dismiss](img/story-3-card.png)
+
+4. After Approve: the confirmation with Undo and Next action.
+
+![The confirmation with Undo and Next action](img/story-4-approved.png)
+
+5. An action nobody decided gets a reminder.
+
+![The reminder for an undecided severity 1 action](img/story-5-reminder.png)
+
+6. A little later the deputy gets a plain text that says what to reply.
+
+![The deputy's phone with the plain text](img/story-6-deputy.png)
+
+7. The deputy replies and gets the confirmation.
+
+![The deputy's phone after the approval](img/story-7-deputy-approved.png)
+
+8. On the Monday page, the action Sam approved is under Approved, waiting for delivery.
+
+![The Approved list of the Monday page](img/story-8-board.png)
+
+The same steps as an animation, about 20 seconds:
+
+![Sam's morning on the stand-in phone, from the briefing to the confirmation](img/sams-monday.gif)
+
 ## Not made by the script
 
 The Workbench layout needs its own container, so this is an older picture.

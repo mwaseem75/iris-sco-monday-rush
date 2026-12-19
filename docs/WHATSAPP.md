@@ -203,6 +203,14 @@ needed, and this version has none for it. Sam's own card is a button message and
 Sam's morning tap on the briefing template opens (see above). In the stand-in there is no window, and
 `http://localhost:8089/?number=000000000003` shows the chat of a second phone for the deputy.
 
+## Stand-in on a public address
+
+The page frames the stand-in phone from this page's own host name on port 8089 (on localhost it stays `http://localhost:8089/`). The setting `standInUrl` (default empty, saved with `POST /monday-rush/whatsapp/settings`) overrides that with a path of the same host such as `/standin/`, or with a full address, so a reverse proxy can serve the stand-in under `/standin/` of the same HTTPS address. Forward the path to the stand-in's port on this machine, with the trailing slash; if the proxy does not remove the prefix, start the stand-in with `PATH_PREFIX=/standin`. Anyone who can open the stand-in can act as Sam, so protect that path with a login at the proxy.
+
+## Test message
+
+The **Send me a test message** button of the WhatsApp panel (or `POST /monday-rush/whatsapp/test`) sends a test to any number: in mock mode a text and a card with three buttons, in live mode the template or a short text. A refusal by Meta comes back as a sentence and a fix. On the stand-in, a number that starts with `999000` and ends in an error code, for example `999000131030`, is refused with that error.
+
 ## Live mode
 
 The full guide, with what we saw in the live test on Dec 18, is [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md);

@@ -206,6 +206,15 @@
         <button type="button" id="wa-send">Send briefing</button>
         <a id="wa-mock" target="_blank" rel="noopener" hidden>Open Sam&#39;s test phone</a>
       </p>
+      <form id="wa-test" class="controls" autocomplete="off">
+        <label>Your number
+          <input id="wa-number" type="text" inputmode="numeric" maxlength="20" placeholder="4915112345678" aria-describedby="wa-number-hint">
+        </label>
+        <label class="check"><input id="wa-remember" type="checkbox"> Use it as Sam's number</label>
+        <button type="submit" id="wa-test-send">Send me a test message</button>
+      </form>
+      <p id="wa-number-hint" class="sub">Digits only, country code first, no + and no 00.</p>
+      <p id="wa-test-result" class="sub" role="status"></p>
       <p id="wa-time" class="sub"></p>
       <ul id="wa-log" class="done"></ul>
     </section>

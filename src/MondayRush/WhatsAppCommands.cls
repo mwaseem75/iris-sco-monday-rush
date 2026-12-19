@@ -9,6 +9,7 @@ Method OnRequest(pRequest As Ens.Request, Output pResponse As Ens.Response) As %
     if ##class(MondayRush.WhatsAppChannel).Mode() = "off" return $$$ERROR($$$GeneralError, "The WhatsApp channel is off")
     if pRequest.%IsA("MondayRush.WhatsApp.InboundMessage") return ..Answer(pRequest)
     if pRequest.%IsA("MondayRush.WhatsAppOutbound") return ..Push(pRequest)
+    if pRequest.%IsA("MondayRush.WhatsAppTestRequest") return ..Test(pRequest.Number)
     return $$$ERROR($$$GeneralError, "Unexpected request "_pRequest.%ClassName(1))
 }
 
@@ -44,6 +45,23 @@ Method Push(pRequest As MondayRush.WhatsAppOutbound) As %Status
         do ##class(MondayRush.WhatsAppChat).Remember(number, list, pRequest.ListTag)
     }
     return sc
+}
+
+/// the test messages of the page: one short text, then a card with three buttons. In live mode one message,
+/// the template when there is one
+Method Test(pNumber As %String) As %Status
+{
+    if ##class(MondayRush.WhatsAppChannel).Mode() = "live" {
+        return ..Send(pNumber, ##class(MondayRush.WhatsAppTest).#TEXT, 1)
+    }
+    set sc = ..Send(pNumber, ##class(MondayRush.WhatsAppTest).#TEXT, 0)
+    return:$$$ISERR(sc) sc
+    // the ids belong to no action, a tap on them answers that the action is not on the list
+    set card = {"kind": "buttons", "body": "This is how a decision card looks. Tap a button to see the answer.", "footer": "Test card", "buttons": []}
+    do card.buttons.%Push({"id": "APPROVE:TEST", "title": "Approve"})
+    do card.buttons.%Push({"id": "SNOOZE:TEST:1", "title": "Snooze 1 day"})
+    do card.buttons.%Push({"id": "DISMISS:TEST", "title": "Dismiss"})
+    return ..SendReply(pNumber, card)
 }
 
 /// an answer from WhatsAppChat.Interactive: text, reply buttons or a list

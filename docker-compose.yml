@@ -54,6 +54,8 @@ services:
       - ACCESS_TOKEN=mock-access-token
       - APP_SECRET=mock-app-secret
       - WEBHOOK_URL=http://sco:52773/monday-rush-whatsapp/webhook
+      # only when a proxy forwards a path such as /standin/ without removing it
+      - PATH_PREFIX=${WHATSAPP_MOCK_PREFIX:-}
     ports:
       # this machine only: whoever sees this page can act as Sam
       - "127.0.0.1:${WHATSAPP_MOCK_PORT:-8089}:8080"

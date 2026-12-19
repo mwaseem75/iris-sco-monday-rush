@@ -59,6 +59,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
   <Route Url="/whatsapp/check" Method="GET" Call="WhatsAppCheck"/>
   <Route Url="/whatsapp/settings" Method="POST" Call="WhatsAppSettings"/>
   <Route Url="/whatsapp/briefing" Method="POST" Call="WhatsAppBriefing"/>
+  <Route Url="/whatsapp/test" Method="POST" Call="WhatsAppTest"/>
   <Route Url="/whatsapp/alerts" Method="POST" Call="WhatsAppAlerts"/>
 </Routes>
 }
@@ -80,8 +81,26 @@ ClassMethod OnPreDispatch(pUrl As %String, pMethod As %String, ByRef pContinue A
 // not called Page: %CSP.Page already uses that name to run the request
 ClassMethod Home() As %Status
 {
-    // the one frame the page may show is Sam's phone, the WhatsApp stand-in on this machine
-    return ..SendFile("index.html", "default-src 'self'; img-src 'self' data:; frame-src http://localhost:8089")
+    // the one frame the page may show is Sam's phone, the WhatsApp stand-in: on this machine, on this host at
+    // port 8089, at the address of the standInUrl setting, or under a path of this host
+    return ..SendFile("index.html", "default-src 'self'; img-src 'self' data:; frame-src "_..FrameSources())
+}
+
+/// the sources the page may frame. The host name comes from the request, so only plain host name characters pass
+ClassMethod FrameSources() As %String [ Private ]
+{
+    set sources = "'self' http://localhost:8089"
+    set host = $piece(%request.GetCgiEnv("HTTP_HOST"), ":", 1)
+    if (host '= "") && (host '= "localhost") && ($translate(host, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") = "") {
+        set sources = sources_" http://"_host_":8089 https://"_host_":8089"
+    }
+    set url = ##class(MondayRush.WhatsAppChannel).StandInUrl()
+    if $extract(url, 1) '= "/", url '= "" {
+        // the origin of an address: scheme and host
+        set origin = $piece(url, "/", 1, 3)
+        if sources '[ origin set sources = sources_" "_origin
+    }
+    return sources
 }
 
 ClassMethod Asset(pFile As %String) As %Status
@@ -704,6 +723,27 @@ ClassMethod WhatsAppBriefing() As %Status
         } else {
             do ..Send(200, ##class(MondayRush.WhatsAppChannel).Status())
         }
+    } catch ex {
+        do ..SendError(ex)
+    }
+    return $$$OK
+}
+
+// send the test messages to one number
+ClassMethod WhatsAppTest() As %Status
+{
+    try {
+        set body = ..Body()
+        if body = "" {
+            do ..NoBody()
+            return $$$OK
+        }
+        if body.%GetTypeOf("number") '= "string" {
+            do ..Send(400, {"error": "number is a string of digits, country code first, without + and without 00"})
+            return $$$OK
+        }
+        set result = ##class(MondayRush.WhatsAppTest).Run(body.number, body.remember = 1, .status)
+        do ..Send(status, result)
     } catch ex {
         do ..SendError(ex)
     }

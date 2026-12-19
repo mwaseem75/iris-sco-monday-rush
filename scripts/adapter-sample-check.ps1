@@ -28,7 +28,7 @@ function Remove-SampleNamespace {
         "set sc=##class(SYS.Database).DeleteDatabase(""$databaseDir"")",
         'set sc=##class(Security.Applications).Delete("/sample-whatsapp")',
         'set sc=##class(Security.Roles).Delete("SampleWhatsAppWebhook")') | Out-Null
-    try { Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'rm', '-rf', '/tmp/whatsapp-sample', $databaseDir) | Out-Null } catch { }
+    try { Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'rm', '-rf', '/tmp/whatsapp-sample', '/tmp/whatsapp-snippets', $databaseDir) | Out-Null } catch { }
 }
 
 function Clear-Stand-In {
@@ -81,6 +81,21 @@ try {
     Write-Step 'send one inbound message from the stand-in to the sample webhook'
     & $python -I "$PSScriptRoot\adapter-sample-check.py" $MockUrl $BaseUrl $number
     if ($LASTEXITCODE -ne 0) { throw 'the HTTP part failed' }
+
+    Write-Step 'run the snippets of docs/WHATSAPP_ADAPTER.md as they are written'
+    $classFile = Join-Path $stage 'Snippets.cls'
+    & $python -I "$PSScriptRoot\adapter-snippets.py" make "$Root\docs\WHATSAPP_ADAPTER.md" $classFile
+    if ($LASTEXITCODE -ne 0) { throw 'the snippets could not be read from the guide' }
+    Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'mkdir', '-p', '/tmp/whatsapp-snippets') | Out-Null
+    Invoke-Compose @('cp', $classFile, 'sco:/tmp/whatsapp-snippets/Snippets.cls') | Out-Null
+    Invoke-Compose @('exec', '-T', '-u', 'root', 'sco', 'chmod', '-R', 'a+rX', '/tmp/whatsapp-snippets') | Out-Null
+    Clear-Stand-In
+    Invoke-IrisStep 'Load the snippets' -Namespace $namespace -Commands @(
+        'set sc=$system.OBJ.LoadDir("/tmp/whatsapp-snippets","ck",.errors,1)') | Out-Null
+    Invoke-IrisStep 'Run the snippets' -Namespace $namespace -Commands @('set sc=##class(Sample.WhatsApp.Snippets).Run()') | Out-Null
+    Start-Sleep -Seconds 3
+    & $python -I "$PSScriptRoot\adapter-snippets.py" check $MockUrl
+    if ($LASTEXITCODE -ne 0) { throw 'the snippets did not give the expected messages' }
     Write-Host 'ADAPTER SAMPLE OK'
 } catch {
     Write-Host $_.Exception.Message

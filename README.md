@@ -26,7 +26,21 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 
 <p align="center"><img src="docs/img/monday-top.png" width="900" alt="The Monday page on 11 December 2026: can we pack the plan, the first actions and the numbers"></p>
 
-[Try it](#try-it-in-three-minutes) · [Live on WhatsApp](#verified-live-on-whatsapp) · [Features](#features) · [What Sam sees](#what-sam-sees) · [The four contest tasks](#the-four-contest-tasks) · [Bonus Table](#bonus-table) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
+[Try it](#try-it-in-three-minutes) · [Sam's Monday](#sams-monday-morning) · [Live on WhatsApp](#verified-live-on-whatsapp) · [WhatsApp adapter](#a-whatsapp-adapter-for-intersystems-iris) · [Features](#features) · [What Sam sees](#what-sam-sees) · [The four contest tasks](#the-four-contest-tasks) · [Bonus Table](#bonus-table) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
+
+## Sam's Monday morning
+
+It is a quarter to seven on Monday. Sam's phone buzzes: the morning briefing. 7,202 of 10,577 baskets can be packed, $190,716 is at risk, and the first action is to reorder 11,136 Dark Chocolate Santas.
+
+He taps **Start**, opens the list of top actions and picks the first one. The card gives the reason, the deadline and three buttons. He taps **Approve**. The reply says SCO's issue is now "workflow action triggered", and at the warehouse the board shows the action under "Approved". Sam has not opened a laptop.
+
+Two severity 1 actions are still waiting when he gets to the floor. The production sends him a reminder, and a little later it asks his deputy, who approves them from her own phone. All of this runs inside an InterSystems IRIS production, with a custom WhatsApp adapter. Sam never leaves the chat.
+
+<p align="center"><img src="docs/img/sams-monday.gif" width="360" alt="Animation of Sam's phone on the stand-in: the briefing, the list of actions, an action card and a tap on Approve"></p>
+
+<p align="center"><img src="docs/img/sams-morning-storyboard.png" width="900" alt="Five steps of Sam's morning on the stand-in phone: briefing, list of actions, action card, Approve, and the deputy approving after a reminder"></p>
+
+These pictures come from the local stand-in that plays the phone, so you can play the same morning yourself without a Meta account (`scripts/sams-monday.sh`). The briefing and the alert have also been sent to a real phone through Meta's Cloud API; that proof is next.
 
 ## Verified live on WhatsApp
 
@@ -44,6 +58,21 @@ What is proven, and what is not:
 | Buttons, lists, decision requests with a deputy, and the whole of [Sam's Monday](docs/SAMS_MONDAY.md) | Tested on the local stand-in, with the message formats from Meta's documentation |
 
 To repeat it with your own Meta account, follow [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md). Without one, the stand-in plays the phone: `scripts/sams-monday.sh`.
+
+## A WhatsApp adapter for InterSystems IRIS
+
+The package `MondayRush.WhatsApp` is an outbound adapter, a business operation, a business service and a webhook class for the WhatsApp Business Cloud API. It sends text, reply buttons, lists and templates, and turns incoming messages and button taps into one request for your own process. It knows nothing about Monday Rush or SCO: a new empty namespace with only these classes and a small sample production sends and receives a message against the stand-in (`scripts/adapter-sample-check.sh`). Sending through Meta was verified live on Dec 18, 2026; receiving from Meta was not, and buttons and lists were tried on the stand-in only.
+
+To use it in your own production:
+
+1. Load `src/MondayRush/WhatsApp/*.cls` into your namespace.
+2. Create two Credentials entries: phone number id with the access token, and verify token with the app secret.
+3. Add `MondayRush.WhatsApp.Operation` and set `CredentialsName`.
+4. Add `MondayRush.WhatsApp.InboundService` with your process as `TargetConfigName`, `AllowedSenders` and `WebhookCredentials`.
+5. Create a web application with `MondayRush.WhatsApp.Webhook` as dispatch class and no login. Its role needs the database of the global `^MondayRush.WhatsApp` and the database with the credential passwords.
+6. Give Meta the callback address (`.../webhook`) and the verify token, and subscribe to `messages`.
+
+Details, settings, limits and code: [docs/WHATSAPP_ADAPTER.md](docs/WHATSAPP_ADAPTER.md). A small production: [samples/whatsapp-adapter](samples/whatsapp-adapter/README.md). Setting up Meta: [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).
 
 ## Why Monday Rush is different
 
@@ -83,8 +112,8 @@ Each row says what the feature does in a line or two, and where to read more.
 
 | Feature | What it does | Read more |
 |---|---|---|
-| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A local stand-in plays the phone, and `scripts/sams-monday.sh` plays a whole morning on it. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [Sam's Monday](docs/SAMS_MONDAY.md), [live setup](docs/WHATSAPP_SETUP.md), [the production](#interoperability-production) |
-| REST API and OpenAPI | 41 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
+| WhatsApp for Sam | An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A button sends a test message to your own number. A local stand-in plays the phone, and `scripts/sams-monday.sh` plays a whole morning on it. | [docs/WHATSAPP.md](docs/WHATSAPP.md), [Sam's Monday](docs/SAMS_MONDAY.md), [live setup](docs/WHATSAPP_SETUP.md), [the production](#interoperability-production) |
+| REST API and OpenAPI | 42 routes described in `openapi.yaml`, with a Swagger UI page that works offline. | [docs/API.md](docs/API.md) |
 | Power BI | A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. | [docs/POWER_BI.md](docs/POWER_BI.md) |
 
 **Engineering**
@@ -344,6 +373,7 @@ docs/                            the notes listed under Documentation, openapi.y
 | [docs/PLANNING.md](docs/PLANNING.md) | the plan, the actions, delivery slack, store orders, the reliability formula |
 | [docs/API.md](docs/API.md), [docs/openapi.yaml](docs/openapi.yaml) | the REST API |
 | [docs/WHATSAPP.md](docs/WHATSAPP.md) | the adapter, commands, live mode, the stand-in |
+| [docs/WHATSAPP_ADAPTER.md](docs/WHATSAPP_ADAPTER.md) | the adapter as a developer guide: parts, settings, limits, use in your own production |
 | [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step, with what we saw on Dec 18 |
 | [docs/SAMS_MONDAY.md](docs/SAMS_MONDAY.md) | the scripted morning on the stand-in, with its transcript |
 | [docs/POWER_BI.md](docs/POWER_BI.md), [bi/powerbi/README.md](bi/powerbi/README.md) | the SQL views and the Power BI report |

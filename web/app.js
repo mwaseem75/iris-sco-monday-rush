@@ -772,6 +772,21 @@
 
   /* whatsapp */
 
+  // where the stand-in phone is: the setting (an address or a path on this host), or this page's own host name on
+  // port 8089. On localhost it stays http://localhost:8089/
+  function standIn(number) {
+    var base;
+    if (saved.standInUrl) {
+      base = new URL(saved.standInUrl, location.origin).href;
+    } else if (['localhost', '127.0.0.1', '[::1]'].indexOf(location.hostname) >= 0) {
+      base = 'http://localhost:8089/';
+    } else {
+      base = location.protocol + '//' + location.hostname + ':8089/';
+    }
+    if (base.charAt(base.length - 1) !== '/' && base.indexOf('?') < 0) base += '/';
+    return number ? base + '?number=' + encodeURIComponent(number) : base;
+  }
+
   function showWhatsApp(status) {
     $('#wa-mode').value = status.mode;
     saved.whatsapp = status.mode;
@@ -781,8 +796,8 @@
       : 'No daily briefing is scheduled. Its time is set in UTC, not in Sam\'s local time.';
     var link = $('#wa-mock');
     link.hidden = status.mode !== 'mock';
-    // the stand-in listens on this machine only, on its default port
-    link.href = 'http://localhost:8089/';
+    saved.standInUrl = status.standInUrl || '';
+    link.href = standIn();
     var nodes = status.messages.map(function (message) {
       var who = message.direction === 'in' ? 'Sam' : 'To Sam';
       var failed = message.state.indexOf('failed') === 0;
@@ -801,6 +816,40 @@
 
   $('#wa-send').addEventListener('click', function () {
     change('Sending the briefing to Sam...', function () { return call('whatsapp/briefing', {}); });
+  });
+
+  $('#wa-test').addEventListener('submit', function (event) {
+    event.preventDefault();
+    var result = $('#wa-test-result');
+    var button = $('#wa-test-send');
+    var body = { number: $('#wa-number').value.trim() };
+    if ($('#wa-remember').checked) body.remember = true;
+    button.disabled = true;
+    result.className = 'sub';
+    result.textContent = 'Sending...';
+    call('whatsapp/test', body).then(function (answer) {
+      var nodes = [];
+      if (answer.sent) {
+        result.className = 'sub';
+        nodes.push('Sent to ' + answer.to + ' (' + answer.mode + ').');
+        if (answer.standInUrl) {
+          nodes.push(' ', el('a', { href: standIn(body.number), target: '_blank', rel: 'noopener' }, 'Open this phone'));
+          // another device reaches the stand-in by this machine's address, not by localhost
+          if (['localhost', '127.0.0.1', '[::1]'].indexOf(location.hostname) < 0) {
+            var address = standIn(body.number);
+            nodes.push(' Open on my phone: ', el('input', { type: 'text', readonly: 'readonly', value: address, size: String(address.length), 'aria-label': 'Address of this phone for another device' }));
+          }
+        }
+      } else {
+        result.className = 'sub error';
+        nodes.push('Not sent. ' + answer.reason + ' ' + answer.fix);
+      }
+      fill(result, nodes);
+      return load();
+    }, function (error) {
+      result.className = 'sub error';
+      result.textContent = 'Not sent. ' + error.message;
+    }).then(function () { button.disabled = false; });
   });
 
   /* settings header */
@@ -1129,7 +1178,7 @@
       } },
     { target: '#whatsapp', title: 'WhatsApp for Sam',
       text: function () {
-        return 'Sam gets the briefing on WhatsApp and can answer with APPROVE 1, UNDO, LOG, WHATIF Ribbon 3, HOLD, RELEASE or CHANGES. The test phone opens from here, so the whole conversation can be tried without a real number.';
+        return 'Sam gets the briefing on WhatsApp and can answer with APPROVE 1, UNDO, LOG, WHATIF Ribbon 3, HOLD, RELEASE or CHANGES. The test phone opens from here, and the panel can send a test message to your own number.';
       } },
     { target: 'footer', title: 'The API page and the self-check',
       text: function () {
@@ -1261,7 +1310,7 @@
   function openPhone() {
     var open = function () {
       var frame = $('#phone-frame');
-      if (!frame.getAttribute('src')) frame.setAttribute('src', 'http://localhost:8089/');
+      if (!frame.getAttribute('src')) frame.setAttribute('src', standIn());
       $('#phone').hidden = false;
       document.body.classList.add('phone-open');
       phoneWatch();

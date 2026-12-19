@@ -32,8 +32,9 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 | `GET /lots/expiring?limit=8` | the unexpired lots that expire first, with `held`; `limit` is 1 to 50; anything else gives 8 |
 | `GET /whatsapp/status` | channel mode, masked number, last 5 messages, webhook counts |
 | `GET /whatsapp/check` | setup check for live mode: each check with `ok` and a one-line fix, never a secret ([WHATSAPP_SETUP.md](WHATSAPP_SETUP.md)). A number that starts with `00`, or a phone number id that looks like a phone number, adds a line that is not ok |
-| `POST /whatsapp/settings` | `mode`, `samNumber`, `briefingTime`, `template`, `templateButton`, `decisionRequests`, `reminderMinutes`, `escalateMinutes`, `reminderSeconds`, `escalateSeconds`, `deputyNumber` ([WHATSAPP.md](WHATSAPP.md)) |
+| `POST /whatsapp/settings` | `mode`, `samNumber`, `briefingTime`, `standInUrl`, `template`, `templateButton`, `decisionRequests`, `reminderMinutes`, `escalateMinutes`, `reminderSeconds`, `escalateSeconds`, `deputyNumber` ([WHATSAPP.md](WHATSAPP.md)) |
 | `POST /whatsapp/briefing` | send the briefing now, `{}` |
+| `POST /whatsapp/test` | `{"number": "...", "remember": false}`: send a test to that number (digits only, 8 to 15, country code first, no `+`, no `00`). Mock mode sends a text and a card with three buttons and answers with `standInUrl`; live mode sends the template or a short text. A refusal by Meta answers 200 with `sent: false`, a plain `reason` and a `fix` (codes 131030, 131047, 131026, 190, 131009; any other code shows Meta's text). The answer shows only the last four digits. `samNumber` changes only with `remember: true` |
 | `POST /whatsapp/alerts` | run the alert check now, `{}` |
 
 The POSTs to `settings`, `weather/mode`, `weather/storm`, `whatsapp/...`, `decisions/undo` and `actions/{id}/decision` need a JSON
