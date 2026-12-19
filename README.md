@@ -1,19 +1,6 @@
 # Monday Rush
 
-[![install-test](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml/badge.svg)](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml)
-[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
-![Supply Chain Orchestrator 1.7.3](https://img.shields.io/badge/SCO-1.7.3-0b6b8a.svg)
-![InterSystems IRIS 2026.1](https://img.shields.io/badge/IRIS-2026.1-00b2a9.svg)
-![Install: docker compose](https://img.shields.io/badge/install-docker%20compose-2496ed.svg?logo=docker&logoColor=white)
-
-[![WhatsApp live send](https://img.shields.io/badge/WhatsApp-live%20send%20verified-25d366.svg?logo=whatsapp&logoColor=white)](#verified-live-on-whatsapp)
-[![Online demo](https://img.shields.io/badge/online-demo-1f6f8b.svg)](https://54-208-117-133.sslip.io/)
-[![Power BI](https://img.shields.io/badge/Power%20BI-project-f2c811.svg?logo=powerbi&logoColor=black)](docs/POWER_BI.md)
-[![IRIS Analytics](https://img.shields.io/badge/IRIS-Analytics%20dashboard-1f6f8b.svg)](#the-four-contest-tasks)
-[![Embedded Python](https://img.shields.io/badge/Embedded%20Python-supplier%20score-3776ab.svg?logo=python&logoColor=white)](#more-than-the-four-tasks)
-[![IPM module](https://img.shields.io/badge/IPM-module-6f42c1.svg)](docs/IPM.md)
-[![OpenAPI](https://img.shields.io/badge/OpenAPI-REST%20API-6ba539.svg?logo=openapiinitiative&logoColor=white)](docs/API.md)
-[![Checks](https://img.shields.io/badge/checks-verify%20and%20self--check-2ea44f.svg)](#how-to-verify)
+[![install-test](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml/badge.svg)](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE) ![Supply Chain Orchestrator 1.7.3](https://img.shields.io/badge/SCO-1.7.3-0b6b8a.svg) ![InterSystems IRIS 2026.1](https://img.shields.io/badge/IRIS-2026.1-00b2a9.svg) ![Install: docker compose](https://img.shields.io/badge/install-docker%20compose-2496ed.svg?logo=docker&logoColor=white) [![WhatsApp live send](https://img.shields.io/badge/WhatsApp-live%20send%20verified-25d366.svg?logo=whatsapp&logoColor=white)](#verified-live-on-whatsapp) [![Online demo](https://img.shields.io/badge/online-demo-1f6f8b.svg)](https://54-208-117-133.sslip.io/) [![Power BI](https://img.shields.io/badge/Power%20BI-project-f2c811.svg?logo=powerbi&logoColor=black)](docs/POWER_BI.md) [![IRIS Analytics](https://img.shields.io/badge/IRIS-Analytics%20dashboard-1f6f8b.svg)](#the-four-contest-tasks) [![Embedded Python](https://img.shields.io/badge/Embedded%20Python-supplier%20score-3776ab.svg?logo=python&logoColor=white)](#more-than-the-four-tasks) [![IPM module](https://img.shields.io/badge/IPM-module-6f42c1.svg)](docs/IPM.md) [![OpenAPI](https://img.shields.io/badge/OpenAPI-REST%20API-6ba539.svg?logo=openapiinitiative&logoColor=white)](docs/API.md) [![Checks](https://img.shields.io/badge/checks-verify%20and%20self--check-2ea44f.svg)](#how-to-verify)
 
 <!-- tldr:start -->
 **TL;DR**
