@@ -205,7 +205,7 @@ Synthetic rows in the contest CSV format in [frost-week folder](data/scenarios/f
 | Online Demo | https://54-208-117-133.sslip.io/ ([what is there](#online-demo)): the app on a small AWS server, HTTPS, no login, data reset every 3 hours | + |
 | Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [WhatsApp classes](src/MondayRush/WhatsApp), used by the briefing and the alerts ([WhatsApp guide](docs/WHATSAPP.md)) | + |
 | Find a Bug in Supply Chain Orchestrator | Two reports filed: [issue #111, creating a custom object removes the package-versions endpoints](https://github.com/intersystems-community/sco-bug-reports/issues/111), and [issue #112, LoadBOM returns OK after a failed load](https://github.com/intersystems-community/sco-bug-reports/issues/112) | + |
-| Complete the Survey | in progress |  |
+| Complete the Survey | Submitted on Dec 19, 2026 through the contest survey form. Proof: [the confirmation page](docs/img/survey-done.png). | + |
 | First Article on Developer Community | in progress |  |
 | Second Article on Developer Community | in progress |  |
 | Video | in progress |  |
