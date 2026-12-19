@@ -7,6 +7,7 @@
 ![Install: docker compose](https://img.shields.io/badge/install-docker%20compose-2496ed.svg?logo=docker&logoColor=white)
 
 [![WhatsApp live send](https://img.shields.io/badge/WhatsApp-live%20send%20verified-25d366.svg?logo=whatsapp&logoColor=white)](#verified-live-on-whatsapp)
+[![Online demo](https://img.shields.io/badge/online-demo-1f6f8b.svg)](https://54-208-117-133.sslip.io/)
 [![Power BI](https://img.shields.io/badge/Power%20BI-project-f2c811.svg?logo=powerbi&logoColor=black)](docs/POWER_BI.md)
 [![IRIS Analytics](https://img.shields.io/badge/IRIS-Analytics%20dashboard-1f6f8b.svg)](#the-four-contest-tasks)
 [![Embedded Python](https://img.shields.io/badge/Embedded%20Python-supplier%20score-3776ab.svg?logo=python&logoColor=white)](#more-than-the-four-tasks)
@@ -20,13 +21,14 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 - The four contest tasks: a supplier on-time KPI, the next lot to pack (skips expired and soon-to-expire lots), humidity alerts that open SCO issues, and a warehouse dashboard.
 - More: a verdict for every open store order, delivery slack per supplier, quality holds on lots, a "what changed" view, a print sheet, a guided tour, and approve or dismiss from a phone with WhatsApp (idea DPI-I-882).
 - Also: a REST API with an OpenAPI page, a Power BI project, an IPM module, Embedded Python, and a self-check page.
+- Try it online, no install and no login: https://54-208-117-133.sslip.io/ (the data resets every 3 hours; WhatsApp there is the local test phone).
 - Install with Docker: `docker compose up -d --build --wait`, then open http://localhost:52773/monday-rush/ and sign in as superuser / SYS.
 - Source and documentation: https://github.com/mwaseem75/iris-sco-monday-rush
 <!-- tldr:end -->
 
 <p align="center"><img src="docs/img/monday-top.png" width="900" alt="The Monday page on 11 December 2026: can we pack the plan, the first actions and the numbers"></p>
 
-[Try it](#try-it-in-three-minutes) · [Sam's Monday](#sams-monday-morning) · [Live on WhatsApp](#verified-live-on-whatsapp) · [WhatsApp adapter](#a-whatsapp-adapter-for-intersystems-iris) · [Features](#features) · [What Sam sees](#what-sam-sees) · [The four contest tasks](#the-four-contest-tasks) · [Bonus Table](#bonus-table) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
+[Online demo](#online-demo) · [Try it](#try-it-in-three-minutes) · [Sam's Monday](#sams-monday-morning) · [Live on WhatsApp](#verified-live-on-whatsapp) · [WhatsApp adapter](#a-whatsapp-adapter-for-intersystems-iris) · [Features](#features) · [What Sam sees](#what-sam-sees) · [The four contest tasks](#the-four-contest-tasks) · [Bonus Table](#bonus-table) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
 
 ## Sam's Monday morning
 
@@ -41,6 +43,10 @@ Two severity 1 actions are still waiting when he gets to the floor. The producti
 <p align="center"><img src="docs/img/sams-morning-storyboard.png" width="900" alt="Five steps of Sam's morning on the stand-in phone: briefing, list of actions, action card, Approve, and the deputy approving after a reminder"></p>
 
 These pictures come from the local stand-in that plays the phone, so you can play the same morning yourself without a Meta account (`scripts/sams-monday.sh`). The briefing and the alert have also been sent to a real phone through Meta's Cloud API; that proof is next.
+
+The page also fits a phone screen. Here it is opened in a phone browser on the online demo, with the Monday page on the left and Sam's chat on the right:
+
+<p align="center"><img src="docs/img/online-demo-phone.png" width="620" alt="Monday Rush on a phone: the Monday page, and Sam's phone with APPROVE 1 answered by the production"></p>
 
 ## Verified live on WhatsApp
 
@@ -125,6 +131,15 @@ Each row says what the feature does in a line or two, and where to read more.
 | Embedded Python | A supplier reliability score and a plain sentence per supplier, from its delivery history. | [more than the four tasks](#more-than-the-four-tasks) |
 | Second dataset | Install `frost-week` to see the plan, actions and supplier table change. | [frost-week](#a-second-dataset-frost-week) |
 | One-command install | Data and app are in the image; a GitHub workflow runs the install and the checks on every push. | [install](#install) |
+
+## Online demo
+
+Open https://54-208-117-133.sslip.io/ on a computer or a phone. There is no login and nothing to install. It is the same app as the Docker install, running on one small cloud server (Docker, with Caddy for HTTPS).
+
+- **What you can use:** the Monday page, the actions and their Why, store orders, delivery slack, quality holds, the print sheet, the tour, Sam's phone (the local stand-in, with `ACTIONS`, `APPROVE 1` and the rest), **Send me a test message**, the API page and the self-check page.
+- **What is not there:** the SCO management portal and the Analytics dashboard link, which stay closed to the public. WhatsApp is in mock mode, so no message leaves the server.
+- **Resets:** the demo goes back to its starting data every 3 hours, so one visitor's decisions do not stay for the next.
+- **Please be gentle:** it is one small server. It may be taken down after the contest.
 
 ## Try it in three minutes
 
@@ -213,7 +228,7 @@ Synthetic rows in the contest CSV format in [data/scenarios/frost-week](data/sce
 | Embedded Python | [python/mondayrush/lead_times.py](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table, in the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary`. 24 Python tests and 7 IRIS tests | + |
 | Docker Container Usage | [Dockerfile](Dockerfile) and [docker-compose.yml](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](#install)) | + |
 | IPM Package Deployment | [module.xml](module.xml) and [docs/IPM.md](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([scripts/ipm-load.sh](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
-| Online Demo | in progress |  |
+| Online Demo | https://54-208-117-133.sslip.io/ ([what is there](#online-demo)): the app on a small AWS server, HTTPS, no login, data reset every 3 hours | + |
 | Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [src/MondayRush/WhatsApp](src/MondayRush/WhatsApp), used by the briefing and the alerts ([docs/WHATSAPP.md](docs/WHATSAPP.md)) | + |
 | Find a Bug in Supply Chain Orchestrator | in progress |  |
 | Complete the Survey | in progress |  |
