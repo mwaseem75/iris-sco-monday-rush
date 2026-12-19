@@ -41,14 +41,7 @@ Monday Rush does not only talk to a stand-in. On Dec 18, 2026 the production sen
 
 <p align="center"><img src="docs/img/live-whatsapp-proof.png" width="900" alt="Two WhatsApp messages on a real phone, the morning briefing and the severity 1 alert, each next to the Visual Trace of its send: gate, WhatsAppCommands, WhatsApp.Operation, answer from Meta"></p>
 
-What is proven, and what is not:
-
-| | Status |
-|---|---|
-| Briefing and alerts leave the production (`WhatsAppCommands`, `WhatsApp.Operation`, the custom `OutboundAdapter`) and reach a real phone through Meta's Cloud API | **Verified live**, Dec 18, 2026, with Meta's test number |
-| Meta's callback check of the webhook (`hub.challenge` and the verify token) | Verified: Meta saved the callback URL |
-| Sam's replies and taps arriving from Meta | **Not verified live.** No message events reached the webhook during the test, so we stopped there |
-| Buttons, lists, decision requests with a deputy, and the whole of [Sam's Monday](docs/SAMS_MONDAY.md) | Tested on the local stand-in, with the message formats from Meta's documentation |
+Sending was tested live. Receiving Sam's replies from Meta was not: no message events reached the webhook during my test. Buttons, lists, decision requests with a deputy and the whole of [Sam's Monday](docs/SAMS_MONDAY.md) were tried on the local stand-in, using the message formats from Meta's documentation.
 
 To repeat it with your own Meta account, follow [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md). Without one, the stand-in plays the phone: `scripts/sams-monday.sh`.
 
@@ -187,13 +180,13 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 
 - **Basket readiness.** A greedy plan serves demand by need date from stock (first expiry first, 21 days left) and open deliveries. `riskAdjusted` (default) adds each supplier's usual delay. Result: 7,202 of 10,577 baskets (68.1%) and $190,716 of revenue at risk. Rules: [docs/PLANNING.md](docs/PLANNING.md).
 - **Ranked actions with Why.** 52 actions (reorder, expedite, call supplier, use first, sell off, write off; 49 wait for a decision on the page), ranked by severity and then money at stake, each with a one-line reason, and up to five lines of evidence. Reorder, expedite and use-first actions also have a decide-by date. Severity 1 to 3 become SCO issues; approve, snooze and dismiss change them, and Undo (on the page or `UNDO` on the phone) takes a decision back. "Decisions today" logs who decided what, and where.
-- **Store orders.** Every open store order gets a verdict: ships now, ships when a delivery arrives (with the date and the supplier), or blocked (with the part it waits for). 504 orders: 185 ship now, 319 ship later, 0 blocked, 82 already late. Orders are served by promise date, then order date. Page, `GET /monday-rush/orders`, WhatsApp `ORDERS`. Rule and limits: [docs/PLANNING.md](docs/PLANNING.md#store-orders).
+- **Store orders.** Every open store order gets a verdict: ships now, ships when a delivery arrives (with the date and the supplier), or blocked (with the part it waits for). 504 orders: 185 ship now, 319 ship later, 0 blocked, 82 already late. Orders are served by promise date, then order date. Page, `GET /monday-rush/orders`, WhatsApp `ORDERS`. Rule and limits: [the planning notes](docs/PLANNING.md#store-orders).
 - **Delivery slack.** Runs the plan with one supplier's deliveries pushed back by 0 to 14 days. North Pole Confections has 0 days of slack, Harvest Hollow Nut Co. 1, Ribbon & Box Packaging 2, Cocoa Ridge Chocolatiers 4, Prairie Crunch Snacks 10, Golden Oven Bakery 14 or more. `GET /monday-rush/slack`, the panel, WhatsApp `WHATIF Ribbon 3`.
 - **Quality holds.** A hold takes one lot out of the plan, the actions, the next-lot answer and the store orders, for example after a failed inspection. It is kept in `^MondayRush`, can be released, and never changes SCO's own tables. `GET` and `POST /monday-rush/holds`, `DELETE /monday-rush/holds/{lotId}`, the Hold button, WhatsApp `HOLD` and `RELEASE`. SCO's own cube KPIs read SCO's data and do not see holds.
 - **What changed.** **Mark as reviewed** keeps the plan; the panel and `GET /monday-rush/changes` compare the plan with it: packable baskets, revenue at risk, new and gone actions, holds, humidity.
 - **Print Monday sheet.** One page (A4 or Letter) with the top actions, suppliers to call, orders that will miss their promise, lots expiring first, holds and humidity.
 - **Tour.** Nine steps over the real page, also at `?tour=1`. It changes nothing.
-- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account. The briefing and an alert were sent to a real phone through Meta's Cloud API on Dec 18, 2026; receiving Sam's replies from Meta was not verified, and everything else was tried on the stand-in only ([what is proven](#verified-live-on-whatsapp)). [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) is the setup guide. See [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
+- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account. The briefing and an alert were sent to a real phone through Meta's Cloud API on Dec 18, 2026; receiving Sam's replies from Meta was not verified, and everything else was tried on the stand-in only ([more on this](#verified-live-on-whatsapp)). [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) is the setup guide. See [docs/WHATSAPP.md](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
 - **Power BI.** A Power BI Project in [bi/powerbi](bi/powerbi) over the read-only views `MondayRush.Bi*` (ODBC, `localhost:1973`, namespace `SC`): pick a supplier, see its late shipments, decide whom to call. Windows only. See [docs/POWER_BI.md](docs/POWER_BI.md).
 - **IPM.** `module.xml`, module `monday-rush` 1.0.0; `bash scripts/ipm-load.sh` loads it in the running container. See [docs/IPM.md](docs/IPM.md).
 - **Embedded Python.** `python/mondayrush/lead_times.py` (standard library only) scores each supplier's reliability from its delivery history, for example "Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3 extra days, 6 in a bad week."
@@ -204,7 +197,7 @@ More pictures: [docs/SCREENS.md](docs/SCREENS.md).
 
 ### A second dataset: frost-week
 
-Synthetic rows in the contest CSV format in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py): a supplier (Mistletoe Imports) with 12 purchase orders and shipments, 9 lots of PART001, PART004 and PART008, and 8 late sales orders. Install it with `-Scenario frost-week` / `--scenario frost-week`; the image is rebuilt, and an install without the option goes back. Then Mistletoe Imports tops the supplier table (70.0% late), the top reorder drops to 10,386 Chocolate Santas, and 7,490 baskets can be packed. Before and after: [data/DATA.md](data/DATA.md#what-it-changes).
+Synthetic rows in the contest CSV format in [data/scenarios/frost-week](data/scenarios/frost-week), written by [scripts/make-scenario-dataset.py](scripts/make-scenario-dataset.py): a supplier (Mistletoe Imports) with 12 purchase orders and shipments, 9 lots of PART001, PART004 and PART008, and 8 late sales orders. Install it with `-Scenario frost-week` / `--scenario frost-week`; the image is rebuilt, and an install without the option goes back. Then Mistletoe Imports tops the supplier table (70.0% late), the top reorder drops to 10,386 Chocolate Santas, and 7,490 baskets can be packed. Before and after: [the dataset notes](data/DATA.md#what-it-changes).
 
 ## Bonus Table
 
@@ -266,7 +259,7 @@ bash scripts/install.sh                                         # Git Bash, Linu
 | `-Workbench` / `--workbench` | [SCO Workbench](https://github.com/intersystems-community/sco-workbench) at commit `552b3cc` on http://localhost:3000/workbench?view=dashboard, with `dashboards/monday-rush.json` |
 | `-Ipm` / `--ipm` | loads the app as an IPM module ([docs/IPM.md](docs/IPM.md)) |
 
-**Stop and reset.** `docker compose stop` keeps the data; `docker compose down -v` returns to the data in the image. A second copy needs its own `COMPOSE_PROJECT_NAME`. For a single container: `docker build -t monday-rush . && docker run -d -p 52773:52773 -e EMBED_FEEDS=1 monday-rush` ([docs/DEMO.md](docs/DEMO.md#one-container)). The SCO portal is at http://localhost:52773/csp/sys/UtilHome.csp. Apple Silicon: only amd64 was tested.
+**Stop and reset.** `docker compose stop` keeps the data; `docker compose down -v` returns to the data in the image. A second copy needs its own `COMPOSE_PROJECT_NAME`. For a single container: `docker build -t monday-rush . && docker run -d -p 52773:52773 -e EMBED_FEEDS=1 monday-rush` ([the demo notes](docs/DEMO.md#one-container)). The SCO portal is at http://localhost:52773/csp/sys/UtilHome.csp. Apple Silicon: only amd64 was tested.
 
 ## Troubleshooting
 
@@ -376,7 +369,7 @@ docs/                            the notes listed under Documentation, openapi.y
 | [docs/API.md](docs/API.md), [docs/openapi.yaml](docs/openapi.yaml) | the REST API |
 | [docs/WHATSAPP.md](docs/WHATSAPP.md) | the adapter, commands, live mode, the stand-in |
 | [docs/WHATSAPP_ADAPTER.md](docs/WHATSAPP_ADAPTER.md) | the adapter as a developer guide: parts, settings, limits, use in your own production |
-| [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step, with what we saw on Dec 18 |
+| [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step, with what I saw on Dec 18 |
 | [docs/SAMS_MONDAY.md](docs/SAMS_MONDAY.md) | the scripted morning on the stand-in, with its transcript |
 | [docs/POWER_BI.md](docs/POWER_BI.md), [bi/powerbi/README.md](bi/powerbi/README.md) | the SQL views and the Power BI report |
 | [docs/IPM.md](docs/IPM.md) | the module and how it is loaded |

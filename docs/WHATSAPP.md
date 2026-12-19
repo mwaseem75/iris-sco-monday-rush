@@ -213,7 +213,7 @@ The **Send me a test message** button of the WhatsApp panel (or `POST /monday-ru
 
 ## Live mode
 
-The full guide, with what we saw in the live test on Dec 18, is [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md);
+The full guide, with what I saw in the live test on Dec 18, is [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md);
 `scripts/whatsapp-check.sh` (or `.ps1`) lists what is still missing. In short: you need a Meta business account with a WhatsApp business number, its phone number id, an access
 token, the app secret, and a public HTTPS address.
 

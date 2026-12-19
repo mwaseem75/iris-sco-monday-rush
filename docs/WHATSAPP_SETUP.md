@@ -1,7 +1,7 @@
 # WhatsApp setup, from zero to a first live message
 
 > **What was verified live, on Dec 18, 2026, with Meta's test number:** the production sent the briefing and an
-> alert through Meta's Cloud API to a real phone, and Meta accepted our webhook callback URL and verify token.
+> alert through Meta's Cloud API to a real phone, and Meta accepted my webhook callback URL and verify token.
 > **Not verified:** receiving Sam's replies from Meta. No message events reached the webhook (see
 > [Troubleshooting](#11-troubleshooting)). Buttons, lists, decision requests, the deputy and Sam's Monday were tried
 > on the local stand-in only.
