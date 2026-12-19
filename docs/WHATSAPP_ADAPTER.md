@@ -7,6 +7,8 @@ or SCO, so it can go into any production. Not made or endorsed by Meta or WhatsA
 
 ## The four parts
 
+<p align="center"><img src="img/whatsapp-architecture.png" width="760" alt="Out through an adapter, in through a signed webhook: the operation and its outbound adapter send to Meta, the webhook and the inbound service bring messages into your business process"></p>
+
 **`OutboundAdapter`** (`Ens.OutboundAdapter`) builds the Cloud API calls and sends them with `%Net.HttpRequest`.
 It has `SendText`, `SendTemplate` (with an optional quick reply button), `SendButtons` and `SendList`. Texts
 that are too long for their place are shortened with three dots, and more buttons or rows than the API
