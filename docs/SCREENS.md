@@ -175,9 +175,3 @@ The same steps as an animation, about 20 seconds:
 The Workbench layout needs its own container, so this is an older picture.
 
 ![The Workbench dashboard](img/workbench-dashboard.png)
-
-## Survey
-
-The confirmation page of the contest survey, Dec 19, 2026.
-
-![The survey confirmation page](img/survey-done.png)

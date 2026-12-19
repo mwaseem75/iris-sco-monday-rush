@@ -170,6 +170,22 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 
 <p align="center"><img src="docs/img/analytics-dashboard.png" width="720" alt="The IRIS Analytics dashboard: six gauges, then charts and tables for expiring stock, late orders, revenue by basket and supplier deliveries"></p>
 
+## Power BI report
+
+A Power BI Project over read-only SQL views (`MondayRush.Bi*`), with three pages for Sam's questions. Setup and the report file are in the [Power BI guide](docs/POWER_BI.md).
+
+**Whom do I call?** A supplier slicer, KPI cards, a supplier table sorted by revenue at risk, and the late shipments of the chosen supplier.
+
+<p align="center"><img src="docs/img/powerbi-whom-to-call.png" width="760" alt="Power BI page: whom do I call? Supplier slicer, KPI cards, supplier table and late shipments"></p>
+
+**What expires?** A product slicer and the lots table, coloured by days left.
+
+<p align="center"><img src="docs/img/powerbi-what-expires.png" width="760" alt="Power BI page: what expires? A product slicer and the lots table coloured by days left"></p>
+
+**Can we pack the plan?** Readiness by basket, with the part that runs short first.
+
+<p align="center"><img src="docs/img/powerbi-can-we-pack.png" width="760" alt="Power BI page: can we pack the plan? Readiness by basket"></p>
+
 ## More than the four tasks
 
 - **Basket readiness.** A greedy plan serves demand by need date from stock (first expiry first, 21 days left) and open deliveries. `riskAdjusted` (default) adds each supplier's usual delay. Result: 7,202 of 10,577 baskets (68.1%) and $190,716 of revenue at risk. Rules: [planning notes](docs/PLANNING.md).
@@ -205,7 +221,7 @@ Synthetic rows in the contest CSV format in [frost-week folder](data/scenarios/f
 | Online Demo | https://54-208-117-133.sslip.io/ ([what is there](#online-demo)): the app on a small AWS server, HTTPS, no login, data reset every 3 hours | + |
 | Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [WhatsApp classes](src/MondayRush/WhatsApp), used by the briefing and the alerts ([WhatsApp guide](docs/WHATSAPP.md)) | + |
 | Find a Bug in Supply Chain Orchestrator | Two reports filed: [issue #111, creating a custom object removes the package-versions endpoints](https://github.com/intersystems-community/sco-bug-reports/issues/111), and [issue #112, LoadBOM returns OK after a failed load](https://github.com/intersystems-community/sco-bug-reports/issues/112) | + |
-| Complete the Survey | Submitted on Dec 19, 2026 through the contest survey form. Proof: [the confirmation page](docs/img/survey-done.png). | + |
+| Complete the Survey | Submitted on Dec 19, 2026 through the contest survey form. | + |
 | First Article on Developer Community | in progress |  |
 | Second Article on Developer Community | in progress |  |
 | Video | in progress |  |
