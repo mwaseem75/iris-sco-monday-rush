@@ -222,8 +222,8 @@ Synthetic rows in the contest CSV format in [frost-week folder](data/scenarios/f
 | Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [WhatsApp classes](src/MondayRush/WhatsApp), used by the briefing and the alerts ([WhatsApp guide](docs/WHATSAPP.md)) | + |
 | Find a Bug in Supply Chain Orchestrator | Two reports filed: [issue #111, creating a custom object removes the package-versions endpoints](https://github.com/intersystems-community/sco-bug-reports/issues/111), and [issue #112, LoadBOM returns OK after a failed load](https://github.com/intersystems-community/sco-bug-reports/issues/112) | + |
 | Complete the Survey | Submitted on Dec 19, 2026 through the contest survey form. | + |
-| First Article on Developer Community | in progress |  |
-| Second Article on Developer Community | in progress |  |
+| First Article on Developer Community | [Monday Rush: what do I do first on Monday morning? An add-on for Supply Chain Orchestrator](https://community.intersystems.com/post/monday-rush-what-do-i-do-first-monday-morning-add-supply-chain-orchestrator) | + |
+| Second Article on Developer Community | [Monday Rush: a WhatsApp adapter for InterSystems IRIS productions](https://community.intersystems.com/post/monday-rush-whatsapp-adapter-intersystems-iris-productions) | + |
 | Video | in progress |  |
 
 ## Three-minute tour for reviewers
