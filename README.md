@@ -1,6 +1,6 @@
 # Monday Rush
 
-[![install-test](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml/badge.svg)](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE) ![Supply Chain Orchestrator 1.7.3](https://img.shields.io/badge/SCO-1.7.3-0b6b8a.svg) ![InterSystems IRIS 2026.1](https://img.shields.io/badge/IRIS-2026.1-00b2a9.svg) ![Install: docker compose](https://img.shields.io/badge/install-docker%20compose-2496ed.svg?logo=docker&logoColor=white) [![WhatsApp live send](https://img.shields.io/badge/WhatsApp-live%20send%20verified-25d366.svg?logo=whatsapp&logoColor=white)](#verified-live-on-whatsapp) [![Online demo](https://img.shields.io/badge/online-demo-1f6f8b.svg)](https://54-208-117-133.sslip.io/) [![Power BI](https://img.shields.io/badge/Power%20BI-project-f2c811.svg?logo=powerbi&logoColor=black)](docs/POWER_BI.md) [![IRIS Analytics](https://img.shields.io/badge/IRIS-Analytics%20dashboard-1f6f8b.svg)](#the-four-contest-tasks) [![Embedded Python](https://img.shields.io/badge/Embedded%20Python-supplier%20score-3776ab.svg?logo=python&logoColor=white)](#more-than-the-four-tasks) [![IPM module](https://img.shields.io/badge/IPM-module-6f42c1.svg)](docs/IPM.md) [![OpenAPI](https://img.shields.io/badge/OpenAPI-REST%20API-6ba539.svg?logo=openapiinitiative&logoColor=white)](docs/API.md) [![Checks](https://img.shields.io/badge/checks-verify%20and%20self--check-2ea44f.svg)](#how-to-verify)
+[![install-test](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml/badge.svg)](https://github.com/mwaseem75/iris-sco-monday-rush/actions/workflows/install-test.yml) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE) ![Supply Chain Orchestrator 1.7.3](https://img.shields.io/badge/SCO-1.7.3-0b6b8a.svg) ![InterSystems IRIS 2026.1](https://img.shields.io/badge/IRIS-2026.1-00b2a9.svg) ![Install: docker compose](https://img.shields.io/badge/install-docker%20compose-2496ed.svg?logo=docker&logoColor=white) [![WhatsApp live send](https://img.shields.io/badge/WhatsApp-live%20send%20verified-25d366.svg?logo=whatsapp&logoColor=white)](https://github.com/mwaseem75/iris-sco-monday-rush#verified-live-on-whatsapp) [![Online demo](https://img.shields.io/badge/online-demo-1f6f8b.svg)](https://54-208-117-133.sslip.io/) [![Power BI](https://img.shields.io/badge/Power%20BI-project-f2c811.svg?logo=powerbi&logoColor=black)](docs/POWER_BI.md) [![IRIS Analytics](https://img.shields.io/badge/IRIS-Analytics%20dashboard-1f6f8b.svg)](https://github.com/mwaseem75/iris-sco-monday-rush#the-four-contest-tasks) [![Embedded Python](https://img.shields.io/badge/Embedded%20Python-supplier%20score-3776ab.svg?logo=python&logoColor=white)](https://github.com/mwaseem75/iris-sco-monday-rush#more-than-the-four-tasks) [![IPM module](https://img.shields.io/badge/IPM-module-6f42c1.svg)](docs/IPM.md) [![OpenAPI](https://img.shields.io/badge/OpenAPI-REST%20API-6ba539.svg?logo=openapiinitiative&logoColor=white)](docs/API.md) [![Checks](https://img.shields.io/badge/checks-verify%20and%20self--check-2ea44f.svg)](https://github.com/mwaseem75/iris-sco-monday-rush#how-to-verify)
 
 <!-- tldr:start -->
 **TL;DR**
@@ -15,7 +15,7 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 
 <p align="center"><img src="docs/img/monday-top.png" width="900" alt="The Monday page on 11 December 2026: can we pack the plan, the first actions and the numbers"></p>
 
-[Online demo](#online-demo) · [Try it](#try-it-in-three-minutes) · [Sam's Monday](#sams-monday-morning) · [Live on WhatsApp](#verified-live-on-whatsapp) · [WhatsApp adapter](#a-whatsapp-adapter-for-intersystems-iris) · [Features](#features) · [What Sam sees](#what-sam-sees) · [The four contest tasks](#the-four-contest-tasks) · [Bonus Table](#bonus-table) · [Install](#install) · [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
+[Online demo](https://github.com/mwaseem75/iris-sco-monday-rush#online-demo) · [Try it](https://github.com/mwaseem75/iris-sco-monday-rush#try-it-in-three-minutes) · [Sam's Monday](https://github.com/mwaseem75/iris-sco-monday-rush#sams-monday-morning) · [Live on WhatsApp](https://github.com/mwaseem75/iris-sco-monday-rush#verified-live-on-whatsapp) · [WhatsApp adapter](https://github.com/mwaseem75/iris-sco-monday-rush#a-whatsapp-adapter-for-intersystems-iris) · [Features](https://github.com/mwaseem75/iris-sco-monday-rush#features) · [What Sam sees](https://github.com/mwaseem75/iris-sco-monday-rush#what-sam-sees) · [The four contest tasks](https://github.com/mwaseem75/iris-sco-monday-rush#the-four-contest-tasks) · [Bonus Table](https://github.com/mwaseem75/iris-sco-monday-rush#bonus-table) · [Install](https://github.com/mwaseem75/iris-sco-monday-rush#install) · [Troubleshooting](https://github.com/mwaseem75/iris-sco-monday-rush#troubleshooting) · [Documentation](https://github.com/mwaseem75/iris-sco-monday-rush#documentation)
 
 ## Sam's Monday morning
 
@@ -63,7 +63,7 @@ Details, settings, limits and code: [adapter guide](docs/WHATSAPP_ADAPTER.md). A
 ## Why Monday Rush is different
 
 1. **It says what to do first, not only what is wrong.** 52 actions, ranked by severity and then by the money at stake. Each one has a reason and up to five lines of evidence that you can open.
-2. **Sam can decide from his phone.** A WhatsApp adapter, operation and service (idea DPI-I-882). Type `APPROVE 1` in the chat and the action moves to "Approved" on the board. The briefing and alert were sent to a real phone through Meta's Cloud API on Dec 18 ([proof](#verified-live-on-whatsapp)); replies and buttons are tested on the local stand-in.
+2. **Sam can decide from his phone.** A WhatsApp adapter, operation and service (idea DPI-I-882). Type `APPROVE 1` in the chat and the action moves to "Approved" on the board. The briefing and alert were sent to a real phone through Meta's Cloud API on Dec 18 ([proof](https://github.com/mwaseem75/iris-sco-monday-rush#verified-live-on-whatsapp)); replies and buttons are tested on the local stand-in.
 3. **It writes back to SCO.** Approve, snooze and dismiss change the action's SCO issue, so SCO stays the place where the decision is recorded.
 4. **Every figure can be checked.** `verify` recomputes the numbers from the CSV files with separate code and compares them with the app, and the app has a 17-check self-check page. The plan is a greedy rule you can follow by hand. There is no model in the loop.
 5. **It goes past the four tasks.** Every open store order gets a verdict (ships now, ships when a delivery arrives, or blocked), each supplier gets a delivery slack in days, and a lot can be put on quality hold.
@@ -77,34 +77,34 @@ Each row says what the feature does in a line or two, and where to read more.
 
 | Feature | What it does | Read more |
 |---|---|---|
-| Supplier on-time KPI | On-time delivery by supplier and carrier, from purchase orders and supply shipments. Overall 82.8%; Ribbon & Box Packaging is best, Prairie Crunch Snacks worst. | [the four contest tasks](#the-four-contest-tasks) |
-| Next lot to pack | `GET /monday-rush/lots/next?item=PART004` returns the lot that expires next and skips empty, expired and too-soon lots, with the reason when nothing qualifies. | [task 2](#the-four-contest-tasks), [API](docs/API.md) |
-| Humidity alerts | An Interoperability production reads a weather feed and keeps one SCO issue open per location while humidity is high. Replay, live and storm modes. | [task 3](#the-four-contest-tasks) |
-| Warehouse dashboard | Expiring stock, late sales orders and revenue by product on the Monday page, an IRIS Analytics dashboard and a Workbench layout. | [task 4](#the-four-contest-tasks), [screens](docs/SCREENS.md) |
+| Supplier on-time KPI | On-time delivery by supplier and carrier, from purchase orders and supply shipments. Overall 82.8%; Ribbon & Box Packaging is best, Prairie Crunch Snacks worst. | [the four contest tasks](https://github.com/mwaseem75/iris-sco-monday-rush#the-four-contest-tasks) |
+| Next lot to pack | `GET /monday-rush/lots/next?item=PART004` returns the lot that expires next and skips empty, expired and too-soon lots, with the reason when nothing qualifies. | [task 2](https://github.com/mwaseem75/iris-sco-monday-rush#the-four-contest-tasks), [API](docs/API.md) |
+| Humidity alerts | An Interoperability production reads a weather feed and keeps one SCO issue open per location while humidity is high. Replay, live and storm modes. | [task 3](https://github.com/mwaseem75/iris-sco-monday-rush#the-four-contest-tasks) |
+| Warehouse dashboard | Expiring stock, late sales orders and revenue by product on the Monday page, an IRIS Analytics dashboard and a Workbench layout. | [task 4](https://github.com/mwaseem75/iris-sco-monday-rush#the-four-contest-tasks), [screens](docs/SCREENS.md) |
 
 **What Sam gets beyond the tasks**
 
 - **Basket readiness plan.** Can we pack the plan? Serves demand by need date from stock and open deliveries, first expiry first, and adds each supplier's usual delay. More: [planning notes](docs/PLANNING.md).
 - **Ranked actions with Why.** 52 actions (reorder, expedite, call supplier, use first, sell off, write off), ranked by severity and money at stake, each with its evidence. More: [planning notes](docs/PLANNING.md).
-- **Write-back to SCO.** Approve, snooze and dismiss change the action's SCO issue, so SCO stays the record of the decision. More: [more than the four tasks](#more-than-the-four-tasks).
+- **Write-back to SCO.** Approve, snooze and dismiss change the action's SCO issue, so SCO stays the record of the decision. More: [more than the four tasks](https://github.com/mwaseem75/iris-sco-monday-rush#more-than-the-four-tasks).
 - **Store order desk.** Every open store order gets a verdict: ships now, ships when a delivery arrives, or blocked. More: [store orders](docs/PLANNING.md#store-orders).
 - **Delivery slack.** How many days each supplier can be late before baskets are lost. More: [planning notes](docs/PLANNING.md).
-- **Quality holds.** Take one lot out of the plan after a failed inspection, and release it later. More: [more than the four tasks](#more-than-the-four-tasks).
-- **What changed, print sheet, tour.** Compare today with the plan Sam last reviewed, print a one-page Monday sheet, or take a nine-step tour of the page. More: [more than the four tasks](#more-than-the-four-tasks).
+- **Quality holds.** Take one lot out of the plan after a failed inspection, and release it later. More: [more than the four tasks](https://github.com/mwaseem75/iris-sco-monday-rush#more-than-the-four-tasks).
+- **What changed, print sheet, tour.** Compare today with the plan Sam last reviewed, print a one-page Monday sheet, or take a nine-step tour of the page. More: [more than the four tasks](https://github.com/mwaseem75/iris-sco-monday-rush#more-than-the-four-tasks).
 
 **Channels and reports**
 
-- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A button sends a test message to your own number. A local stand-in plays the phone, and `scripts/sams-monday.sh` plays a whole morning on it. More: [WhatsApp guide](docs/WHATSAPP.md), [Sam's Monday](docs/SAMS_MONDAY.md), [live setup](docs/WHATSAPP_SETUP.md), [the production](#interoperability-production).
+- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam reads the briefing and decides by reply or by tapping reply buttons and list rows, with an optional card, reminder and deputy for each new severity 1 action: `ACTIONS`, `APPROVE 1`, `ORDERS`, `WHATIF`. A button sends a test message to your own number. A local stand-in plays the phone, and `scripts/sams-monday.sh` plays a whole morning on it. More: [WhatsApp guide](docs/WHATSAPP.md), [Sam's Monday](docs/SAMS_MONDAY.md), [live setup](docs/WHATSAPP_SETUP.md), [the production](https://github.com/mwaseem75/iris-sco-monday-rush#interoperability-production).
 - **REST API and OpenAPI.** 42 routes described in `openapi.yaml`, with a Swagger UI page that works offline. More: [API guide](docs/API.md).
 - **Power BI.** A Power BI Project over read-only SQL views: pick a supplier, see its late shipments, decide whom to call. More: [Power BI guide](docs/POWER_BI.md).
 
 **Engineering**
 
-- **Checks you can run.** `verify` recomputes the numbers from the CSV files with separate code; a self-check page runs 17 checks in about a second. More: [how to verify](#how-to-verify).
+- **Checks you can run.** `verify` recomputes the numbers from the CSV files with separate code; a self-check page runs 17 checks in about a second. More: [how to verify](https://github.com/mwaseem75/iris-sco-monday-rush#how-to-verify).
 - **IPM module.** `module.xml`, module `monday-rush` 1.0.0, loaded in the running container with one script. More: [IPM guide](docs/IPM.md).
-- **Embedded Python.** A supplier reliability score and a plain sentence per supplier, from its delivery history. More: [more than the four tasks](#more-than-the-four-tasks).
-- **Second dataset.** Install `frost-week` to see the plan, actions and supplier table change. More: [frost-week](#a-second-dataset-frost-week).
-- **One-command install.** Data and app are in the image; a GitHub workflow runs the install and the checks on every push. More: [install](#install).
+- **Embedded Python.** A supplier reliability score and a plain sentence per supplier, from its delivery history. More: [more than the four tasks](https://github.com/mwaseem75/iris-sco-monday-rush#more-than-the-four-tasks).
+- **Second dataset.** Install `frost-week` to see the plan, actions and supplier table change. More: [frost-week](https://github.com/mwaseem75/iris-sco-monday-rush#a-second-dataset-frost-week).
+- **One-command install.** Data and app are in the image; a GitHub workflow runs the install and the checks on every push. More: [install](https://github.com/mwaseem75/iris-sco-monday-rush#install).
 
 ## Online demo
 
@@ -160,7 +160,7 @@ Numbers are for `asOf` 2026-12-11 and a 21 day minimum. All dates in the app fol
 | 3 | "ingest humidity data for the warehouse location from a weather source, and create an issue when humidity is high" | `MondayRush.WeatherAdapter`, issue `MR-HUMIDITY-LOC-WARE-001` | press **Start test storm** on the page, then open SCO's issue list |
 | 4 | "a dashboard with the KPIs you think Sam cares about most, such as % expiring inventory, # of late sales orders, total revenue by product, and the above functionality" | the Monday page, an Analytics dashboard, a Workbench layout | open http://localhost:52773/monday-rush/ |
 
-**1. Supplier on-time.** Three KPIs on `SupplyShipmentCube`, by supplier or carrier. On time means delivered on or before the purchase order's requested delivery date. Best are Ribbon & Box Packaging (97.4%) and North Pole Confections (94.4%), worst Prairie Crunch Snacks (59.6%) and Golden Oven Bakery (63.7%); overall 1,381 of 1,667 (82.8%). The Suppliers table also shows a reliability score ([Embedded Python](#more-than-the-four-tasks)).
+**1. Supplier on-time.** Three KPIs on `SupplyShipmentCube`, by supplier or carrier. On time means delivered on or before the purchase order's requested delivery date. Best are Ribbon & Box Packaging (97.4%) and North Pole Confections (94.4%), worst Prairie Crunch Snacks (59.6%) and Golden Oven Bakery (63.7%); overall 1,381 of 1,667 (82.8%). The Suppliers table also shows a reliability score ([Embedded Python](https://github.com/mwaseem75/iris-sco-monday-rush#more-than-the-four-tasks)).
 
 **2. Next lot to pack.** `item` is a part id in any letter case, or a product name. Empty lots are ignored, expired means before `asOf`, too soon means before `asOf` plus 21 days. A lot that expires exactly on day 21 is usable (the `boundary` setting reads it the other way). An unknown item is a 404; an item with nothing usable is a 200 with `lot: null`, a reason and the skipped lots. Checked for all 16 parts; PART004 gives lot `d205327a` and skips four.
 
@@ -196,7 +196,7 @@ A Power BI Project over read-only SQL views (`MondayRush.Bi*`), with three pages
 - **What changed.** **Mark as reviewed** keeps the plan; the panel and `GET /monday-rush/changes` compare the plan with it: packable baskets, revenue at risk, new and gone actions, holds, humidity.
 - **Print Monday sheet.** One page (A4 or Letter) with the top actions, suppliers to call, orders that will miss their promise, lots expiring first, holds and humidity.
 - **Tour.** Nine steps over the real page, also at `?tour=1`. It changes nothing.
-- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account. The briefing and an alert were sent to a real phone through Meta's Cloud API on Dec 18, 2026; receiving Sam's replies from Meta was not verified, and everything else was tried on the stand-in only ([more on this](#verified-live-on-whatsapp)). [setup guide](docs/WHATSAPP_SETUP.md) is the setup guide. See [WhatsApp guide](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
+- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account. The briefing and an alert were sent to a real phone through Meta's Cloud API on Dec 18, 2026; receiving Sam's replies from Meta was not verified, and everything else was tried on the stand-in only ([more on this](https://github.com/mwaseem75/iris-sco-monday-rush#verified-live-on-whatsapp)). [setup guide](docs/WHATSAPP_SETUP.md) is the setup guide. See [WhatsApp guide](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
 - **Power BI.** A Power BI Project in [Power BI project](bi/powerbi) over the read-only views `MondayRush.Bi*` (ODBC, `localhost:1973`, namespace `SC`): pick a supplier, see its late shipments, decide whom to call. Windows only. See [Power BI guide](docs/POWER_BI.md).
 - **IPM.** `module.xml`, module `monday-rush` 1.0.0; `bash scripts/ipm-load.sh` loads it in the running container. See [IPM guide](docs/IPM.md).
 - **Embedded Python.** `python/mondayrush/lead_times.py` (standard library only) scores each supplier's reliability from its delivery history, for example "Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3 extra days, 6 in a bad week."
@@ -213,12 +213,12 @@ Synthetic rows in the contest CSV format in [frost-week folder](data/scenarios/f
 
 | Bonus Title | Proof | Added with "+" |
 |---|---|---|
-| Build Your Own Dataset | The `frost-week` scenario in [frost-week folder](data/scenarios/frost-week), written by [dataset script](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](#a-second-dataset-frost-week), [dataset notes](data/DATA.md)) | + |
+| Build Your Own Dataset | The `frost-week` scenario in [frost-week folder](data/scenarios/frost-week), written by [dataset script](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](https://github.com/mwaseem75/iris-sco-monday-rush#a-second-dataset-frost-week), [dataset notes](data/DATA.md)) | + |
 | Business Intelligence Visualization | Power BI only. A Power BI Project in [Power BI project](bi/powerbi) over read-only SQL views, with [Power BI guide](docs/POWER_BI.md). The report file is [Power BI report](bi/MondayRush.pbix) (a PDF copy is [PDF](bi/MondayRush.pdf)), three pages: [whom to call](docs/img/powerbi-whom-to-call.png), [what expires](docs/img/powerbi-what-expires.png), [can we pack](docs/img/powerbi-can-we-pack.png) | + |
 | Embedded Python | [lead-times script](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table, in the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary`. 24 Python tests and 7 IRIS tests | + |
-| Docker Container Usage | [Dockerfile](Dockerfile) and [compose file](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](#install)) | + |
+| Docker Container Usage | [Dockerfile](Dockerfile) and [compose file](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](https://github.com/mwaseem75/iris-sco-monday-rush#install)) | + |
 | IPM Package Deployment | [module file](module.xml) and [IPM guide](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([load script](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
-| Online Demo | https://54-208-117-133.sslip.io/ ([what is there](#online-demo)): the app on a small AWS server, HTTPS, no login, data reset every 3 hours | + |
+| Online Demo | https://54-208-117-133.sslip.io/ ([what is there](https://github.com/mwaseem75/iris-sco-monday-rush#online-demo)): the app on a small AWS server, HTTPS, no login, data reset every 3 hours | + |
 | Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [WhatsApp classes](src/MondayRush/WhatsApp), used by the briefing and the alerts ([WhatsApp guide](docs/WHATSAPP.md)) | + |
 | Find a Bug in Supply Chain Orchestrator | Two reports filed: [issue #111, creating a custom object removes the package-versions endpoints](https://github.com/intersystems-community/sco-bug-reports/issues/111), and [issue #112, LoadBOM returns OK after a failed load](https://github.com/intersystems-community/sco-bug-reports/issues/112) | + |
 | Complete the Survey | Submitted on Dec 19, 2026 through the contest survey form. | + |
@@ -228,7 +228,7 @@ Synthetic rows in the contest CSV format in [frost-week folder](data/scenarios/f
 
 ## Three-minute tour for reviewers
 
-1. Start it (see [Install](#install)), open http://localhost:52773/monday-rush/ and sign in as `superuser` / `SYS`. The page says 7,202 of 10,577 planned baskets can be packed.
+1. Start it (see [Install](https://github.com/mwaseem75/iris-sco-monday-rush#install)), open http://localhost:52773/monday-rush/ and sign in as `superuser` / `SYS`. The page says 7,202 of 10,577 planned baskets can be packed.
 2. Under "Needs your decision", open **Why** on the first action, "Reorder 11,136 Dark Chocolate Santas": the money at stake and the evidence.
 3. Press **Approve**, then open http://localhost:52773/api/SC/scdata/v1/issues/MR-REORDER-PART008. SCO's issue has the status "workflow action triggered".
 4. Press **Open Sam's phone** at the top. A WhatsApp test chat slides in beside the board. Type `ACTIONS`, then `APPROVE 1` (`HELP` lists the rest), and the action appears under "Approved" on the board within a few seconds.
@@ -265,7 +265,7 @@ bash scripts/install.sh                                         # Git Bash, Linu
 
 | Option (PowerShell / bash) | Adds |
 |---|---|
-| `-Scenario frost-week` / `--scenario frost-week` | [the second dataset](#a-second-dataset-frost-week); or `SCENARIO=frost-week docker compose up -d --build --wait` |
+| `-Scenario frost-week` / `--scenario frost-week` | [the second dataset](https://github.com/mwaseem75/iris-sco-monday-rush#a-second-dataset-frost-week); or `SCENARIO=frost-week docker compose up -d --build --wait` |
 | `-Workbench` / `--workbench` | [SCO Workbench](https://github.com/intersystems-community/sco-workbench) at commit `552b3cc` on http://localhost:3000/workbench?view=dashboard, with `dashboards/monday-rush.json` |
 | `-Ipm` / `--ipm` | loads the app as an IPM module ([IPM guide](docs/IPM.md)) |
 
@@ -276,7 +276,7 @@ bash scripts/install.sh                                         # Git Bash, Linu
 | What you see | Likely cause | What to do |
 |---|---|---|
 | `port is already allocated` | Another program uses 52773, 1973 or 8089 | Stop it, or copy `.env.example` to `.env` and change the ports |
-| `permission denied` from `docker` on Linux | Your user is not in the `docker` group | Use `sudo`, or add yourself once (see the note under [Install](#install)) |
+| `permission denied` from `docker` on Linux | Your user is not in the `docker` group | Use `sudo`, or add yourself once (see the note under [Install](https://github.com/mwaseem75/iris-sco-monday-rush#install)) |
 | A second copy of the stack replaces the first | Both use the same Compose project name and ports | Give the second copy its own `COMPOSE_PROJECT_NAME` and its own ports in `.env` |
 | The phone panel is empty or says WhatsApp is off | WhatsApp is off after install | Press **Open Sam's phone**; it switches the channel to the local stand-in |
 | The numbers differ from this README | The date or settings were changed | Set the date back to 11 Dec 2026 and 21 days, or run `docker compose down -v` to return to the data in the image |
