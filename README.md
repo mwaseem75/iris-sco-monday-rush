@@ -9,9 +9,9 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 - More: a verdict for every open store order, delivery slack per supplier, quality holds on lots, a "what changed" view, a print sheet, a guided tour, and approve or dismiss from a phone with WhatsApp (idea DPI-I-882).
 - Also: a REST API with an OpenAPI page, a Power BI project, an IPM module, Embedded Python, and a self-check page.
 - Try it online, no install and no login: https://54-208-117-133.sslip.io/ (the data resets every 3 hours; WhatsApp there is the local test phone).
-- Guided walkthrough, 7 minutes online and 10 more on your own install, with what you should see at each step: https://github.com/mwaseem75/iris-sco-monday-rush/blob/main/docs/WALKTHROUGH.md
+- Guided walkthrough, 7 minutes online and 10 more on your own install, with what you should see at each step: [open the walkthrough](https://github.com/mwaseem75/iris-sco-monday-rush/blob/main/docs/WALKTHROUGH.md)
 - Install with Docker: `docker compose up -d --build --wait`, then open http://localhost:52773/monday-rush/ and sign in as superuser / SYS.
-- Source and documentation: https://github.com/mwaseem75/iris-sco-monday-rush
+- Source and documentation: [the repository](https://github.com/mwaseem75/iris-sco-monday-rush)
 <!-- tldr:end -->
 
 <p align="center"><img src="docs/img/monday-top.png" width="900" alt="The Monday page on 11 December 2026: can we pack the plan, the first actions and the numbers"></p>
@@ -383,7 +383,7 @@ docs/                            the notes listed under Documentation, openapi.y
 | [adapter guide](docs/WHATSAPP_ADAPTER.md) | the adapter as a developer guide: parts, settings, limits, use in your own production |
 | [setup guide](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step, with what I saw on Dec 18 |
 | [Sam's Monday notes](docs/SAMS_MONDAY.md) | the scripted morning on the stand-in, with its transcript |
-| [Power BI guide](docs/POWER_BI.md), [Power BI project notes](bi/powerbi/README.md) | the SQL views and the Power BI report |
+| [Power BI guide](docs/POWER_BI.md), [Power BI project notes](https://github.com/mwaseem75/iris-sco-monday-rush/blob/main/bi/powerbi/README.md) | the SQL views and the Power BI report |
 | [IPM guide](docs/IPM.md) | the module and how it is loaded |
 | [demo notes](docs/DEMO.md) | running a shared demo, the nightly reset |
 | [screenshots](docs/SCREENS.md) | screenshots |
