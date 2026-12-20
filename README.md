@@ -59,7 +59,7 @@ To use it in your own production:
 5. Create a web application with `MondayRush.WhatsApp.Webhook` as dispatch class and no login. Its role needs the database of the global `^MondayRush.WhatsApp` and the database with the credential passwords.
 6. Give Meta the callback address (`.../webhook`) and the verify token, and subscribe to `messages`.
 
-Details, settings, limits and code: [adapter guide](docs/WHATSAPP_ADAPTER.md). A small production: [sample production](samples/whatsapp-adapter/README.md). Setting up Meta: [setup guide](docs/WHATSAPP_SETUP.md).
+Details, settings, limits and code: [adapter guide](docs/WHATSAPP_ADAPTER.md). A small production: [sample production](https://github.com/mwaseem75/iris-sco-monday-rush/tree/main/samples/whatsapp-adapter). Setting up Meta: [setup guide](docs/WHATSAPP_SETUP.md).
 
 ## What it does
 
@@ -383,11 +383,11 @@ docs/                            the notes listed under Documentation, openapi.y
 | [adapter guide](docs/WHATSAPP_ADAPTER.md) | the adapter as a developer guide: parts, settings, limits, use in your own production |
 | [setup guide](docs/WHATSAPP_SETUP.md) | setting up live WhatsApp step by step, with what I saw on Dec 18 |
 | [Sam's Monday notes](docs/SAMS_MONDAY.md) | the scripted morning on the stand-in, with its transcript |
-| [Power BI guide](docs/POWER_BI.md), [Power BI project notes](https://github.com/mwaseem75/iris-sco-monday-rush/blob/main/bi/powerbi/README.md) | the SQL views and the Power BI report |
+| [Power BI guide](docs/POWER_BI.md), [Power BI project notes](https://github.com/mwaseem75/iris-sco-monday-rush/tree/main/bi/powerbi) | the SQL views and the Power BI report |
 | [IPM guide](docs/IPM.md) | the module and how it is loaded |
 | [demo notes](docs/DEMO.md) | running a shared demo, the nightly reset |
 | [screenshots](docs/SCREENS.md) | screenshots |
-| [dataset notes](data/DATA.md), [weather data notes](data/weather/README.md), [KPI notes](kpi/README.md) | the data, the recorded weather and its credit, the KPI definitions |
+| [dataset notes](data/DATA.md), [weather data notes](https://github.com/mwaseem75/iris-sco-monday-rush/tree/main/data/weather), [KPI notes](https://github.com/mwaseem75/iris-sco-monday-rush/tree/main/kpi) | the data, the recorded weather and its credit, the KPI definitions |
 
 ## Known limits
 
@@ -401,7 +401,7 @@ docs/                            the notes listed under Documentation, openapi.y
 
 ## Credits and licences
 
-- Recorded weather: [Open-Meteo.com](https://open-meteo.com/) historical weather data, CC BY 4.0, 16 to 22 November 2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus, played as the week of 7 December. **The locations are synthetic. Only the weather is real.** Full credit and citation: [weather data notes](data/weather/README.md).
+- Recorded weather: [Open-Meteo.com](https://open-meteo.com/) historical weather data, CC BY 4.0, 16 to 22 November 2026 in Harrisburg, Pittsburgh, Burlington, Omaha and Columbus, played as the week of 7 December. **The locations are synthetic. Only the weather is real.** Full credit and citation: [weather data notes](https://github.com/mwaseem75/iris-sco-monday-rush/tree/main/data/weather).
 - API page: [Swagger UI](https://github.com/swagger-api/swagger-ui), Apache License 2.0, bundled in `web/swagger-ui` with its licence files.
 - Sample data: the CrunchCo CSV files of [the organizers' repository](https://github.com/isc-chlangle/sc-developer-contest-setup) (MIT licence), downloaded when the image is built and not stored here.
 
