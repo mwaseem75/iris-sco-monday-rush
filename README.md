@@ -9,7 +9,7 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 - More: a verdict for every open store order, delivery slack per supplier, quality holds on lots, a "what changed" view, a print sheet, a guided tour, and approve or dismiss from a phone with WhatsApp (idea DPI-I-882).
 - Also: a REST API with an OpenAPI page, a Power BI project, an IPM module, Embedded Python, and a self-check page.
 - Try it online, no install and no login: https://54-208-117-133.sslip.io/ (the data resets every 3 hours; WhatsApp there is the local test phone).
-- Guided walkthrough, 7 minutes online and 10 more on your own install, with what you should see at each step: [open the walkthrough](docs/WALKTHROUGH.md)
+- Guided walkthrough, 7 minutes online and 10 more on your own install, with what you should see at each step: [tour and walkthrough](https://github.com/mwaseem75/iris-sco-monday-rush#three-minute-tour-for-reviewers)
 - Install with Docker: `docker compose up -d --build --wait`, then open http://localhost:52773/monday-rush/ and sign in as superuser / SYS.
 - Source and documentation: [the repository](https://github.com/mwaseem75/iris-sco-monday-rush)
 <!-- tldr:end -->
