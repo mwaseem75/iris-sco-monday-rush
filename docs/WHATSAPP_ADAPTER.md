@@ -190,6 +190,6 @@ tap to the webhook, signed with the fixed app secret `mock-app-secret`. Buttons 
 
 ## Links
 
-- [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md): setting up the Meta app, credentials and webhook, and what we saw on Dec 18
+- [WHATSAPP_SETUP.md](WHATSAPP_SETUP.md): setting up the Meta app, credentials and webhook, and what I saw on Dec 18
 - [WHATSAPP.md](WHATSAPP.md): how Monday Rush uses the adapter
 - [samples/whatsapp-adapter](../samples/whatsapp-adapter/README.md): the smallest production

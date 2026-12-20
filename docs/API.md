@@ -13,7 +13,7 @@ Everything is under `/monday-rush`, with basic auth. The Monday page uses these 
 | `GET /suppliers/performance` | lateness by supplier |
 | `GET /kpis/summary` | late orders, expiry, revenue, suppliers, KPI status |
 | `GET /readiness` | the plan; `mode`, `asOf`, `minDays`, `spread`, `includePast` as what-if |
-| `GET /actions` | action list, same parameters; each action has `explain` with a one-line `why`, at most five evidence `lines` and the `facts` they use, and `decideBy` with `decideByText` (the last day to decide and what it means; both null for a sell off, a write off and a call to a supplier, which have no honest date. Rules in [PLANNING.md](PLANNING.md)) |
+| `GET /actions` | action list, same parameters; each action has `explain` with a one-line `why`, at most five evidence `lines` and the `facts` they use, and `decideBy` with `decideByText` (the last day to decide and what it means; both null for a sell off, a write off and a call to a supplier, which have no real date. Rules in [PLANNING.md](PLANNING.md)) |
 | `GET /briefing` | the morning text |
 | `POST /actions/sync` | update SCO issues; says what got none and why |
 | `POST /actions/{id}/decision` | `{"decision":"approve"}`, `dismiss`, `snooze` (with `days`) or `reset`; optional `note` |

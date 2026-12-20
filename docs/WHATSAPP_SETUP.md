@@ -116,7 +116,7 @@ https://<your tunnel address>/monday-rush-whatsapp/webhook?hub.mode=subscribe&hu
 It must print `12345`. A 403 means the mode is not live or the token differs from the user name of the entry.
 
 Where Meta puts the webhook settings changes. For an app made with the use case "Connect with customers through
-WhatsApp" we saw no WhatsApp, Configuration item on Dec 18. The webhook was reached at **Use cases, Customize,
+WhatsApp" I saw no WhatsApp, Configuration item on Dec 18. The webhook was reached at **Use cases, Customize,
 Basic setup, Step 2. Production setup, Configure Webhooks**. That path was given by Meta's own assistant, so
 look for the same words if your menu differs. There:
 
@@ -164,7 +164,7 @@ with it, and a tap on the button comes back as `START`, which opens the menu.
    to the number in the last 24 hours.
 2. Look at the setup check again: "The last message went out" should be ok.
 3. Then write `MENU` or tap Start on the phone. If the replies arrive, "A webhook call has arrived" turns ok. On
-   Dec 18 this part did not work for us, see below.
+   Dec 18 this part did not work for me, see below.
 
 ## 10. The 24-hour window
 
@@ -184,7 +184,7 @@ last message to the business. After that only an approved template goes through.
 
 ## 11. Troubleshooting
 
-Mostly things Meta documents; the row about missing message events is from our own test. The detail of an error is shown by the setup check ("The last message went
+Mostly things Meta documents; the row about missing message events is from my own test. The detail of an error is shown by the setup check ("The last message went
 out").
 
 | Symptom | Likely cause | What to do |
@@ -197,7 +197,7 @@ out").
 | Error 132001, template does not exist | the template name or language is wrong | use the exact name and `en_US`, and wait for the approval |
 | Template stays pending or is rejected | Meta reviews each template | read the reason in WhatsApp Manager and change the text |
 | No inbound messages at all | the field `messages` is not subscribed, or the tunnel address changed | subscribe in the webhook settings, and update the callback URL after a new tunnel start. Also see the next row |
-| No message events reach the webhook although Meta accepted the callback URL | **We hit this on Dec 18 and did not solve it.** The received counters stayed at 0, and no status events came either, while sending worked. Things to check, **none of them tested**: an unpublished app, because Meta's page says an unpublished app only gets test webhooks; and whether the app is subscribed to the WhatsApp Business Account, which is `POST /<business account id>/subscribed_apps` with the access token | Neither is claimed to fix it. Check the webhook field `messages` is subscribed, and look at Meta's webhook documentation for your app type |
+| No message events reach the webhook although Meta accepted the callback URL | I hit this on Dec 18 and did not solve it. The received counters stayed at 0, and no status events came either, while sending worked. Things to check, **none of them tested**: an unpublished app, because Meta's page says an unpublished app only gets test webhooks; and whether the app is subscribed to the WhatsApp Business Account, which is `POST /<business account id>/subscribed_apps` with the access token | Neither is claimed to fix it. Check the webhook field `messages` is subscribed, and look at Meta's webhook documentation for your app type |
 | Taps on buttons do not arrive | the same as above, or the message was sent outside the window and never delivered | check "A webhook call has arrived" in the setup check |
 | Monday Rush does not answer Sam | `samNumber` differs from the number Sam writes from | the number is digits only, country code first |
 

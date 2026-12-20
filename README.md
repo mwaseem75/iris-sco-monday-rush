@@ -38,13 +38,13 @@ The page also fits a phone screen. Here it is opened in a phone browser on the o
 
 ## Verified live on WhatsApp
 
-Monday Rush does not only talk to a stand-in. On Dec 18, 2026 the production sent the morning briefing and an alert through Meta's WhatsApp Business Cloud API to a real phone. Each message is shown below with the Visual Trace of the same send.
+Monday Rush has also sent real messages. On Dec 18, 2026 the production sent the morning briefing and an alert through Meta's WhatsApp Business Cloud API to a real phone. Each message is shown below with the Visual Trace of the same send.
 
 <p align="center"><img src="docs/img/live-whatsapp-proof.png" width="900" alt="Two WhatsApp messages on a real phone, the morning briefing and the severity 1 alert, each next to the Visual Trace of its send: gate, WhatsAppCommands, WhatsApp.Operation, answer from Meta"></p>
 
 Sending was tested live. Receiving Sam's replies from Meta was not: no message events reached the webhook during my test. Buttons, lists, decision requests with a deputy and the whole of [Sam's Monday](docs/SAMS_MONDAY.md) were tried on the local stand-in, using the message formats from Meta's documentation.
 
-To repeat it with your own Meta account, follow [setup guide](docs/WHATSAPP_SETUP.md). Without one, the stand-in plays the phone: `scripts/sams-monday.sh`.
+To repeat it with your own Meta account, follow the [setup guide](docs/WHATSAPP_SETUP.md). Without one, the stand-in plays the phone: `scripts/sams-monday.sh`.
 
 ## A WhatsApp adapter for InterSystems IRIS
 
@@ -61,9 +61,9 @@ To use it in your own production:
 
 Details, settings, limits and code: [adapter guide](docs/WHATSAPP_ADAPTER.md). A small production: [sample production](samples/whatsapp-adapter/README.md). Setting up Meta: [setup guide](docs/WHATSAPP_SETUP.md).
 
-## Why Monday Rush is different
+## What it does
 
-1. **It says what to do first, not only what is wrong.** 52 actions, ranked by severity and then by the money at stake. Each one has a reason and up to five lines of evidence that you can open.
+1. **It says what to do first.** 52 actions, ranked by severity and then by the money at stake. Each one has a reason and up to five lines of evidence that you can open.
 2. **Sam can decide from his phone.** A WhatsApp adapter, operation and service (idea DPI-I-882). Type `APPROVE 1` in the chat and the action moves to "Approved" on the board. The briefing and alert were sent to a real phone through Meta's Cloud API on Dec 18 ([proof](https://github.com/mwaseem75/iris-sco-monday-rush#verified-live-on-whatsapp)); replies and buttons are tested on the local stand-in.
 3. **It writes back to SCO.** Approve, snooze and dismiss change the action's SCO issue, so SCO stays the place where the decision is recorded.
 4. **Every figure can be checked.** `verify` recomputes the numbers from the CSV files with separate code and compares them with the app, and the app has a 17-check self-check page. The plan is a greedy rule you can follow by hand. There is no model in the loop.
@@ -72,7 +72,6 @@ Details, settings, limits and code: [adapter guide](docs/WHATSAPP_ADAPTER.md). A
 
 ## Features
 
-Each row says what the feature does in a line or two, and where to read more.
 
 **The four contest tasks**
 
@@ -197,30 +196,30 @@ A Power BI Project over read-only SQL views (`MondayRush.Bi*`), with three pages
 - **What changed.** **Mark as reviewed** keeps the plan; the panel and `GET /monday-rush/changes` compare the plan with it: packable baskets, revenue at risk, new and gone actions, holds, humidity.
 - **Print Monday sheet.** One page (A4 or Letter) with the top actions, suppliers to call, orders that will miss their promise, lots expiring first, holds and humidity.
 - **Tour.** Nine steps over the real page, also at `?tour=1`. It changes nothing.
-- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account. The briefing and an alert were sent to a real phone through Meta's Cloud API on Dec 18, 2026; receiving Sam's replies from Meta was not verified, and everything else was tried on the stand-in only ([more on this](https://github.com/mwaseem75/iris-sco-monday-rush#verified-live-on-whatsapp)). [setup guide](docs/WHATSAPP_SETUP.md) is the setup guide. See [WhatsApp guide](docs/WHATSAPP.md). Not made or endorsed by Meta or WhatsApp.
-- **Power BI.** A Power BI Project in [Power BI project](bi/powerbi) over the read-only views `MondayRush.Bi*` (ODBC, `localhost:1973`, namespace `SC`): pick a supplier, see its late shipments, decide whom to call. Windows only. See [Power BI guide](docs/POWER_BI.md).
+- **WhatsApp for Sam.** An adapter, operation and service for the WhatsApp Business Cloud API (idea DPI-I-882). Sam gets the briefing and alerts and decides by reply: `BRIEF`, `ACTIONS`, `APPROVE n`, `DISMISS n`, `SNOOZE n`, `CHANGES`, `ORDERS`, `ORDER <id>`, `WHATIF`, `HOLD`, `RELEASE`, `UNDO`, `LOG`, `HELP`. It is off after install; the page's **WhatsApp for Sam** panel switches it to `mock`, and http://localhost:8089/ is a local stand-in for the phone. Live mode needs a Meta business account. The briefing and an alert were sent to a real phone through Meta's Cloud API on Dec 18, 2026; receiving Sam's replies from Meta was not verified, and everything else was tried on the stand-in only ([more on this](https://github.com/mwaseem75/iris-sco-monday-rush#verified-live-on-whatsapp)). Setup: [setup guide](docs/WHATSAPP_SETUP.md). More: [WhatsApp guide](docs/WHATSAPP.md).
+- **Power BI.** A [Power BI Project](bi/powerbi) over the read-only views `MondayRush.Bi*` (ODBC, `localhost:1973`, namespace `SC`): pick a supplier, see its late shipments, decide whom to call. Windows only. See [Power BI guide](docs/POWER_BI.md).
 - **IPM.** `module.xml`, module `monday-rush` 1.0.0; `bash scripts/ipm-load.sh` loads it in the running container. See [IPM guide](docs/IPM.md).
 - **Embedded Python.** `python/mondayrush/lead_times.py` (standard library only) scores each supplier's reliability from its delivery history, for example "Cocoa Ridge Chocolatiers is late 11% of the time; plan on 3 extra days, 6 in a bad week."
-- **OpenAPI.** [OpenAPI file](docs/openapi.yaml) describes every endpoint; the app serves it at `/monday-rush/openapi.yaml` and as a Swagger UI page at `/monday-rush/api-docs`, which works offline. A short list is in [API guide](docs/API.md).
+- **OpenAPI.** `docs/openapi.yaml` describes every endpoint ([file](docs/openapi.yaml)); the app serves it at `/monday-rush/openapi.yaml` and as a Swagger UI page at `/monday-rush/api-docs`, which works offline. A short list is in [API guide](docs/API.md).
 - **Self-check.** `/monday-rush/selfcheck` (page) and `/monday-rush/selfcheck.json` run 17 quick checks of the running app in about a second.
 
 More pictures: [screenshots](docs/SCREENS.md).
 
 ### A second dataset: frost-week
 
-Synthetic rows in the contest CSV format in [frost-week folder](data/scenarios/frost-week), written by [dataset script](scripts/make-scenario-dataset.py): a supplier (Mistletoe Imports) with 12 purchase orders and shipments, 9 lots of PART001, PART004 and PART008, and 8 late sales orders. Install it with `-Scenario frost-week` / `--scenario frost-week`; the image is rebuilt, and an install without the option goes back. Then Mistletoe Imports tops the supplier table (70.0% late), the top reorder drops to 10,386 Chocolate Santas, and 7,490 baskets can be packed. Before and after: [the dataset notes](data/DATA.md#what-it-changes).
+Synthetic rows in the contest CSV format, in the [frost-week folder](data/scenarios/frost-week) and written by the [dataset script](scripts/make-scenario-dataset.py): a supplier (Mistletoe Imports) with 12 purchase orders and shipments, 9 lots of PART001, PART004 and PART008, and 8 late sales orders. Install it with `-Scenario frost-week` / `--scenario frost-week`; the image is rebuilt, and an install without the option goes back. Then Mistletoe Imports tops the supplier table (70.0% late), the top reorder drops to 10,386 Chocolate Santas, and 7,490 baskets can be packed. Before and after: [the dataset notes](data/DATA.md#what-it-changes).
 
 ## Bonus Table
 
 | Bonus Title | Proof | Added with "+" |
 |---|---|---|
-| Build Your Own Dataset | The `frost-week` scenario in [frost-week folder](data/scenarios/frost-week), written by [dataset script](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](https://github.com/mwaseem75/iris-sco-monday-rush#a-second-dataset-frost-week), [dataset notes](data/DATA.md)) | + |
-| Business Intelligence Visualization | Power BI only. A Power BI Project in [Power BI project](bi/powerbi) over read-only SQL views, with [Power BI guide](docs/POWER_BI.md). The report file is [Power BI report](bi/MondayRush.pbix) (a PDF copy is [PDF](bi/MondayRush.pdf)), three pages: [whom to call](docs/img/powerbi-whom-to-call.png), [what expires](docs/img/powerbi-what-expires.png), [can we pack](docs/img/powerbi-can-we-pack.png) | + |
+| Build Your Own Dataset | The `frost-week` scenario in the [frost-week folder](data/scenarios/frost-week), written by the [dataset script](scripts/make-scenario-dataset.py). Install it with `-Scenario frost-week` / `--scenario frost-week` ([how](https://github.com/mwaseem75/iris-sco-monday-rush#a-second-dataset-frost-week), [dataset notes](data/DATA.md)) | + |
+| Business Intelligence Visualization | Power BI only. A [Power BI Project](bi/powerbi) over read-only SQL views, with a [guide](docs/POWER_BI.md). The report is [MondayRush.pbix](bi/MondayRush.pbix), with a [PDF copy](bi/MondayRush.pdf). Three pages: [whom to call](docs/img/powerbi-whom-to-call.png), [what expires](docs/img/powerbi-what-expires.png), [can we pack](docs/img/powerbi-can-we-pack.png) | + |
 | Embedded Python | [lead-times script](python/mondayrush/lead_times.py): median, p90 and spread of days late, a 0 to 100 reliability score and a sentence per supplier. Used by `MondayRush.PlanData`, so it shows in the Suppliers table, in the "call supplier" action, in `GET /readiness` and in the SQL view `BiSupplierSummary`. 24 Python tests and 7 IRIS tests | + |
 | Docker Container Usage | [Dockerfile](Dockerfile) and [compose file](docker-compose.yml): one command builds an SCO image with the data and the app inside and starts it with the weather feed and the WhatsApp stand-in ([Install](https://github.com/mwaseem75/iris-sco-monday-rush#install)) | + |
 | IPM Package Deployment | [module file](module.xml) and [IPM guide](docs/IPM.md). The image has the IPM client, and the CI job loads the module with `zpm "load"` ([load script](scripts/ipm-load.sh)). The registry install, `zpm "install monday-rush"`, is untested until the listing is published | + |
 | Online Demo | https://54-208-117-133.sslip.io/ ([what is there](https://github.com/mwaseem75/iris-sco-monday-rush#online-demo)): the app on a small AWS server, HTTPS, no login, data reset every 3 hours | + |
-| Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in [WhatsApp classes](src/MondayRush/WhatsApp), used by the briefing and the alerts ([WhatsApp guide](docs/WHATSAPP.md)) | + |
+| Implement an InterSystems Community Idea | [DPI-I-882, "Introduce a whatsapp adapter for IRIS Interoperability"](https://ideas.intersystems.com/ideas/DPI-I-882): adapter, operation and service in the [WhatsApp classes](src/MondayRush/WhatsApp), used by the briefing and the alerts ([WhatsApp guide](docs/WHATSAPP.md)) | + |
 | Find a Bug in Supply Chain Orchestrator | Two reports filed: [issue #111, creating a custom object removes the package-versions endpoints](https://github.com/intersystems-community/sco-bug-reports/issues/111), and [issue #112, LoadBOM returns OK after a failed load](https://github.com/intersystems-community/sco-bug-reports/issues/112) | + |
 | Complete the Survey | Submitted on Dec 19, 2026 through the contest survey form. | + |
 | First Article on Developer Community | [Monday Rush: what do I do first on Monday morning? An add-on for Supply Chain Orchestrator](https://community.intersystems.com/post/monday-rush-what-do-i-do-first-monday-morning-add-supply-chain-orchestrator) | + |
@@ -240,7 +239,7 @@ A longer version, with what you should see at each step, is in the [guided walkt
 
 ## Install
 
-You need Docker with Compose v2 (4 GB of memory for Docker is enough), about 6 GB of free disk space, free ports 52773, 1973 and 8089, and internet for the first build. The build takes about 4 minutes once the 3.9 GB SCO image is on your machine; downloading that image the first time depends on your connection. Windows, Linux and macOS work the same. One command, in a terminal in the repository folder:
+You need Docker with Compose v2 (4 GB of memory for Docker is enough), about 6 GB of free disk space, free ports 52773, 1973 and 8089, and internet for the first build. The build takes about 4 minutes once the 3.9 GB SCO image is on your machine; downloading that image the first time depends on your connection. Tested on Windows with Docker Desktop and in WSL2 Ubuntu. One command, in a terminal in the repository folder:
 
 ```bash
 git clone https://github.com/mwaseem75/iris-sco-monday-rush.git
@@ -326,7 +325,7 @@ Run with `powershell -ExecutionPolicy Bypass -File scripts\<name>.ps1` or `bash 
 
 ### Interoperability production
 
-The items live in SCO's own production, `SC.Core.BP.SCDefaultProduction` in namespace SC, under the category MondayRush. The weather feed is a business service with its own adapter that reads the `weather-feed` container and hands each batch to an operation that stores the readings and opens or closes the humidity issue. WhatsApp is a business service (the webhook), a business process that answers commands, and a business operation that sends through a custom outbound adapter for the WhatsApp Business Cloud API. In mock mode the adapter talks to the `whatsapp-mock` stand-in. To go live, see [setup guide](docs/WHATSAPP_SETUP.md) (written from Meta's documentation, not tested live).
+The items live in SCO's own production, `SC.Core.BP.SCDefaultProduction` in namespace SC, under the category MondayRush. The weather feed is a business service with its own adapter that reads the `weather-feed` container and hands each batch to an operation that stores the readings and opens or closes the humidity issue. WhatsApp is a business service (the webhook), a business process that answers commands, and a business operation that sends through a custom outbound adapter for the WhatsApp Business Cloud API. In mock mode the adapter talks to the `whatsapp-mock` stand-in. To go live, see the [setup guide](docs/WHATSAPP_SETUP.md). Sending was tested live on Dec 18, 2026; receiving was not.
 
 | Item | Class | What it does |
 |---|---|---|
