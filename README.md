@@ -9,13 +9,14 @@ Monday Rush is an add-on for InterSystems Supply Chain Orchestrator (SCO) Commun
 - More: a verdict for every open store order, delivery slack per supplier, quality holds on lots, a "what changed" view, a print sheet, a guided tour, and approve or dismiss from a phone with WhatsApp (idea DPI-I-882).
 - Also: a REST API with an OpenAPI page, a Power BI project, an IPM module, Embedded Python, and a self-check page.
 - Try it online, no install and no login: https://54-208-117-133.sslip.io/ (the data resets every 3 hours; WhatsApp there is the local test phone).
+- Guided walkthrough, 7 minutes online and 10 more on your own install, with what you should see at each step: https://github.com/mwaseem75/iris-sco-monday-rush/blob/main/docs/WALKTHROUGH.md
 - Install with Docker: `docker compose up -d --build --wait`, then open http://localhost:52773/monday-rush/ and sign in as superuser / SYS.
 - Source and documentation: https://github.com/mwaseem75/iris-sco-monday-rush
 <!-- tldr:end -->
 
 <p align="center"><img src="docs/img/monday-top.png" width="900" alt="The Monday page on 11 December 2026: can we pack the plan, the first actions and the numbers"></p>
 
-[Online demo](https://github.com/mwaseem75/iris-sco-monday-rush#online-demo) · [Try it](https://github.com/mwaseem75/iris-sco-monday-rush#try-it-in-three-minutes) · [Sam's Monday](https://github.com/mwaseem75/iris-sco-monday-rush#sams-monday-morning) · [Live on WhatsApp](https://github.com/mwaseem75/iris-sco-monday-rush#verified-live-on-whatsapp) · [WhatsApp adapter](https://github.com/mwaseem75/iris-sco-monday-rush#a-whatsapp-adapter-for-intersystems-iris) · [Features](https://github.com/mwaseem75/iris-sco-monday-rush#features) · [What Sam sees](https://github.com/mwaseem75/iris-sco-monday-rush#what-sam-sees) · [The four contest tasks](https://github.com/mwaseem75/iris-sco-monday-rush#the-four-contest-tasks) · [Bonus Table](https://github.com/mwaseem75/iris-sco-monday-rush#bonus-table) · [Install](https://github.com/mwaseem75/iris-sco-monday-rush#install) · [Troubleshooting](https://github.com/mwaseem75/iris-sco-monday-rush#troubleshooting) · [Documentation](https://github.com/mwaseem75/iris-sco-monday-rush#documentation)
+[Online demo](https://github.com/mwaseem75/iris-sco-monday-rush#online-demo) · [Walkthrough](https://github.com/mwaseem75/iris-sco-monday-rush/blob/main/docs/WALKTHROUGH.md) · [Try it](https://github.com/mwaseem75/iris-sco-monday-rush#try-it-in-three-minutes) · [Sam's Monday](https://github.com/mwaseem75/iris-sco-monday-rush#sams-monday-morning) · [Live on WhatsApp](https://github.com/mwaseem75/iris-sco-monday-rush#verified-live-on-whatsapp) · [WhatsApp adapter](https://github.com/mwaseem75/iris-sco-monday-rush#a-whatsapp-adapter-for-intersystems-iris) · [Features](https://github.com/mwaseem75/iris-sco-monday-rush#features) · [What Sam sees](https://github.com/mwaseem75/iris-sco-monday-rush#what-sam-sees) · [The four contest tasks](https://github.com/mwaseem75/iris-sco-monday-rush#the-four-contest-tasks) · [Bonus Table](https://github.com/mwaseem75/iris-sco-monday-rush#bonus-table) · [Install](https://github.com/mwaseem75/iris-sco-monday-rush#install) · [Troubleshooting](https://github.com/mwaseem75/iris-sco-monday-rush#troubleshooting) · [Documentation](https://github.com/mwaseem75/iris-sco-monday-rush#documentation)
 
 ## Sam's Monday morning
 
@@ -224,16 +225,17 @@ Synthetic rows in the contest CSV format in [frost-week folder](data/scenarios/f
 | Complete the Survey | Submitted on Dec 19, 2026 through the contest survey form. | + |
 | First Article on Developer Community | [Monday Rush: what do I do first on Monday morning? An add-on for Supply Chain Orchestrator](https://community.intersystems.com/post/monday-rush-what-do-i-do-first-monday-morning-add-supply-chain-orchestrator) | + |
 | Second Article on Developer Community | [Monday Rush: a WhatsApp adapter for InterSystems IRIS productions](https://community.intersystems.com/post/monday-rush-whatsapp-adapter-intersystems-iris-productions) | + |
-| Video | in progress |  |
 
 ## Three-minute tour for reviewers
+
+A longer version, with what you should see at each step, is in the [guided walkthrough](docs/WALKTHROUGH.md).
 
 1. Start it (see [Install](https://github.com/mwaseem75/iris-sco-monday-rush#install)), open http://localhost:52773/monday-rush/ and sign in as `superuser` / `SYS`. The page says 7,202 of 10,577 planned baskets can be packed.
 2. Under "Needs your decision", open **Why** on the first action, "Reorder 11,136 Dark Chocolate Santas": the money at stake and the evidence.
 3. Press **Approve**, then open http://localhost:52773/api/SC/scdata/v1/issues/MR-REORDER-PART008. SCO's issue has the status "workflow action triggered".
 4. Press **Open Sam's phone** at the top. A WhatsApp test chat slides in beside the board. Type `ACTIONS`, then `APPROVE 1` (`HELP` lists the rest), and the action appears under "Approved" on the board within a few seconds.
 5. In "Store orders", read the strip (185 ship now, 319 ship when a delivery arrives, 0 blocked, 82 already late) and open a row for "Why this verdict".
-6. Under "Next lot to pack", enter `PART008` and press **Hold** on lot `df50ef52`: the banner says the plan lost 43 baskets and the store orders panel says 18 orders changed verdict. **Release** puts everything back.
+6. Under "Next lot to pack", enter `PART008`, press **Find lot**, then **Hold this lot** on the lot it shows (`992db0b1`): the banner says the plan changed by -20 baskets and the store orders panel says 6 orders changed verdict. **Release** puts everything back.
 7. Press **Tour** for nine steps over the same page, or open http://localhost:52773/monday-rush/api-docs for the API and http://localhost:52773/monday-rush/selfcheck for 17 checks of the running app.
 
 ## Install
@@ -375,6 +377,7 @@ docs/                            the notes listed under Documentation, openapi.y
 
 | Guide | What is in it |
 |---|---|
+| [guided walkthrough](docs/WALKTHROUGH.md) | 17 steps to try the app, online and on your own install, with what you should see |
 | [planning notes](docs/PLANNING.md) | the plan, the actions, delivery slack, store orders, the reliability formula |
 | [API guide](docs/API.md), [OpenAPI file](docs/openapi.yaml) | the REST API |
 | [WhatsApp guide](docs/WHATSAPP.md) | the adapter, commands, live mode, the stand-in |
